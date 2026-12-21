@@ -141,6 +141,29 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Shown for the AppImage and published builds; the Flatpak has its own menu entry.</summary>
+    public bool CanAddToMenu => DesktopIntegration.IsAvailable;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MenuButtonText))]
+    public partial bool IsInMenu { get; set; } = DesktopIntegration.IsInstalled;
+
+    public string MenuButtonText => IsInMenu ? "Remove from app menu" : "Add to app menu";
+
+    [RelayCommand]
+    private void ToggleMenuEntry()
+    {
+        try
+        {
+            Message = IsInMenu ? DesktopIntegration.RemoveNow() : DesktopIntegration.InstallNow();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Message = $"Could not change the app-menu entry: {ex.Message}";
+        }
+        IsInMenu = DesktopIntegration.IsInstalled;
+    }
+
     [RelayCommand]
     private void UpdateKeysNow()
     {

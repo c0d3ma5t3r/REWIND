@@ -12,7 +12,8 @@
 #       Deletes build output (out/, bin/, obj/), the Flatpak build cache, and the Freedesktop SDK if a
 #       REWIND build installed it. The runtime stays: the REWIND Flatpak needs it.
 #   packaging/uninstall.sh app [--purge]
-#       Uninstalls the REWIND Flatpak and the makemkvcon/mpv that "build.sh tools" put in ~/.local.
+#       Uninstalls the REWIND Flatpak, the AppImage's app-menu entry, and the makemkvcon/mpv that
+#       "build.sh tools" put in ~/.local.
 #       --purge also deletes REWIND's settings (~/.config/rewind). An AppImage is a single file:
 #       delete it. MakeMKV's own files (~/.MakeMKV) are shared with MakeMKV and are kept.
 #   packaging/uninstall.sh all [--purge]
@@ -149,6 +150,14 @@ remove_app() {
       [ "$purge" = 1 ] && rm -rf "$HOME/.var/app/$app_id"
       flatpak uninstall --user --noninteractive --unused || true
     fi
+  fi
+
+  # The AppImage's app-menu entry (Settings › App menu, or --install). Only one REWIND wrote.
+  local data="${XDG_DATA_HOME:-$HOME/.local/share}"
+  local desktop="$data/applications/$app_id.desktop"
+  if [ -f "$desktop" ] && grep -q '^X-REWIND-Installed-By=REWIND' "$desktop" && confirm "Remove REWIND's app-menu entry ($desktop)?"; then
+    rm -f "$desktop" "$data/icons/hicolor/256x256/apps/$app_id.png"
+    command -v update-desktop-database >/dev/null && update-desktop-database "$data/applications" 2>/dev/null || true
   fi
 
   local tools="$HOME/.local/lib/rewind-tools" link

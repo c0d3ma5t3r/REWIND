@@ -64,11 +64,18 @@ Download from this repository's [Releases](../../releases):
 # AppImage: run it directly
 chmod +x REWIND-<version>-x86_64.AppImage
 ./REWIND-<version>-x86_64.AppImage
+./REWIND-<version>-x86_64.AppImage --install     # optional: add it to the app (start) menu
 
 # or the Flatpak bundle: install it, then start REWIND from the app menu
 flatpak install --user REWIND-<version>-x86_64.flatpak
 flatpak run io.github.c0d3ma5t3r.REWIND
 ```
+
+To give the AppImage an app-menu entry, use `--install` or Settings › App menu › Add to app menu.
+Either one writes `~/.local/share/applications/io.github.c0d3ma5t3r.REWIND.desktop` and an icon that
+point at the AppImage where it is now, so move the AppImage to its final place first (for example
+`~/Applications`). `--uninstall` or the same button removes the entry. The Flatpak adds its own
+menu entry when it's installed.
 
 The Flatpak bundle isn't on Flathub. `flatpak install` fetches only Flathub's Freedesktop runtime.
 Inside the sandbox, REWIND runs the host's tools (mpv, udevadm, eject) through `flatpak-spawn --host`.

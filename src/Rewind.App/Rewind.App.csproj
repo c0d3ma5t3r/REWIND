@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+    <!-- The app-menu icon that DesktopEntry installs. -->
+    <EmbeddedResource Include="..\..\packaging\io.github.c0d3ma5t3r.REWIND.png" LogicalName="rewind-icon.png" />
   </ItemGroup>
 
   <ItemGroup>
