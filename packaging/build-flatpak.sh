@@ -11,6 +11,8 @@ out="$root/out"
 manifest="$root/packaging/flatpak/$id.yml"
 runtime_version="$(sed -n "s/^runtime-version: '\(.*\)'/\1/p" "$manifest")"
 
+[ -x "$out/publish/rewind" ] || "$root/packaging/publish.sh"
+
 rm -rf "$out/flatpak-src" "$out/flatpak-build" "$out/flatpak-repo"
 mkdir -p "$out/flatpak-src"
 cp -a "$out/publish" "$out/flatpak-src/publish"

@@ -87,16 +87,8 @@ jobs:
         with:
           name: publish
       - run: mkdir -p out && tar -C out -xzf publish.tar.gz
-      - name: Install MakeMKV build dependencies
-        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssl-dev libexpat1-dev zlib1g-dev libavcodec-dev
-      - name: mpv build dependencies
-        run: >-
-          sudo apt-get install -y meson ninja-build nasm python3-jinja2 libass-dev libavcodec-dev libavformat-dev
-          libavfilter-dev libswscale-dev libswresample-dev libavdevice-dev libdvdnav-dev libdvdread-dev libudfread-dev
-          libxml2-dev libfontconfig-dev libfreetype-dev libpulse-dev libasound2-dev libx11-dev libxext-dev libxpresent-dev
-          libxrandr-dev libxss-dev libxinerama-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libgl-dev
-          libvulkan-dev libdrm-dev libgbm-dev libva-dev libvdpau-dev liblcms2-dev libjpeg-dev libuchardet-dev libzimg-dev
-          libluajit-5.1-dev libshaderc-dev glslang-dev libunwind-dev libdisplay-info-dev
+      - name: Build dependencies (MakeMKV, mpv)
+        run: sudo apt-get update && grep -hv '^#' packaging/deps/apt-appimage.txt | xargs sudo apt-get install -y
       - run: ./packaging/build-appimage.sh "${{ needs.build.outputs.version }}"
       - uses: actions/upload-artifact@v4
         with:
@@ -112,7 +104,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
+      - run: sudo apt-get update && grep -hv '^#' packaging/deps/apt-flatpak.txt | xargs sudo apt-get install -y
       - uses: actions/download-artifact@v4
         with:
           name: publish
