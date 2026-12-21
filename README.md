@@ -45,66 +45,100 @@ from the disc label), opens the tray when the drive is done, and skips discs alr
 
 ## Install
 
-Download from this repository's [Releases](../../releases). Both packages include MakeMKV's
-`makemkvcon` (see `packaging/makemkv/README.md` for the license), and REWIND keeps the MakeMKV beta key
-and KEYDB.cfg current by itself, so ripping needs no setup. The AppImage also includes mpv 0.42.0
-(with libbluray 1.5.1, libdvdcss and libplacebo, built from source by `packaging/mpv/build.sh`) for
-playback; the Flatpak still uses the system's mpv. Drive detection uses the system's udev and eject.
+There are three ways to get REWIND. The commands are for Ubuntu 24.04 or newer and Debian 13 or newer.
+On other distributions, install the packages listed in `packaging/deps/` under their local names.
 
-MakeMKV reaches drives through the Linux SCSI generic driver, so the `sg` kernel module must be
-loaded (`ls /dev/sg*` lists a node per drive). If it is not, REWIND shows the fix:
-`sudo modprobe sg`, and `echo sg | sudo tee /etc/modules-load.d/sg.conf` to load it at every start.
+| | What you get | Includes makemkvcon | Includes mpv |
+| --- | --- | --- | --- |
+| 1. Download a release | AppImage or Flatpak bundle | Yes | AppImage: yes, Flatpak: no |
+| 2. Build a package from a clone | The same AppImage or Flatpak, built on your machine | Yes | AppImage: yes, Flatpak: no |
+| 3. Build and run from source | `dotnet run`, for working on the code | Optional, see below | No, uses the system's |
 
-- **AppImage:** `chmod +x REWIND-<version>-x86_64.AppImage` and run it. For troubleshooting,
-  `./REWIND-<version>-x86_64.AppImage makemkvcon -r info disc:9999` and
-  `./REWIND-<version>-x86_64.AppImage mpv --version` run the bundled tools.
-- **Flatpak bundle:** `flatpak install --user REWIND-<version>-x86_64.flatpak`, then
-  `flatpak run io.github.c0d3ma5t3r.REWIND` or start REWIND from the app menu. The bundle is
-  standalone: it is not on Flathub and needs no remote except Flathub's Freedesktop runtime, which
-  `flatpak install` fetches. Inside the sandbox REWIND runs the host's tools through
-  `flatpak-spawn --host`, and it has access to the whole filesystem and to `/dev/sr*`, so it behaves
-  like the AppImage.
+With every option, REWIND keeps the MakeMKV beta key and the English KEYDB.cfg current by itself.
 
-To update, download the newer release and install it the same way.
+### 1. Download a release
 
-## Releases
-
-`.github/workflows/release.yml` runs on every push to `main`: it builds and tests, and when the
-`<Version>` in `Directory.Build.props` has no GitHub release yet, it builds the AppImage and the
-Flatpak bundle and publishes them as release `v<Version>` with generated notes. So to ship, bump
-`<Version>` in the PR. Workflow artifacts are kept for one day; release files stay until deleted.
-
-Locally:
+Download from this repository's [Releases](../../releases):
 
 ```sh
-./packaging/publish.sh                   # self-contained linux-x64 build in out/publish
-./packaging/build-appimage.sh 0.1.0      # out/REWIND-0.1.0-x86_64.AppImage
-./packaging/build-flatpak.sh 0.1.0       # out/REWIND-0.1.0-x86_64.flatpak (needs flatpak-builder)
+# AppImage: run it directly
+chmod +x REWIND-<version>-x86_64.AppImage
+./REWIND-<version>-x86_64.AppImage
+
+# or the Flatpak bundle: install it, then start REWIND from the app menu
+flatpak install --user REWIND-<version>-x86_64.flatpak
+flatpak run io.github.c0d3ma5t3r.REWIND
 ```
 
-## Requirements
+The Flatpak bundle isn't on Flathub. `flatpak install` fetches only Flathub's Freedesktop runtime.
+Inside the sandbox, REWIND runs the host's tools (mpv, udevadm, eject) through `flatpak-spawn --host`.
+For Flatpak playback, install mpv on the host: `sudo apt install mpv`. To update, download the newer
+release and install it the same way.
 
-- .NET 10 SDK to build (`sudo apt install dotnet-sdk-10.0` on Ubuntu 24.04).
-- From source only: [MakeMKV](https://www.makemkv.com/forum/viewforum.php?f=3) for `makemkvcon`
-  (the AppImage and Flatpak ship it).
-- From source and in the Flatpak: `mpv` built with libbluray (pinned 0.42.0 / libbluray 1.5.1), plus
-  libmmbd (from MakeMKV) for Blu-ray and libdvdcss for DVD playback (the AppImage ships all of these).
-- The `sg` kernel module (MakeMKV needs `/dev/sg*`).
-- `udevadm` (systemd/udev) for drive and disc detection, and `eject`.
-- Membership of the `cdrom` group (Debian, Ubuntu) or `optical` (Arch). REWIND shows a banner with
-  the fix if it cannot open a drive.
-
-## Build and run
+### 2. Build a package from a clone
 
 ```sh
-dotnet build REWIND.slnx
-dotnet test --solution REWIND.slnx
+git clone https://github.com/c0d3ma5t3r/REWIND.git && cd REWIND
+./packaging/install-build-deps.sh appimage   # or: flatpak
+./packaging/build.sh appimage                # or: flatpak
+```
+
+`build.sh` prints the finished file in `out/` and the command to run or install it, the same as
+option 1. It runs these steps, and each step can also be run on its own:
+
+| Script | What it does |
+| --- | --- |
+| `packaging/install-build-deps.sh` | Installs the .NET 10 SDK and the build packages listed in `packaging/deps/` (apt). |
+| `packaging/publish.sh` | Builds the app as a self-contained linux-x64 program in `out/publish` (no .NET needed to run it). |
+| `packaging/makemkv/build.sh` | Downloads MakeMKV from makemkv.com, checks it against `makemkv/versions.env`, and builds it. See `makemkv/README.md` for the license. |
+| `packaging/mpv/build.sh` | Builds mpv 0.42.0, libbluray 1.5.1, libdvdcss and libplacebo from pinned tags (`mpv/versions.env`). |
+| `packaging/build-appimage.sh <version>` | Packs out/publish, MakeMKV and mpv into `out/REWIND-<version>-x86_64.AppImage`. Downloads appimagetool once. |
+| `packaging/build-flatpak.sh <version>` | Builds `packaging/flatpak/*.yml` with flatpak-builder, which builds MakeMKV inside the Freedesktop SDK, then bundles it into `out/REWIND-<version>-x86_64.flatpak`. |
+
+A first AppImage build takes about 10 minutes, mostly building mpv. Later builds reuse `out/`.
+
+### 3. Build and run from source
+
+```sh
+git clone https://github.com/c0d3ma5t3r/REWIND.git && cd REWIND
+./packaging/install-build-deps.sh source   # .NET 10 SDK, mpv, udev, eject, and what MakeMKV's build needs
+./packaging/build.sh tools                 # optional: builds makemkvcon into ~/.local/bin
 dotnet run --project src/Rewind.App
 ```
 
-No drive at hand? `tools/fake-drives/run.sh` starts REWIND with a fake USB Blu-ray drive, a fake
-internal drive with a blank BD-R, and a fake `makemkvcon` that replays a captured scan and pretends
-to rip.
+Supporting software when running from source:
+
+- **makemkvcon:** `./packaging/build.sh tools` builds the same MakeMKV that the packages ship. It installs
+  it under `~/.local/lib/rewind-tools`, with `makemkvcon` in `~/.local/bin`. `./packaging/build.sh tools mpv`
+  also builds the pinned mpv 0.42.0 there, which needs the `appimage` build packages. If you already
+  have MakeMKV installed, you can skip this step, or set the makemkvcon path in Settings.
+- **mpv:** your distribution's mpv works for files and DVDs. Blu-ray playback needs mpv built with
+  libbluray, plus libmmbd from MakeMKV.
+- **udevadm** (systemd/udev) finds the drives and **eject** opens their trays.
+
+Tests and a run without hardware:
+
+```sh
+dotnet test --solution REWIND.slnx
+tools/fake-drives/run.sh   # fake USB Blu-ray drive, blank BD-R and makemkvcon. REWIND_FAKE_TWO_DISCS=1: two discs
+```
+
+### Every option: drive access
+
+- **sg kernel module:** MakeMKV reaches drives through the Linux SCSI generic driver, so the `sg`
+  module must be loaded. `ls /dev/sg*` shows one node per drive when it is. If it isn't, REWIND shows
+  the fix: `sudo modprobe sg`, plus `echo sg | sudo tee /etc/modules-load.d/sg.conf` to load it at every start.
+- **Drive permissions:** you need to be in the `cdrom` group (Debian, Ubuntu) or `optical` (Arch).
+  REWIND shows a banner with the fix if it can't open a drive.
+- **Troubleshooting:** `./REWIND-<version>-x86_64.AppImage makemkvcon -r info disc:9999` and
+  `./REWIND-<version>-x86_64.AppImage mpv --version` run the AppImage's bundled tools directly.
+
+## Releases
+
+`.github/workflows/release.yml` runs on every push to `main`. It builds and tests. When the
+`<Version>` in `Directory.Build.props` has no GitHub release yet, it also builds the AppImage and the
+Flatpak bundle with the same scripts as option 2, and publishes them as release `v<Version>`. To ship,
+bump `<Version>` in the PR. Workflow artifacts are kept for one day. Release files stay until deleted.
 
 ## How it works
 

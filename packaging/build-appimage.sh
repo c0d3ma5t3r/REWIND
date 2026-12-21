@@ -11,6 +11,8 @@ out="$root/out"
 appdir="$out/AppDir"
 tool="$out/tools/appimagetool-x86_64.AppImage"
 
+[ -x "$out/publish/rewind" ] || "$root/packaging/publish.sh"
+
 rm -rf "$appdir"
 mkdir -p "$appdir/usr/lib/rewind" "$appdir/usr/share/applications" "$appdir/usr/share/metainfo" \
   "$appdir/usr/share/icons/hicolor/scalable/apps"
