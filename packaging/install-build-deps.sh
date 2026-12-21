@@ -4,7 +4,7 @@
 # packages under your distribution's names, and the .NET 10 SDK.
 #
 # Packages that were not installed before are noted in ~/.local/state/rewind/build-deps-appimage.txt,
-# so packaging/uninstall.sh deps removes exactly those and leaves alone anything you already had.
+# so uninstall-appimage.sh deps removes exactly those and leaves alone anything you already had.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 
@@ -33,4 +33,4 @@ sudo apt-get update
 sudo apt-get install -y "${packages[@]}"
 printf '%s\n' "${new[@]}" >> "$state/build-deps-appimage.txt"
 sort -u -o "$state/build-deps-appimage.txt" "$state/build-deps-appimage.txt"
-echo "Installed ${#new[@]} new package(s). Remove them later with: packaging/uninstall.sh deps"
+echo "Installed ${#new[@]} new package(s). Remove them later with: ./uninstall-appimage.sh deps"

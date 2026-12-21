@@ -4,11 +4,11 @@
 #   ./install-appimage.sh
 #
 #   1. installs the build packages with apt (the .NET 10 SDK, compilers, mpv's libraries); sudo asks
-#      for your password, and only packages you did not have are noted for uninstall.sh
+#      for your password, and only packages you did not have are noted for uninstall-appimage.sh
 #   2. builds the AppImage, with makemkvcon and mpv inside (out/REWIND-<version>-x86_64.AppImage)
 #   3. installs it as ~/.local/bin/rewind and adds REWIND to your app menu
 #
-# Run it again after a git pull to update. To remove REWIND: packaging/uninstall.sh all.
+# Run it again after a git pull to update. To remove REWIND: ./uninstall-appimage.sh
 # Set REWIND_INSTALL_DIR to install somewhere other than ~/.local/bin.
 set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)"
@@ -38,4 +38,4 @@ case ":$PATH:" in
   *":$dest:"*) ;;
   *) echo "($dest is not on your PATH yet; it usually is after you log out and back in.)" ;;
 esac
-echo "The build output in $root/out can be deleted with: packaging/uninstall.sh build"
+echo "The build output in $root/out can be deleted with: ./uninstall-appimage.sh build"

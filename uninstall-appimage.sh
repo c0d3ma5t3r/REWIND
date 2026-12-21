@@ -1,30 +1,30 @@
 #!/usr/bin/env bash
-# Removes what install-appimage.sh (and older REWIND installs) added. Each part asks before it deletes
-# anything; add --yes to skip the questions.
+# Undoes install-appimage.sh, in one run:
 #
-#   packaging/uninstall.sh app [--purge]
-#       Removes the installed REWIND (~/.local/bin/rewind) and its app-menu entry, the makemkvcon/mpv
-#       that "build.sh tools" put in ~/.local, and a REWIND Flatpak from an older version if there is
-#       one. --purge also deletes REWIND's settings (~/.config/rewind). MakeMKV's own files
-#       (~/.MakeMKV: beta key, KEYDB.cfg) are shared with MakeMKV and are kept.
-#   packaging/uninstall.sh build
-#       Deletes build output (out/, bin/, obj/), and the Flatpak build cache and SDK an older version
-#       of REWIND's build installed.
-#   packaging/uninstall.sh deps [--dry-run]
-#       Removes the apt packages REWIND's installs added. They are found in the list
-#       install-build-deps.sh keeps in ~/.local/state/rewind, and in apt's own history
-#       (/var/log/apt/history.log*). Only packages REWIND's install runs added are touched.
-#       Kept: packages you had before; packages you (or another installer) asked apt for by name;
-#       dependencies marked manual since; anything an installed package outside the list depends on or
-#       recommends; system packages (essential, required, important, udev, systemd); flatpak while
-#       Flatpak apps are installed; the .NET SDK unless you answer yes to its question.
-#       A dry run (apt-get -s) must show apt removing nothing beyond the list, or nothing is removed.
-#       It never runs apt autoremove. --dry-run shows the list without removing anything.
-#   packaging/uninstall.sh all [--purge]
-#       app, then build, then deps.
+#   ./uninstall-appimage.sh [--dry-run] [--purge] [--yes]
+#
+# Each step lists what it will remove and asks first; --yes skips the questions, and --dry-run shows
+# everything it would remove (and keep) without changing anything. The steps, which can also be run
+# alone as ./uninstall-appimage.sh app|build|deps:
+#
+#   app    The installed REWIND (~/.local/bin/rewind, removed only if it really is an AppImage) and its
+#          app-menu entry and icon (only the entry REWIND wrote), the makemkvcon/mpv that
+#          "packaging/build.sh tools" put in ~/.local, and a REWIND Flatpak from an older version.
+#          --purge also deletes REWIND's settings (~/.config/rewind). MakeMKV's own files
+#          (~/.MakeMKV: beta key, KEYDB.cfg) are shared with MakeMKV and are kept.
+#   build  Build output (out/, bin/, obj/), and the Flatpak build cache and SDK an older version of
+#          REWIND's build installed.
+#   deps   The apt packages REWIND's installs added: the list install-build-deps.sh keeps in
+#          ~/.local/state/rewind, and what apt's history (/var/log/apt/history.log*) shows those runs
+#          installed. Only those packages are touched. Kept: packages you had before; packages you
+#          (or another installer) asked apt for by name; dependencies marked manual since; anything an
+#          installed package outside the list depends on or recommends; system packages (essential,
+#          required, important, udev, systemd); FUSE (other AppImages need it), the desktop portals and
+#          p11-kit; flatpak while Flatpak apps are installed; the .NET SDK and mpv unless you answer
+#          yes to their own question. A dry run (apt-get -s) must show apt removing
+#          nothing beyond the list, or nothing is removed. It never runs apt autoremove.
 set -euo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"
-root="$(cd "$here/.." && pwd)"
+root="$(cd "$(dirname "$0")" && pwd)"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/rewind"
 app_id=io.github.c0d3ma5t3r.REWIND
 
@@ -41,9 +41,10 @@ for a in "$@"; do
   esac
 done
 set -- "${args[@]}"
-what="${1:-}"
+what="${1:-all}"
 
 confirm() {
+  if [ "$dry_run" = 1 ]; then echo "(dry run) would ask: $1"; return 1; fi
   [ "$yes" = 1 ] && return 0
   read -r -p "$1 [y/N] " answer
   [[ "$answer" =~ ^[Yy] ]]
@@ -165,7 +166,9 @@ remove_deps() {
     elif [ "$p" = flatpak ] && command -v flatpak >/dev/null && [ -n "$(flatpak list --app --columns=application 2>/dev/null)" ]; then reason="Flatpak apps are installed"
     else
       case "$p" in
-        udev|systemd|systemd-*|libc6|libc-bin|dbus|dbus-*|sudo|apt|dpkg|libgcc-s1|libstdc++6) reason="part of the system" ;;
+        udev|systemd|systemd-*|libc6|libc-bin|dbus|dbus-*|sudo|apt|dpkg|libgcc-s1|libstdc++6|ca-certificates) reason="part of the system" ;;
+        # AppImages (REWIND's too) mount themselves with FUSE; desktop apps use the portals and p11-kit.
+        fuse|fuse3|libfuse2*|libfuse3-*|xdg-desktop-portal*|p11-kit|p11-kit-modules) reason="shared by AppImages and desktop apps" ;;
       esac
       if [ -z "$reason" ]; then
         case "$(dpkg-query -W -f='${Essential} ${Priority}' "$p" 2>/dev/null)" in
@@ -182,12 +185,16 @@ remove_deps() {
   mv "$work/next" "$work/set"
   while read -r p; do keep+=("$p"); done < "$work/used"
 
-  # 3. The .NET SDK is often used for other projects too: ask about it on its own, default keep.
-  if grep -q '^dotnet' "$work/set"; then
-    if [ "$yes" = 1 ] || [ "$dry_run" = 1 ] || ! confirm "Also remove the .NET SDK ($(grep '^dotnet' "$work/set" | tr '\n' ' ')), if you don't use it for anything else?"; then
-      grep '^dotnet' "$work/set" | while read -r p; do echo "keep:$p"; done > "$work/dotnet-kept"
-      grep -v '^dotnet' "$work/set" > "$work/next" || true; mv "$work/next" "$work/set"
-      while read -r p; do keep+=("${p#keep:} (.NET SDK kept)"); done < "$work/dotnet-kept"
+  # 3. Tools you may use yourself (the .NET SDK for other projects, mpv as a player): ask about them on
+  #    their own, default keep. What they need then stays too.
+  local tools_re='^(dotnet-sdk-[0-9.]+|mpv)$' tools
+  tools="$(grep -E "$tools_re" "$work/set" | tr '\n' ' ' || true)"
+  if [ -n "$tools" ]; then
+    if [ "$yes" = 1 ] || [ "$dry_run" = 1 ] || ! confirm "Also remove ${tools% }, if you don't use them for anything else?"; then
+      for p in $tools; do keep+=("$p (you may use it yourself; remove it with apt if not)"); done
+      grep -vE "$tools_re" "$work/set" > "$work/next" || true
+      prune_still_used < "$work/next" > "$work/set" 2> "$work/used"
+      while read -r p; do keep+=("$p"); done < "$work/used"
     fi
   fi
   mapfile -t remove < "$work/set"
@@ -210,6 +217,8 @@ remove_deps() {
       local flag=()
       [ "$yes" = 1 ] && flag=(-y)
       sudo apt-get remove --no-auto-remove "${flag[@]}" "${remove[@]}"
+      echo "If apt mentions packages that are \"no longer required\", those were left alone on purpose:"
+      echo "they are not on REWIND's list. Review them yourself before any apt autoremove."
     else
       return 0
     fi
@@ -287,5 +296,6 @@ case "$what" in
   build) remove_build ;;
   app) remove_app ;;
   all) remove_app; remove_build; remove_deps ;;
+  -h|--help|help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

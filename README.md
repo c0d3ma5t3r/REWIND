@@ -103,29 +103,35 @@ packages in `packaging/deps/apt.txt` and the .NET 10 SDK yourself, then run the 
 
 ### Uninstall and clean up
 
-`packaging/uninstall.sh` undoes the install. Each part lists what it will remove and asks first
-(`--yes` skips the questions):
-
 ```sh
-./packaging/uninstall.sh app     # the installed REWIND and its menu entry; --purge: settings too
-./packaging/uninstall.sh build   # build output: out/, bin/, obj/
-./packaging/uninstall.sh deps    # build packages the install added (--dry-run shows the list first)
-./packaging/uninstall.sh all     # all three
+./uninstall-appimage.sh --dry-run   # shows everything it would remove, and what it keeps, without changing anything
+./uninstall-appimage.sh             # removes it, asking before each step (--yes skips the questions)
 ```
 
-- **`deps`** only touches packages REWIND's installs added: the list `install-build-deps.sh` keeps in
-  `~/.local/state/rewind/`, and what apt's history (`/var/log/apt/history.log*`) shows those runs
+One run undoes `install-appimage.sh`, in three steps that can also be run alone
+(`./uninstall-appimage.sh app`, `build` or `deps`):
+
+- **`app`:** the installed `~/.local/bin/rewind` (only if it really is an AppImage), REWIND's own
+  app-menu entry and icon, and the makemkvcon/mpv from `packaging/build.sh tools`. `--purge` also
+  deletes the settings in `~/.config/rewind`. MakeMKV's files in `~/.MakeMKV` (beta key, KEYDB.cfg)
+  are shared with MakeMKV and are kept.
+- **`build`:** build output in the clone: `out/`, `bin/`, `obj/`.
+- **`deps`:** the build packages, and only the ones REWIND's installs added: the list
+  `install-build-deps.sh` keeps in `~/.local/state/rewind/`, and what apt's history (`/var/log/apt/history.log*`) shows those runs
   installed, dependencies included. It keeps, and lists, any of them that something else may need:
   - packages you had before, and packages you (or another installer) later asked apt for by name;
   - anything an installed package outside the list depends on or recommends, and what that needs;
-  - system packages (essential, required or important priority, udev, systemd);
-  - the .NET SDK, unless you answer yes to its own question (you may use it for other projects).
+  - system packages (essential, required or important priority, udev, systemd), FUSE (every AppImage
+    needs it to start), the desktop portals and p11-kit;
+  - `flatpak`, while any Flatpak app is installed;
+  - the .NET SDK and mpv, unless you answer yes to their own question (you may use them yourself).
 
   Before removing anything it asks apt for a dry run (`apt-get -s remove`); if apt would remove even
   one package beyond the list, it stops and removes nothing. It never runs `apt autoremove`.
 - **Older versions:** `app` also removes a REWIND Flatpak, and `build` the Flatpak build cache and SDK,
-  if an older version of REWIND left them. MakeMKV's files in `~/.MakeMKV` (beta key, KEYDB.cfg) are shared with MakeMKV and are
-  kept. A downloaded AppImage is one file: delete it, after `--uninstall` if you added a menu entry.
+  if an older version of REWIND left them.
+- **A downloaded AppImage** is one file: run it with `--uninstall` if you added a menu entry, then
+  delete it.
 
 ### Drive access
 
@@ -165,7 +171,7 @@ MakeMKV's libmmbd, which `build.sh tools mpv` provides. The packaging scripts:
 | `packaging/makemkv/build.sh` | Downloads MakeMKV from makemkv.com, checks it against `makemkv/versions.env`, and builds it. See `makemkv/README.md` for the license. |
 | `packaging/mpv/build.sh` | Builds mpv 0.42.0, libbluray 1.5.1, libdvdcss and libplacebo from pinned tags (`mpv/versions.env`). |
 | `packaging/build-appimage.sh <version>` | Packs out/publish, MakeMKV and mpv into `out/REWIND-<version>-x86_64.AppImage`. Downloads appimagetool once. |
-| `packaging/uninstall.sh` | Removes the installed app, build output and build packages (see Uninstall). |
+| `uninstall-appimage.sh` | Removes the installed app, build output and build packages (see Uninstall). |
 
 ## Releases
 
