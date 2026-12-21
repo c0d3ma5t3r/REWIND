@@ -1,3 +1,0 @@
-# Ubuntu/Debian packages REWIND uses at run time when it is built from source (the AppImage ships
-# makemkvcon and mpv itself). makemkvcon comes from "packaging/build.sh tools" or makemkv.com.
-mpv udev eject

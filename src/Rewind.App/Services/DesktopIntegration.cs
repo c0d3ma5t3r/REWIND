@@ -1,4 +1,3 @@
-using Rewind.Core.Processes;
 using Rewind.Core.Settings;
 
 namespace Rewind.App.Services;
@@ -6,15 +5,14 @@ namespace Rewind.App.Services;
 /// <summary>Adds or removes REWIND's app-menu entry, from Settings or from the command line.</summary>
 public static class DesktopIntegration
 {
-    /// <summary>True when an app-menu entry makes sense: not in the Flatpak (it has its own) and not under "dotnet run".</summary>
-    public static bool IsAvailable => !HostSandbox.IsFlatpak && DesktopEntry.CurrentExecutable() is not null;
+    /// <summary>True when an app-menu entry makes sense: not under "dotnet run".</summary>
+    public static bool IsAvailable => DesktopEntry.CurrentExecutable() is not null;
 
     public static bool IsInstalled => new DesktopEntry().IsInstalled;
 
     /// <summary>Returns a sentence saying what happened.</summary>
     public static string InstallNow()
     {
-        if (HostSandbox.IsFlatpak) return "The Flatpak already has an app-menu entry.";
         if (DesktopEntry.CurrentExecutable() is not { } exe)
             return "Run REWIND from the AppImage or a published build to add it to the app menu.";
         using var icon = typeof(DesktopIntegration).Assembly.GetManifestResourceStream("rewind-icon.png")

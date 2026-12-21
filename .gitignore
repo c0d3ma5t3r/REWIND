@@ -7,7 +7,5 @@ obj/
 .vscode/
 TestResults/
 publish/
-*.flatpak
 *.AppImage
-.flatpak-builder/
 out/

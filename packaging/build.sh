@@ -1,30 +1,28 @@
 #!/usr/bin/env bash
-# One command to build REWIND from a clone. Run packaging/install-build-deps.sh first.
+# Builds REWIND from a clone. install-appimage.sh runs this for you (after packaging/install-build-deps.sh).
 #
-#   packaging/build.sh appimage   # out/REWIND-<version>-x86_64.AppImage, with makemkvcon and mpv inside
-#   packaging/build.sh flatpak    # out/REWIND-<version>-x86_64.flatpak, with makemkvcon inside
-#   packaging/build.sh tools      # makemkvcon (and mpv with "tools mpv") into ~/.local, for running from source
+#   packaging/build.sh [appimage]  # out/REWIND-<version>-x86_64.AppImage, with makemkvcon and mpv inside
+#   packaging/build.sh tools [mpv] # for development: makemkvcon (and mpv) into ~/.local, for "dotnet run"
 #
-# The version is the <Version> in Directory.Build.props unless given as a second argument.
+# The version is the <Version> in Directory.Build.props (or $REWIND_VERSION).
 # Each step is its own script, which can also be run alone:
 #   publish.sh          self-contained .NET build of the app into out/publish
 #   makemkv/build.sh    downloads MakeMKV from makemkv.com (checksums in makemkv/versions.env) and builds it
 #   mpv/build.sh        builds mpv, libbluray, libdvdcss and libplacebo from pinned tags (mpv/versions.env)
 #   build-appimage.sh   packs out/publish, MakeMKV and mpv into an AppImage (downloads appimagetool once)
-#   build-flatpak.sh    builds the Flatpak manifest with flatpak-builder and bundles it into one file
 set -euo pipefail
 # Build output is packaged for other users, so keep it world-readable whatever the umask.
 umask 022
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/.." && pwd)"
-target="${1:?usage: build.sh appimage|flatpak|tools [version]}"
-version="${2:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$root/Directory.Build.props")}"
+target="${1:-appimage}"
+version="${REWIND_VERSION:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$root/Directory.Build.props")}"
 
 need() {
   local missing=()
   for tool in "$@"; do command -v "$tool" >/dev/null || missing+=("$tool"); done
   if [ ${#missing[@]} -gt 0 ]; then
-    echo "Missing: ${missing[*]}. Run: packaging/install-build-deps.sh $target" >&2
+    echo "Missing: ${missing[*]}. Run packaging/install-build-deps.sh (or just ./install-appimage.sh)." >&2
     exit 1
   fi
 }
@@ -37,18 +35,7 @@ case "$target" in
     file="$root/out/REWIND-$version-x86_64.AppImage"
     echo
     echo "Built $file"
-    echo "Run it:  chmod +x \"$file\" && \"$file\""
-    echo "App menu: move it where you keep apps, then run it with --install (or use Settings › App menu)"
-    ;;
-  flatpak)
-    need dotnet flatpak flatpak-builder
-    "$here/publish.sh"
-    "$here/build-flatpak.sh" "$version"
-    file="$root/out/REWIND-$version-x86_64.flatpak"
-    echo
-    echo "Built $file"
-    echo "Install: flatpak install --user \"$file\""
-    echo "Run:     flatpak run io.github.c0d3ma5t3r.REWIND"
+    echo "Install it with ./install-appimage.sh, or run it from here:  \"$file\""
     ;;
   tools)
     # makemkvcon (and optionally mpv) for "dotnet run": installed under ~/.local/lib/rewind-tools with
@@ -79,7 +66,7 @@ case "$target" in
     case ":$PATH:" in *":$bin:"*) ;; *) echo "Add $bin to PATH, or set the paths in REWIND's Settings." ;; esac
     ;;
   *)
-    echo "Unknown target: $target (use appimage, flatpak or tools)" >&2
+    echo "Unknown target: $target (use appimage or tools)" >&2
     exit 2
     ;;
 esac

@@ -1,7 +1,7 @@
 name: Build and release
 
 # Every push to main is built and tested. When <Version> in Directory.Build.props has no release yet,
-# the AppImage and the single-file Flatpak bundle are built and published as GitHub release v<Version>.
+# the AppImage is built and published as GitHub release v<Version>.
 # To ship a new version, bump <Version> in the same PR. Run it by hand (workflow_dispatch) to build
 # the packages without releasing. Pull requests that change packaging also build the packages, so a
 # broken package shows up before it reaches main.
@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - 'packaging/**'
+      - 'install-appimage.sh'
       - '.github/workflows/release.yml'
       - 'Directory.Build.props'
   workflow_dispatch:
@@ -88,7 +89,7 @@ jobs:
           name: publish
       - run: mkdir -p out && tar -C out -xzf publish.tar.gz
       - name: Build dependencies (MakeMKV, mpv)
-        run: sudo apt-get update && grep -hv '^#' packaging/deps/apt-appimage.txt | xargs sudo apt-get install -y
+        run: sudo apt-get update && grep -hv '^#' packaging/deps/apt.txt | xargs sudo apt-get install -y
       - run: ./packaging/build-appimage.sh "${{ needs.build.outputs.version }}"
       - uses: actions/upload-artifact@v4
         with:
@@ -96,28 +97,8 @@ jobs:
           path: out/*.AppImage
           retention-days: 1
 
-  flatpak:
-    needs: build
-    if: needs.build.outputs.package == 'true'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && grep -hv '^#' packaging/deps/apt-flatpak.txt | xargs sudo apt-get install -y
-      - uses: actions/download-artifact@v4
-        with:
-          name: publish
-      - run: mkdir -p out && tar -C out -xzf publish.tar.gz
-      - run: ./packaging/build-flatpak.sh "${{ needs.build.outputs.version }}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: flatpak
-          path: out/*.flatpak
-          retention-days: 1
-
   release:
-    needs: [build, appimage, flatpak]
+    needs: [build, appimage]
     if: needs.build.outputs.release == 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -127,10 +108,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: appimage
-          path: dist
-      - uses: actions/download-artifact@v4
-        with:
-          name: flatpak
           path: dist
       - name: Create release
         env:

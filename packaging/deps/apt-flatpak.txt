@@ -1,3 +1,0 @@
-# Ubuntu/Debian packages that build the Flatpak bundle. flatpak-builder fetches the Freedesktop
-# runtime and SDK from Flathub and builds MakeMKV inside the SDK.
-flatpak flatpak-builder

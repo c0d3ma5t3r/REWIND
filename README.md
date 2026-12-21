@@ -17,7 +17,7 @@ REWIND is for discs you own.
 | --- | --- |
 | 1. Shell and drives: window, navigation, Settings, drive list (USB/internal, disc type) | Done |
 | 2. Rip: makemkvcon scan and rip with progress, Jellyfin naming for movies and TV, rip queue | Done |
-| 3. Packaging: standalone `.flatpak` bundle and AppImage on GitHub releases | Done |
+| 3. Packaging: AppImage on GitHub releases, one-script install from a clone | Done |
 | Batch ripping: one worker per drive, auto-rip on insert, eject when done, scratch folder | Done |
 | 4. Play: Player screen controlling mpv over IPC (discs and files), Library with ffprobe | Done |
 | 5. Updates and keys: version checks with changelogs, beta key countdown, KEYDB.cfg download | Planned |
@@ -64,127 +64,76 @@ manager. Half-written rips are never listed.
 
 ## Install
 
-There are three ways to get REWIND. The commands are for Ubuntu 24.04 or newer and Debian 13 or newer.
-On other distributions, install the packages listed in `packaging/deps/` under their local names.
+REWIND is an AppImage, with makemkvcon and mpv inside. There are two ways to get it. The commands are
+for Ubuntu 24.04 or newer and Debian 13 or newer. Either way, REWIND keeps the MakeMKV beta key and the
+English KEYDB.cfg current by itself.
 
-| | What you get | Includes makemkvcon | Includes mpv |
-| --- | --- | --- | --- |
-| 1. Download a release | AppImage or Flatpak bundle | Yes | AppImage: yes, Flatpak: no |
-| 2. Build a package from a clone | The same AppImage or Flatpak, built on your machine | Yes | AppImage: yes, Flatpak: no |
-| 3. Build and run from source | `dotnet run`, for working on the code | Optional, see below | No, uses the system's |
+### 1. Download the AppImage
 
-With every option, REWIND keeps the MakeMKV beta key and the English KEYDB.cfg current by itself.
-
-### 1. Download a release
-
-Download from this repository's [Releases](../../releases):
+Download `REWIND-<version>-x86_64.AppImage` from this repository's [Releases](../../releases), then:
 
 ```sh
-# AppImage: run it directly
 chmod +x REWIND-<version>-x86_64.AppImage
+./REWIND-<version>-x86_64.AppImage --install   # optional: add it to the app (start) menu
 ./REWIND-<version>-x86_64.AppImage
-./REWIND-<version>-x86_64.AppImage --install     # optional: add it to the app (start) menu
-
-# or the Flatpak bundle: install it, then start REWIND from the app menu
-flatpak install --user REWIND-<version>-x86_64.flatpak
-flatpak run io.github.c0d3ma5t3r.REWIND
 ```
 
-To give the AppImage an app-menu entry, use `--install` or Settings › App menu › Add to app menu.
-Either one writes `~/.local/share/applications/io.github.c0d3ma5t3r.REWIND.desktop` and an icon that
-point at the AppImage where it is now, so move the AppImage to its final place first (for example
-`~/Applications`). `--uninstall` or the same button removes the entry. The Flatpak adds its own
-menu entry when it's installed.
+`--install` (or Settings › App menu) adds a menu entry that points at the AppImage where it is now, so
+move it to its final place first (for example `~/Applications`). `--uninstall` removes the entry. To
+update, download the newer release and do the same again.
 
-The Flatpak bundle isn't on Flathub. `flatpak install` fetches only Flathub's Freedesktop runtime.
-Inside the sandbox, REWIND runs the host's tools (mpv, udevadm, eject) through `flatpak-spawn --host`.
-For Flatpak playback, install mpv on the host: `sudo apt install mpv`. To update, download the newer
-release and install it the same way.
-
-### 2. Build a package from a clone
+### 2. Clone the repository and run `install-appimage.sh`
 
 ```sh
 git clone https://github.com/c0d3ma5t3r/REWIND.git && cd REWIND
-./packaging/install-build-deps.sh appimage   # or: flatpak
-./packaging/build.sh appimage                # or: flatpak
+./install-appimage.sh
 ```
 
-`build.sh` prints the finished file in `out/` and the command to run or install it, the same as
-option 1. It runs these steps, and each step can also be run on its own:
+That one script does everything:
 
-| Script | What it does |
-| --- | --- |
-| `packaging/install-build-deps.sh` | Installs the .NET 10 SDK and the build packages listed in `packaging/deps/` (apt). |
-| `packaging/publish.sh` | Builds the app as a self-contained linux-x64 program in `out/publish` (no .NET needed to run it). |
-| `packaging/makemkv/build.sh` | Downloads MakeMKV from makemkv.com, checks it against `makemkv/versions.env`, and builds it. See `makemkv/README.md` for the license. |
-| `packaging/mpv/build.sh` | Builds mpv 0.42.0, libbluray 1.5.1, libdvdcss and libplacebo from pinned tags (`mpv/versions.env`). |
-| `packaging/build-appimage.sh <version>` | Packs out/publish, MakeMKV and mpv into `out/REWIND-<version>-x86_64.AppImage`. Downloads appimagetool once. |
-| `packaging/uninstall.sh` | Removes the build packages, build output and installed app again (see below). |
-| `packaging/build-flatpak.sh <version>` | Builds `packaging/flatpak/*.yml` with flatpak-builder, which builds MakeMKV inside the Freedesktop SDK, then bundles it into `out/REWIND-<version>-x86_64.flatpak`. |
+1. installs the build packages with apt: the .NET 10 SDK and the packages in `packaging/deps/apt.txt`
+   (sudo asks for your password). Packages you already had are left alone, and the new ones are noted
+   so the uninstall can remove exactly those;
+2. builds the AppImage, compiling MakeMKV and mpv 0.42.0 with libbluray 1.5.1 from pinned, checksummed
+   sources (the first build takes about 10 minutes, later ones reuse `out/`);
+3. installs it as `~/.local/bin/rewind` and adds REWIND to the app menu.
 
-A first AppImage build takes about 10 minutes, mostly building mpv. Later builds reuse `out/`.
-
-### 3. Build and run from source
-
-```sh
-git clone https://github.com/c0d3ma5t3r/REWIND.git && cd REWIND
-./packaging/install-build-deps.sh source   # .NET 10 SDK, mpv, udev, eject, and what MakeMKV's build needs
-./packaging/build.sh tools                 # optional: builds makemkvcon into ~/.local/bin
-dotnet run --project src/Rewind.App
-```
-
-Supporting software when running from source:
-
-- **makemkvcon:** `./packaging/build.sh tools` builds the same MakeMKV that the packages ship. It installs
-  it under `~/.local/lib/rewind-tools`, with `makemkvcon` in `~/.local/bin`. `./packaging/build.sh tools mpv`
-  also builds the pinned mpv 0.42.0 there, which needs the `appimage` build packages. If you already
-  have MakeMKV installed, you can skip this step, or set the makemkvcon path in Settings.
-- **mpv:** your distribution's mpv works for files and DVDs. Blu-ray playback needs mpv built with
-  libbluray, plus libmmbd from MakeMKV.
-- **udevadm** (systemd/udev) finds the drives and **eject** opens their trays.
-
-Tests and a run without hardware:
-
-```sh
-dotnet test --solution REWIND.slnx
-tools/fake-drives/run.sh   # fake USB Blu-ray drive, blank BD-R and makemkvcon. REWIND_FAKE_TWO_DISCS=1: two discs
-```
+To update, `git pull` and run `./install-appimage.sh` again. On distributions without apt, install the
+packages in `packaging/deps/apt.txt` and the .NET 10 SDK yourself, then run the script.
 
 ### Uninstall and clean up
 
-`packaging/uninstall.sh` undoes each step. Each part lists what it will remove and asks first
-(`--yes` skips the questions):
-
 ```sh
-./packaging/uninstall.sh deps appimage   # build packages install-build-deps.sh added (or: flatpak, source, all)
-./packaging/uninstall.sh build           # out/, bin/, obj/, the Flatpak build cache and the Flatpak SDK
-./packaging/uninstall.sh app             # the REWIND Flatpak and build.sh tools' makemkvcon/mpv; --purge: settings too
-./packaging/uninstall.sh all             # all three
+./uninstall-appimage.sh --dry-run   # shows everything it would remove, and what it keeps, without changing anything
+./uninstall-appimage.sh             # removes it, asking before each step (--yes skips the questions)
 ```
 
-- **`deps`:** finds the packages REWIND's installs added in two places. `install-build-deps.sh` notes
-  each package it newly installs in `~/.local/state/rewind/`, and apt's own history
-  (`/var/log/apt/history.log*`) records every package an `install-build-deps.sh` run installed,
-  dependencies included, so installs made before that note existed are covered too. It only ever
-  touches packages on that list, and it keeps, and lists, any of them that something else may need:
+One run undoes `install-appimage.sh`, in three steps that can also be run alone
+(`./uninstall-appimage.sh app`, `build` or `deps`):
+
+- **`app`:** the installed `~/.local/bin/rewind` (only if it really is an AppImage), REWIND's own
+  app-menu entry and icon, and the makemkvcon/mpv from `packaging/build.sh tools`. `--purge` also
+  deletes the settings in `~/.config/rewind`. MakeMKV's files in `~/.MakeMKV` (beta key, KEYDB.cfg)
+  are shared with MakeMKV and are kept.
+- **`build`:** build output in the clone: `out/`, `bin/`, `obj/`.
+- **`deps`:** the build packages, and only the ones REWIND's installs added: the list
+  `install-build-deps.sh` keeps in `~/.local/state/rewind/`, and what apt's history (`/var/log/apt/history.log*`) shows those runs
+  installed, dependencies included. It keeps, and lists, any of them that something else may need:
   - packages you had before, and packages you (or another installer) later asked apt for by name;
   - anything an installed package outside the list depends on or recommends, and what that needs;
-  - system packages (essential, required or important priority, udev, systemd), a package another
-    REWIND target still needs, and `flatpak` while any Flatpak app is installed;
-  - the .NET SDK, unless you answer yes to its own question (you may use it for other projects).
+  - system packages (essential, required or important priority, udev, systemd), FUSE (every AppImage
+    needs it to start), the desktop portals and p11-kit;
+  - `flatpak`, while any Flatpak app is installed;
+  - the .NET SDK and mpv, unless you answer yes to their own question (you may use them yourself).
 
   Before removing anything it asks apt for a dry run (`apt-get -s remove`); if apt would remove even
-  one package beyond the list, it stops and removes nothing. It never runs `apt autoremove`. Add
-  `--dry-run` to see what would be removed and kept without changing anything.
-- **`build`:** removes the Freedesktop SDK only if a REWIND build installed it. The runtime stays,
-  because the REWIND Flatpak runs on it.
-- **`app`:** an AppImage is a single file, so just delete it. MakeMKV's files in `~/.MakeMKV` (beta
-  key, KEYDB.cfg) are shared with MakeMKV and are kept.
+  one package beyond the list, it stops and removes nothing. It never runs `apt autoremove`.
+- **Older versions:** `app` also removes a REWIND Flatpak, and `build` the Flatpak build cache and SDK,
+  if an older version of REWIND left them.
+- **A downloaded AppImage** is one file: run it with `--uninstall` if you added a menu entry, then
+  delete it.
 
-After building a package (option 2), `./packaging/uninstall.sh build` and
-`./packaging/uninstall.sh deps appimage` leave only the finished AppImage. Copy it out of `out/` first.
-
-### Every option: drive access
+### Drive access
 
 - **sg kernel module:** MakeMKV reaches drives through the Linux SCSI generic driver, so the `sg`
   module must be loaded. `ls /dev/sg*` shows one node per drive when it is. If it isn't, REWIND shows
@@ -196,14 +145,39 @@ After building a package (option 2), `./packaging/uninstall.sh build` and
   MISMATCHED". REWIND shows this as a region error. To set the drive's region, run
   `sudo apt install regionset`, then `sudo regionset /dev/srN`. A drive allows only a few changes
   (usually 5), and the last one is permanent. REWIND never changes the region itself.
-- **Troubleshooting:** `./REWIND-<version>-x86_64.AppImage makemkvcon -r info disc:9999` and
-  `./REWIND-<version>-x86_64.AppImage mpv --version` run the AppImage's bundled tools directly.
+- **Troubleshooting:** `rewind makemkvcon -r info disc:9999` and `rewind mpv --version` (or the same
+  with the downloaded `./REWIND-<version>-x86_64.AppImage`) run the AppImage's bundled tools directly.
+
+## Development
+
+```sh
+./packaging/install-build-deps.sh            # .NET 10 SDK and the build packages
+./packaging/build.sh tools mpv                # optional: makemkvcon and mpv into ~/.local/bin
+dotnet run --project src/Rewind.App
+dotnet test --solution REWIND.slnx
+tools/fake-drives/run.sh                      # fake drives and makemkvcon, no hardware. REWIND_FAKE_TWO_DISCS=1: two discs
+```
+
+Under `dotnet run`, REWIND uses `makemkvcon` and `mpv` from your PATH (or the paths set in Settings).
+Your distribution's mpv works for files and DVDs; Blu-ray playback needs mpv with libbluray plus
+MakeMKV's libmmbd, which `build.sh tools mpv` provides. The packaging scripts:
+
+| Script | What it does |
+| --- | --- |
+| `install-appimage.sh` | Runs `install-build-deps.sh` and `build.sh`, then installs the AppImage (see Install). |
+| `packaging/install-build-deps.sh` | Installs the .NET 10 SDK and `packaging/deps/apt.txt` (apt), noting new packages for the uninstall. |
+| `packaging/build.sh` | `publish.sh`, then `build-appimage.sh`: the AppImage in `out/`. `build.sh tools [mpv]` is the development tools above. |
+| `packaging/publish.sh` | Builds the app as a self-contained linux-x64 program in `out/publish` (no .NET needed to run it). |
+| `packaging/makemkv/build.sh` | Downloads MakeMKV from makemkv.com, checks it against `makemkv/versions.env`, and builds it. See `makemkv/README.md` for the license. |
+| `packaging/mpv/build.sh` | Builds mpv 0.42.0, libbluray 1.5.1, libdvdcss and libplacebo from pinned tags (`mpv/versions.env`). |
+| `packaging/build-appimage.sh <version>` | Packs out/publish, MakeMKV and mpv into `out/REWIND-<version>-x86_64.AppImage`. Downloads appimagetool once. |
+| `uninstall-appimage.sh` | Removes the installed app, build output and build packages (see Uninstall). |
 
 ## Releases
 
 `.github/workflows/release.yml` runs on every push to `main`. It builds and tests. When the
-`<Version>` in `Directory.Build.props` has no GitHub release yet, it also builds the AppImage and the
-Flatpak bundle with the same scripts as option 2, and publishes them as release `v<Version>`. To ship,
+`<Version>` in `Directory.Build.props` has no GitHub release yet, it also builds the AppImage with the
+same scripts `install-appimage.sh` uses, and publishes it as release `v<Version>`. To ship,
 bump `<Version>` in the PR. Workflow artifacts are kept for one day. Release files stay until deleted.
 
 ## How it works
@@ -243,6 +217,5 @@ tests/Rewind.Core.Tests  xUnit v3, parsers tested against captured tool output i
   hash, disc count and dates show in Settings, and each change is logged with old and new hashes.
   Both can be turned off in Settings.
 - **Playback:** mpv starts once with `--idle --input-ipc-server=<socket>` and stays open between files.
-  The socket is in `$XDG_RUNTIME_DIR/rewind/`, or in the Flatpak in `$XDG_RUNTIME_DIR/app/<app id>/`,
-  which the sandbox shares with the host, where mpv runs.
+  The socket is in `$XDG_RUNTIME_DIR/rewind/`.
 - **Settings:** `~/.config/rewind/settings.json`.
