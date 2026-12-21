@@ -72,6 +72,8 @@
         </StackPanel>
         <TextBlock Classes="error" Text="{Binding Session.ScanError}" TextWrapping="Wrap"
                    IsVisible="{Binding Session.ScanError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <SelectableTextBlock Classes="muted mono" Text="{Binding Session.ScanDetails}" TextWrapping="Wrap"
+                             IsVisible="{Binding Session.ScanDetails, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
         <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True"
                 IsVisible="{Binding Session.HasDisc}">

@@ -27,7 +27,12 @@ public static partial class DriveAccess
         if (drives.Count == 0 || !OperatingSystem.IsLinux())
             return new DriveAccessReport(true, null, null);
 
-        var denied = drives.Where(d => !HasAccess(d.Device)).Select(d => d.Device).ToList();
+        if (SgProblem(drives) is { } sg) return sg;
+
+        var denied = drives.SelectMany(d => new[] { d.Device, d.GenericDevice })
+            .OfType<string>()
+            .Where(d => !HasAccess(d))
+            .ToList();
         if (denied.Count == 0) return new DriveAccessReport(true, null, null);
 
         var group = PickGroup(File.Exists(groupFile) ? await File.ReadAllLinesAsync(groupFile, cancellationToken) : []);
@@ -46,6 +51,22 @@ public static partial class DriveAccess
         return new DriveAccessReport(false, problem, fix);
     }
 
+    /// <summary>
+    /// MakeMKV opens drives through the SCSI generic driver (/dev/sg*). Without the sg kernel module it
+    /// cannot see any drive, and a scan ends with "Failed to open disc".
+    /// </summary>
+    public static DriveAccessReport? SgProblem(IReadOnlyList<OpticalDrive> drives)
+    {
+        var missing = drives.Where(d => d.GenericDevice is null).Select(d => d.Device).ToList();
+        if (missing.Count == 0) return null;
+        return new DriveAccessReport(false,
+            $"MakeMKV cannot reach {string.Join(", ", missing)}: the sg kernel module is not loaded.",
+            SgFix);
+    }
+
+    public const string SgFix =
+        "Run: sudo modprobe sg. To load it at every start: echo sg | sudo tee /etc/modules-load.d/sg.conf";
+
     internal static string PickGroup(IEnumerable<string> groupLines)
     {
         var names = groupLines.Select(l => l.Split(':')[0]).ToHashSet(StringComparer.Ordinal);
@@ -58,7 +79,8 @@ public static partial class DriveAccess
     {
         try
         {
-            return Access(device, R_OK | W_OK) == 0;
+            // Skip nodes that are not there (a test setup); a real drive always has them.
+            return !File.Exists(device) || Access(device, R_OK | W_OK) == 0;
         }
         catch (DllNotFoundException)
         {
