@@ -4,13 +4,16 @@
 #
 #   packaging/uninstall.sh deps [appimage|flatpak|source|all]
 #       Removes the apt packages that install-build-deps.sh installed for that target, and the packages
-#       apt pulled in with them. Packages you had before are kept, and so is a package another target
-#       still needs. The flatpak package stays while a Flatpak app (REWIND or any other) is installed.
+#       apt pulled in with them. They are found in two places: the list install-build-deps.sh keeps in
+#       ~/.local/state/rewind, and apt's own history (/var/log/apt/history.log*), which also covers
+#       installs made before that list existed. Packages you had before are kept, and so is a package
+#       another target still needs. The flatpak package stays while a Flatpak app is installed.
 #   packaging/uninstall.sh build
 #       Deletes build output (out/, bin/, obj/), the Flatpak build cache, and the Freedesktop SDK if a
 #       REWIND build installed it. The runtime stays: the REWIND Flatpak needs it.
 #   packaging/uninstall.sh app [--purge]
-#       Uninstalls the REWIND Flatpak and the makemkvcon/mpv that "build.sh tools" put in ~/.local.
+#       Uninstalls the REWIND Flatpak, the AppImage's app-menu entry, and the makemkvcon/mpv that
+#       "build.sh tools" put in ~/.local.
 #       --purge also deletes REWIND's settings (~/.config/rewind). An AppImage is a single file:
 #       delete it. MakeMKV's own files (~/.MakeMKV) are shared with MakeMKV and are kept.
 #   packaging/uninstall.sh all [--purge]
@@ -40,6 +43,28 @@ confirm() {
   [[ "$answer" =~ ^[Yy] ]]
 }
 
+# Packages apt installed (explicitly or as dependencies) in runs of install-build-deps.sh for a
+# target, read from apt's history. Those runs are "apt-get install -y dotnet-sdk-10.0 ..." with the
+# target's package list after it.
+history_packages() {
+  local target="$1" marker
+  case "$target" in
+    appimage) marker=" meson " ;;
+    flatpak) marker=" flatpak-builder" ;;
+    source) marker=" mpv udev eject" ;;
+  esac
+  local logs=(/var/log/apt/history.log*)
+  [ -e "${logs[0]}" ] || return 0
+  zcat -f "${logs[@]}" 2>/dev/null | awk -v m="$marker" '
+    /^Commandline: / { ours = (index($0, "apt-get install -y dotnet-sdk-10.0 ") > 0 && index($0 " ", m) > 0); next }
+    /^Start-Date: / { ours = 0 }
+    ours && /^Install: / {
+      sub(/^Install: /, "")
+      n = split($0, parts, /\), /)
+      for (i = 1; i <= n; i++) { split(parts[i], w, ":"); split(w[1], v, " "); print v[1] }
+    }' | sort -u
+}
+
 remove_deps() {
   local target="$1" targets=() remove=() keep=()
   case "$target" in
@@ -48,23 +73,32 @@ remove_deps() {
     *) echo "Unknown target: $target (use appimage, flatpak, source or all)" >&2; exit 2 ;;
   esac
 
-  # Packages recorded for the targets being removed, minus those another target still needs.
+  # Packages recorded or logged for the targets being removed, minus those another target still needs.
   local others=() t
+  local other_list
+  other_list="$(mktemp)"
+  trap 'rm -f "$other_list"' RETURN
   for t in appimage flatpak source; do
-    [[ " ${targets[*]} " == *" $t "* ]] || others+=("$state/build-deps-$t.txt")
+    [[ " ${targets[*]} " == *" $t "* ]] && continue
+    { [ -f "$state/build-deps-$t.txt" ] && cat "$state/build-deps-$t.txt"; history_packages "$t"; } >> "$other_list" || true
   done
+  others=("$other_list")
+
   local p
   for t in "${targets[@]}"; do
-    [ -f "$state/build-deps-$t.txt" ] || continue
     while read -r p; do
       [ -n "$p" ] || continue
       if [ ${#others[@]} -gt 0 ] && cat "${others[@]}" 2>/dev/null | grep -qx "$p"; then keep+=("$p"); continue; fi
+      # udev is part of the system; never remove it.
+      if [ "$p" = udev ] || [ "$p" = systemd ]; then continue; fi
       if [ "$p" = flatpak ] && command -v flatpak >/dev/null && [ -n "$(flatpak list --app --columns=application 2>/dev/null)" ]; then
         keep+=("$p"); continue
       fi
-      dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q '^install ok installed' && remove+=("$p")
-    done < "$state/build-deps-$t.txt"
+      if dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q '^install ok installed'; then remove+=("$p"); fi
+    done < <({ [ -f "$state/build-deps-$t.txt" ] && cat "$state/build-deps-$t.txt"; history_packages "$t"; } | sort -u)
   done
+  # The same package can come from several targets.
+  if [ ${#remove[@]} -gt 0 ]; then mapfile -t remove < <(printf '%s\n' "${remove[@]}" | sort -u); fi
 
   if [ ${#remove[@]} -eq 0 ]; then
     echo "No build packages to remove for: ${targets[*]}."
@@ -116,6 +150,14 @@ remove_app() {
       [ "$purge" = 1 ] && rm -rf "$HOME/.var/app/$app_id"
       flatpak uninstall --user --noninteractive --unused || true
     fi
+  fi
+
+  # The AppImage's app-menu entry (Settings › App menu, or --install). Only one REWIND wrote.
+  local data="${XDG_DATA_HOME:-$HOME/.local/share}"
+  local desktop="$data/applications/$app_id.desktop"
+  if [ -f "$desktop" ] && grep -q '^X-REWIND-Installed-By=REWIND' "$desktop" && confirm "Remove REWIND's app-menu entry ($desktop)?"; then
+    rm -f "$desktop" "$data/icons/hicolor/256x256/apps/$app_id.png"
+    command -v update-desktop-database >/dev/null && update-desktop-database "$data/applications" 2>/dev/null || true
   fi
 
   local tools="$HOME/.local/lib/rewind-tools" link

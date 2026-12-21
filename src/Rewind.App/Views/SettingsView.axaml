@@ -84,6 +84,15 @@
       </StackPanel>
     </Border>
 
+    <Border Classes="card" Padding="18" IsVisible="{Binding CanAddToMenu}">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="lbl" Text="APP MENU" />
+        <TextBlock Classes="muted small" TextWrapping="Wrap"
+                   Text="Adds REWIND to your desktop's app menu (start menu), pointing at this AppImage. Keep the AppImage where it is, or add it again after moving it. From a terminal: REWIND.AppImage --install, or --uninstall." />
+        <Button Content="{Binding MenuButtonText}" Command="{Binding ToggleMenuEntryCommand}" HorizontalAlignment="Left" />
+      </StackPanel>
+    </Border>
+
     <Border Classes="card" Padding="18">
       <StackPanel Spacing="10">
         <TextBlock Classes="lbl" Text="TOOL PATHS" />

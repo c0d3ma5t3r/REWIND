@@ -38,6 +38,7 @@ case "$target" in
     echo
     echo "Built $file"
     echo "Run it:  chmod +x \"$file\" && \"$file\""
+    echo "App menu: move it where you keep apps, then run it with --install (or use Settings › App menu)"
     ;;
   flatpak)
     need dotnet flatpak flatpak-builder

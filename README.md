@@ -64,11 +64,18 @@ Download from this repository's [Releases](../../releases):
 # AppImage: run it directly
 chmod +x REWIND-<version>-x86_64.AppImage
 ./REWIND-<version>-x86_64.AppImage
+./REWIND-<version>-x86_64.AppImage --install     # optional: add it to the app (start) menu
 
 # or the Flatpak bundle: install it, then start REWIND from the app menu
 flatpak install --user REWIND-<version>-x86_64.flatpak
 flatpak run io.github.c0d3ma5t3r.REWIND
 ```
+
+To give the AppImage an app-menu entry, use `--install` or Settings › App menu › Add to app menu.
+Either one writes `~/.local/share/applications/io.github.c0d3ma5t3r.REWIND.desktop` and an icon that
+point at the AppImage where it is now, so move the AppImage to its final place first (for example
+`~/Applications`). `--uninstall` or the same button removes the entry. The Flatpak adds its own
+menu entry when it's installed.
 
 The Flatpak bundle isn't on Flathub. `flatpak install` fetches only Flathub's Freedesktop runtime.
 Inside the sandbox, REWIND runs the host's tools (mpv, udevadm, eject) through `flatpak-spawn --host`.
@@ -136,9 +143,11 @@ tools/fake-drives/run.sh   # fake USB Blu-ray drive, blank BD-R and makemkvcon. 
 ./packaging/uninstall.sh all             # all three
 ```
 
-- **`deps`:** `install-build-deps.sh` notes which packages it newly installed, in
-  `~/.local/state/rewind/`. `deps` removes only those packages, plus what apt pulled in with them
-  (`apt-get autoremove`). Packages you had before are kept, and so is a package another target still
+- **`deps`:** finds the packages REWIND's installs added in two places. `install-build-deps.sh` notes
+  each package it newly installs in `~/.local/state/rewind/`, and apt's own history
+  (`/var/log/apt/history.log*`) records every package an `install-build-deps.sh` run installed,
+  dependencies included, so installs made before that note existed are covered too. `deps` removes
+  those packages, then runs `apt-get autoremove` for anything left over. Packages you had before are kept, and so is a package another target still
   needs. `flatpak` itself stays while any Flatpak app is installed.
 - **`build`:** removes the Freedesktop SDK only if a REWIND build installed it. The runtime stays,
   because the REWIND Flatpak runs on it.
