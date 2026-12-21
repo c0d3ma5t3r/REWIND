@@ -1,5 +1,14 @@
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
-# The bundled makemkvcon comes first; everything else (mpv, udevadm, eject) is the system's.
-[ -d "$HERE/usr/lib/makemkv/wrap" ] && PATH="$HERE/usr/lib/makemkv/wrap:$PATH" && export PATH
+# The bundled makemkvcon and mpv come first on PATH; udevadm and eject are the system's.
+for tool in makemkv mpv; do
+  [ -d "$HERE/usr/lib/$tool/wrap" ] && PATH="$HERE/usr/lib/$tool/wrap:$PATH"
+done
+export PATH
+
+# For troubleshooting: "REWIND.AppImage makemkvcon -r info disc:9999" or "REWIND.AppImage mpv --version"
+# runs the bundled tool instead of the app.
+case "${1:-}" in
+  makemkvcon|mpv) tool="$1"; shift; exec "$tool" "$@" ;;
+esac
 exec "$HERE/usr/lib/rewind/rewind" "$@"

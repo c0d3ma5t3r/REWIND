@@ -65,7 +65,7 @@ public sealed partial class DrivesViewModel : ViewModelBase
         var mpv = _services.Runner.Resolve(_services.Settings.EffectiveMpv);
         if (mpv is null)
         {
-            ActionMessage = "mpv was not found. Install mpv, or set its path in Settings.";
+            ActionMessage = "mpv was not found. The AppImage includes it; with the Flatpak or a source build, install mpv (for example sudo apt install mpv), or set its path in Settings.";
             return;
         }
         try

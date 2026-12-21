@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Rewind.App.Services;
 using Rewind.Core.Discs;
 using Rewind.Core.Drives;
+using Rewind.Core.Ripping;
 
 namespace Rewind.App.ViewModels;
 
@@ -43,6 +44,10 @@ public sealed partial class DiscSession : ObservableObject
 
     [ObservableProperty]
     public partial string? ScanError { get; set; }
+
+    /// <summary>makemkvcon's own messages from a failed scan, for troubleshooting.</summary>
+    [ObservableProperty]
+    public partial string? ScanDetails { get; set; }
 
     [ObservableProperty]
     public partial bool ShowShortTitles { get; set; }
@@ -130,6 +135,7 @@ public sealed partial class DiscSession : ObservableObject
     private void LoadDiscFor(DriveCardViewModel card)
     {
         ScanError = null;
+        ScanDetails = null;
         if (_cache.TryGetValue(card.Device, out var cached) && cached.Media == card.Drive.Media)
         {
             SetDisc(cached.Disc);
@@ -145,7 +151,7 @@ public sealed partial class DiscSession : ObservableObject
         var cts = _scanCts = new CancellationTokenSource();
         var media = card.Drive.Media;
         IsScanning = true;
-        if (card == Selected) ScanError = null;
+        if (card == Selected) { ScanError = null; ScanDetails = null; }
         try
         {
             var disc = await _services.Ripper.ScanAsync(card.Device, cts.Token);
@@ -158,13 +164,23 @@ public sealed partial class DiscSession : ObservableObject
         }
         catch (Exception ex)
         {
-            if (card == Selected || select) ScanError = ex.Message;
+            if (card == Selected || select)
+            {
+                ScanError = DescribeScanFailure(card.Drive, ex);
+                ScanDetails = ex is RipFailedException { Details.Count: > 0 } rf
+                    ? "makemkvcon said:\n" + string.Join('\n', rf.Details.TakeLast(12))
+                    : null;
+            }
         }
         finally
         {
             if (_scanCts == cts) IsScanning = false;
         }
     }
+
+    /// <summary>Puts the likely cause first: a missing sg module explains "Failed to open disc".</summary>
+    internal static string DescribeScanFailure(OpticalDrive drive, Exception ex) =>
+        DriveAccess.SgProblem([drive]) is { } sg ? $"{sg.Problem} {sg.Fix}" : ex.Message;
 
     private void SetDisc(DiscInfo? disc)
     {

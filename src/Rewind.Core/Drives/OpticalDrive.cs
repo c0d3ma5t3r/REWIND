@@ -64,6 +64,12 @@ public sealed record OpticalDrive(
     DiscMedia Media,
     BurnCapabilities Capabilities)
 {
+    /// <summary>
+    /// The drive's SCSI generic node, such as /dev/sg1. MakeMKV talks to drives through it, so it needs the
+    /// <c>sg</c> kernel module; null when that module is not loaded.
+    /// </summary>
+    public string? GenericDevice { get; init; }
+
     public string BusLabel => Bus switch
     {
         DriveBus.Usb => "USB",

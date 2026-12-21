@@ -46,9 +46,23 @@ public sealed class DriveScanner : IDriveScanner
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 if (result.Succeeded) props = UdevProperties.Parse(result.StdOut);
             }
-            drives.Add(UdevProperties.ToDrive(device, props, sysName));
+            drives.Add(UdevProperties.ToDrive(device, props, sysName) with { GenericDevice = ReadGenericDevice(name) });
         }
         return drives;
+    }
+
+    /// <summary>The sg node from /sys/class/block/srN/device/scsi_generic/, present only when the sg module is loaded.</summary>
+    private string? ReadGenericDevice(string name)
+    {
+        try
+        {
+            var dir = Path.Combine(_sysBlock, name, "device", "scsi_generic");
+            if (!Directory.Exists(dir)) return null;
+            var sg = Directory.EnumerateFileSystemEntries(dir, "sg*").Select(Path.GetFileName).FirstOrDefault();
+            return sg is null ? null : "/dev/" + sg;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     private string? ReadSysName(string name)
