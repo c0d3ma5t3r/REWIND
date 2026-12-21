@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=REWIND
+GenericName=Blu-ray and DVD Ripper
+Comment=Play and rip Blu-rays and DVDs you own to MKV
+Exec=rewind
+Icon=io.github.c0d3ma5t3r.REWIND
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=bluray;dvd;rip;makemkv;mkv;jellyfin;
+StartupWMClass=rewind

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.c0d3ma5t3r.REWIND</id>
+  <name>REWIND</name>
+  <summary>Play and rip Blu-rays and DVDs you own</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <description>
+    <p>
+      REWIND Extracts, Writes, Indexes, Names and Decodes. It finds USB and internal optical drives,
+      rips Blu-ray and DVD titles to lossless MKV with makemkvcon, names them for Jellyfin, and
+      plays discs with mpv.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.c0d3ma5t3r.REWIND.desktop</launchable>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-12-21" />
+  </releases>
+</component>

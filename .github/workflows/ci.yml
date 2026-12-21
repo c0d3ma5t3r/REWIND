@@ -1,8 +1,8 @@
 name: CI
 
+# Pull requests build and test here; pushes to main go through release.yml, which runs the same
+# tests before packaging.
 on:
-  push:
-    branches: [main]
   pull_request:
 
 jobs:
@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
       AVALONIA_TELEMETRY_OPTOUT: 1
     steps:
       - uses: actions/checkout@v4

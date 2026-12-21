@@ -17,13 +17,43 @@ REWIND is for discs you own.
 | --- | --- |
 | 1. Shell and drives: window, navigation, Settings, drive list (USB/internal, disc type) | Done |
 | 2. Rip: makemkvcon scan and rip with progress, Jellyfin naming for movies and TV, rip queue | Done |
-| 3. Packaging: standalone `.flatpak` bundle and AppImage on GitHub releases | Next |
+| 3. Packaging: standalone `.flatpak` bundle and AppImage on GitHub releases | Done |
 | 4. Play: mpv over IPC for discs and files, Library with ffprobe | Planned (Play main feature already opens mpv's own window) |
 | 5. Updates and keys: version checks with changelogs, beta key countdown, KEYDB.cfg download | Planned |
 | 6. Transcode, 7. Burn, 8. Embedded video, 9. 4K UHD | Planned |
 
 There is no self-update: REWIND is installed by hand from this repository's releases, and it never
 needs a GitHub token.
+
+## Install
+
+Download from this repository's [Releases](../../releases). Both packages use the tools already
+installed on your system (MakeMKV, mpv, udev, eject), so install those first (see Requirements).
+
+- **AppImage:** `chmod +x REWIND-<version>-x86_64.AppImage` and run it.
+- **Flatpak bundle:** `flatpak install --user REWIND-<version>-x86_64.flatpak`, then
+  `flatpak run io.github.c0d3ma5t3r.REWIND` or start REWIND from the app menu. The bundle is
+  standalone: it is not on Flathub and needs no remote except Flathub's Freedesktop runtime, which
+  `flatpak install` fetches. Inside the sandbox REWIND runs the host's tools through
+  `flatpak-spawn --host`, and it has access to the whole filesystem and to `/dev/sr*`, so it behaves
+  like the AppImage.
+
+To update, download the newer release and install it the same way.
+
+## Releases
+
+`.github/workflows/release.yml` runs on every push to `main`: it builds and tests, and when the
+`<Version>` in `Directory.Build.props` has no GitHub release yet, it builds the AppImage and the
+Flatpak bundle and publishes them as release `v<Version>` with generated notes. So to ship, bump
+`<Version>` in the PR. Workflow artifacts are kept for one day; release files stay until deleted.
+
+Locally:
+
+```sh
+./packaging/publish.sh                   # self-contained linux-x64 build in out/publish
+./packaging/build-appimage.sh 0.1.0      # out/REWIND-0.1.0-x86_64.AppImage
+./packaging/build-flatpak.sh 0.1.0       # out/REWIND-0.1.0-x86_64.flatpak (needs flatpak-builder)
+```
 
 ## Requirements
 

@@ -1,13 +1,26 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Rewind.Core.Processes;
 
-public sealed class ProcessRunner : IProcessRunner
+public sealed partial class ProcessRunner : IProcessRunner
 {
+    private const int SIGTERM = 15;
     private readonly Action<string>? _log;
+    private readonly bool _onHost;
 
     /// <param name="log">Receives one line per started and finished command, for the app log.</param>
-    public ProcessRunner(Action<string>? log = null) => _log = log;
+    /// <param name="runOnHost">
+    /// Run tools on the host through flatpak-spawn. Defaults to true inside a Flatpak.
+    /// </param>
+    public ProcessRunner(Action<string>? log = null, bool? runOnHost = null)
+    {
+        _log = log;
+        _onHost = runOnHost ?? HostSandbox.IsFlatpak;
+    }
+
+    [LibraryImport("libc", EntryPoint = "kill", SetLastError = true)]
+    private static partial int SysKill(int pid, int signal);
 
     public async Task<ProcessResult> RunAsync(
         ProcessSpec spec,
@@ -16,6 +29,7 @@ public sealed class ProcessRunner : IProcessRunner
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (_onHost) spec = HostSandbox.ToHost(spec);
 
         var stdout = new List<string>();
         var stderr = new List<string>();
@@ -50,7 +64,7 @@ public sealed class ProcessRunner : IProcessRunner
         }
         catch (OperationCanceledException)
         {
-            TryKill(process);
+            await StopAsync(process).ConfigureAwait(false);
             _log?.Invoke($"cancelled: {spec.FileName}");
             throw;
         }
@@ -66,6 +80,7 @@ public sealed class ProcessRunner : IProcessRunner
 
     public void StartDetached(ProcessSpec spec)
     {
+        if (_onHost) spec = HostSandbox.ToHost(spec, tieToApp: false);
         _log?.Invoke($"$ {spec} &");
         using var process = Process.Start(BuildStartInfo(spec, redirect: false))
             ?? throw new InvalidOperationException($"Could not start {spec.FileName}.");
@@ -74,6 +89,7 @@ public sealed class ProcessRunner : IProcessRunner
     public string? Resolve(string fileName)
     {
         if (string.IsNullOrWhiteSpace(fileName)) return null;
+        if (_onHost) return ResolveOnHost(fileName);
         if (fileName.Contains('/'))
             return File.Exists(fileName) ? Path.GetFullPath(fileName) : null;
 
@@ -117,6 +133,53 @@ public sealed class ProcessRunner : IProcessRunner
         // Tools parse more predictably in the C locale (decimal points, English messages).
         psi.Environment["LC_ALL"] = "C";
         return psi;
+    }
+
+    /// <summary>
+    /// Asks the process to stop with SIGTERM first, so makemkvcon can close its files (and
+    /// flatpak-spawn can pass the signal on to the host process), then kills it after 3 seconds.
+    /// </summary>
+    private static async Task StopAsync(Process process)
+    {
+        try
+        {
+            if (process.HasExited) return;
+            if (OperatingSystem.IsLinux()) SysKill(process.Id, SIGTERM);
+            using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
+        {
+        }
+        TryKill(process);
+    }
+
+    /// <summary>Looks a tool up on the host's PATH, from inside the sandbox.</summary>
+    private string? ResolveOnHost(string fileName)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("flatpak-spawn")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            foreach (var a in new[] { "--host", "sh", "-c", "command -v -- \"$1\"", "sh", fileName }) psi.ArgumentList.Add(a);
+            using var p = Process.Start(psi);
+            if (p is null) return null;
+            var path = p.StandardOutput.ReadToEnd().Trim();
+            if (!p.WaitForExit(5000)) { TryKill(p); return null; }
+            return p.ExitCode == 0 && path.Length > 0 ? path : null;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _log?.Invoke($"host lookup failed for {fileName}: {ex.Message}");
+            return null;
+        }
     }
 
     private static void TryKill(Process process)
