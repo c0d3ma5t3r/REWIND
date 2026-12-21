@@ -10,3 +10,4 @@ publish/
 *.flatpak
 *.AppImage
 .flatpak-builder/
+out/

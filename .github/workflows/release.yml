@@ -1,0 +1,140 @@
+name: Build and release
+
+# Every push to main is built and tested. When <Version> in Directory.Build.props has no release yet,
+# the AppImage and the single-file Flatpak bundle are built and published as GitHub release v<Version>.
+# To ship a new version, bump <Version> in the same PR. Run it by hand (workflow_dispatch) to build
+# the packages without releasing. Pull requests that change packaging also build the packages, so a
+# broken package shows up before it reaches main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  AVALONIA_TELEMETRY_OPTOUT: 1
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+      package: ${{ steps.version.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Read version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "push" ] && ! gh release view "v$version" >/dev/null 2>&1; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "Version $version has no release yet: packaging and releasing."
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "Version $version is already released, or this is not a push to main: no release."
+          fi
+          if [ "${{ github.event_name }}" != "push" ] || ! gh release view "v$version" >/dev/null 2>&1; then
+            echo "package=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "package=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - run: dotnet restore REWIND.slnx
+      - run: dotnet build REWIND.slnx --no-restore -c Release
+      - run: dotnet test --solution REWIND.slnx --no-build -c Release
+
+      - name: Publish self-contained build
+        if: steps.version.outputs.package == 'true'
+        run: |
+          ./packaging/publish.sh
+          tar -C out -czf publish.tar.gz publish
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.package == 'true'
+        with:
+          name: publish
+          path: publish.tar.gz
+          retention-days: 1
+
+  appimage:
+    needs: build
+    if: needs.build.outputs.package == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: publish
+      - run: mkdir -p out && tar -C out -xzf publish.tar.gz
+      - run: ./packaging/build-appimage.sh "${{ needs.build.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: out/*.AppImage
+          retention-days: 1
+
+  flatpak:
+    needs: build
+    if: needs.build.outputs.package == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
+      - uses: actions/download-artifact@v4
+        with:
+          name: publish
+      - run: mkdir -p out && tar -C out -xzf publish.tar.gz
+      - run: ./packaging/build-flatpak.sh "${{ needs.build.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak
+          path: out/*.flatpak
+          retention-days: 1
+
+  release:
+    needs: [build, appimage, flatpak]
+    if: needs.build.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: appimage
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: flatpak
+          path: dist
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "v$VERSION" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "REWIND $VERSION" \
+            --generate-notes

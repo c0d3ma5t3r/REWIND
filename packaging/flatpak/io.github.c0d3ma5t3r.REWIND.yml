@@ -1,0 +1,33 @@
+# Flatpak manifest for a standalone, single-file bundle (flatpak build-bundle). It is not meant for
+# Flathub: it packages the self-contained build from packaging/publish.sh instead of building from
+# source offline, and it runs the user's own makemkvcon, mpv, udevadm and eject on the host through
+# flatpak-spawn, so the bundle behaves like the AppImage.
+id: io.github.c0d3ma5t3r.REWIND
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: rewind
+finish-args:
+  - --share=ipc
+  - --socket=x11
+  - --share=network
+  # Optical drives (/dev/sr*).
+  - --device=all
+  # Library folders anywhere (local disk, /mnt, /media, NAS mounts) and the key files in
+  # ~/.MakeMKV and ~/.config/aacs, at the same paths the host tools see.
+  - --filesystem=host
+  # Run the wrapped tools on the host (flatpak-spawn --host).
+  - --talk-name=org.freedesktop.Flatpak
+modules:
+  - name: rewind
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib/rewind /app/bin
+      - cp -a publish/. /app/lib/rewind/
+      - ln -s /app/lib/rewind/rewind /app/bin/rewind
+      - install -Dm644 io.github.c0d3ma5t3r.REWIND.desktop /app/share/applications/io.github.c0d3ma5t3r.REWIND.desktop
+      - install -Dm644 io.github.c0d3ma5t3r.REWIND.svg /app/share/icons/hicolor/scalable/apps/io.github.c0d3ma5t3r.REWIND.svg
+      - install -Dm644 io.github.c0d3ma5t3r.REWIND.metainfo.xml /app/share/metainfo/io.github.c0d3ma5t3r.REWIND.metainfo.xml
+    sources:
+      - type: dir
+        path: ../../out/flatpak-src
