@@ -1,0 +1,36 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Palette from the UI demo (dark). -->
+  <Color x:Key="SystemAccentColor">#2563EB</Color>
+  <SolidColorBrush x:Key="WindowBrush" Color="#15171C" />
+  <SolidColorBrush x:Key="ChromeBrush" Color="#0F1115" />
+  <SolidColorBrush x:Key="ChromeBorderBrush" Color="#23262E" />
+  <SolidColorBrush x:Key="SidebarBrush" Color="#1A1D23" />
+  <SolidColorBrush x:Key="SidebarBorderBrush" Color="#262A33" />
+  <SolidColorBrush x:Key="CardBrush" Color="#1D2027" />
+  <SolidColorBrush x:Key="CardBorderBrush" Color="#2F343F" />
+  <SolidColorBrush x:Key="HeaderRowBrush" Color="#191C22" />
+  <SolidColorBrush x:Key="RowBorderBrush" Color="#2A2E37" />
+  <SolidColorBrush x:Key="InputBrush" Color="#14161B" />
+  <SolidColorBrush x:Key="InputBorderBrush" Color="#3A4050" />
+  <SolidColorBrush x:Key="TextBrush" Color="#EEF0F4" />
+  <SolidColorBrush x:Key="MutedBrush" Color="#A3A9B6" />
+  <SolidColorBrush x:Key="LabelBrush" Color="#939AA8" />
+  <SolidColorBrush x:Key="FaintBrush" Color="#8B92A0" />
+  <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="#1D4ED8" />
+  <SolidColorBrush x:Key="AccentSoftBrush" Color="#7FB2FF" />
+  <SolidColorBrush x:Key="SelectedBorderBrush" Color="#5B9CFF" />
+  <SolidColorBrush x:Key="SelectedFillBrush" Color="#1C2A44" />
+  <SolidColorBrush x:Key="NavSelectedBrush" Color="#263247" />
+  <SolidColorBrush x:Key="BadgeBlueBrush" Color="#1E3A6B" />
+  <SolidColorBrush x:Key="BadgeBlueTextBrush" Color="#CFE0FF" />
+  <SolidColorBrush x:Key="BadgeGreyBrush" Color="#2F343F" />
+  <SolidColorBrush x:Key="BadgeGreyTextBrush" Color="#D5D9E1" />
+  <SolidColorBrush x:Key="OkBrush" Color="#4ADE80" />
+  <SolidColorBrush x:Key="WarnBrush" Color="#FBBF24" />
+  <SolidColorBrush x:Key="ErrorBrush" Color="#F87171" />
+  <SolidColorBrush x:Key="ProgressTrackBrush" Color="#2A2E37" />
+  <SolidColorBrush x:Key="ProgressFillBrush" Color="#5B9CFF" />
+  <FontFamily x:Key="MonoFont">monospace</FontFamily>
+</ResourceDictionary>

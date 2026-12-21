@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Rewind.Core</RootNamespace>
+    <!-- LibraryImport (access(2) for the drive permission check) generates unsafe marshalling code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rewind.Core.Tests" />
+  </ItemGroup>
+</Project>

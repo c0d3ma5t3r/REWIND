@@ -1,0 +1,76 @@
+# REWIND
+
+**REWIND Extracts, Writes, Indexes, Names & Decodes.** A Linux desktop app for playing and ripping
+Blu-rays and DVDs from a USB or internal drive, written in C# with .NET 10 and Avalonia 12.
+
+REWIND wraps existing tools rather than doing its own decryption: `makemkvcon` (robot mode) scans and
+rips, `mpv` with libbluray and libmmbd plays. Every tool runs as a child process whose output is parsed
+into progress and status. Rips are lossless MKV, named for Jellyfin (Plex reads the same layout).
+
+REWIND is for discs you own.
+
+![Drives screen](docs/screenshots/drives.png)
+
+## Status
+
+| Milestone | State |
+| --- | --- |
+| 1. Shell and drives: window, navigation, Settings, drive list (USB/internal, disc type) | Done |
+| 2. Rip: makemkvcon scan and rip with progress, Jellyfin naming for movies and TV, rip queue | Done |
+| 3. Packaging: standalone `.flatpak` bundle and AppImage on GitHub releases | Next |
+| 4. Play: mpv over IPC for discs and files, Library with ffprobe | Planned (Play main feature already opens mpv's own window) |
+| 5. Updates and keys: version checks with changelogs, beta key countdown, KEYDB.cfg download | Planned |
+| 6. Transcode, 7. Burn, 8. Embedded video, 9. 4K UHD | Planned |
+
+There is no self-update: REWIND is installed by hand from this repository's releases, and it never
+needs a GitHub token.
+
+## Requirements
+
+- .NET 10 SDK to build (`sudo apt install dotnet-sdk-10.0` on Ubuntu 24.04).
+- [MakeMKV](https://www.makemkv.com/forum/viewforum.php?f=3) for `makemkvcon`, with a current beta key.
+- `mpv` built with libbluray (pinned 0.42.0 / libbluray 1.5.1), plus libmmbd (from MakeMKV) for
+  Blu-ray and libdvdcss for DVD playback.
+- `udevadm` (systemd/udev) for drive and disc detection, and `eject`.
+- Membership of the `cdrom` group (Debian, Ubuntu) or `optical` (Arch). REWIND shows a banner with
+  the fix if it cannot open a drive.
+
+## Build and run
+
+```sh
+dotnet build REWIND.slnx
+dotnet test --solution REWIND.slnx
+dotnet run --project src/Rewind.App
+```
+
+No drive at hand? `tools/fake-drives/run.sh` starts REWIND with a fake USB Blu-ray drive, a fake
+internal drive with a blank BD-R, and a fake `makemkvcon` that replays a captured scan and pretends
+to rip.
+
+## How it works
+
+```
+src/Rewind.Core          services, no UI
+  Processes/             ProcessRunner: the one place child processes start (cancel, log, line callbacks)
+  Drives/                /sys/class/block/sr* + udevadm info; DriveMonitor polls every 2 s and
+                         rescans at once on `udevadm monitor` events (polling also works in a sandbox)
+  Ripping/MakeMkv/       robot-mode parser (CINFO/TINFO/SINFO, PRGV/PRGT/PRGC, MSG), MakeMkvRipper
+  Ripping/               IDiscRipper, RipPlanner (titles -> Jellyfin paths), RipQueue
+  Naming/                JellyfinNamer: movies, editions, IMDb ids, extras, episodes, Season 00
+  Settings/, Keys/, Tools/
+src/Rewind.App           Avalonia UI, CommunityToolkit.Mvvm view models
+tests/Rewind.Core.Tests  xUnit v3, parsers tested against captured tool output in Fixtures/
+```
+
+- **Main feature:** the longest title (larger size breaks a tie). Titles under 10 minutes are hidden
+  unless you ask for them.
+- **Rips:** `makemkvcon -r --progress=-same mkv dev:/dev/srN <title> <dir>`, into a hidden
+  `.rewind-partial/` folder inside the library root, then moved to the final name, so Jellyfin never
+  scans a half-written file. Before starting, REWIND checks free space and that no target exists.
+- **Names:** `Movies/Movie (2010)/Movie (2010).mkv`, other titles in `extras/`;
+  `Shows/Series (2018)/Season 01/Series S01E01.mkv`, numbered in disc order from the first episode.
+  Names are cleaned for SMB/NFS shares (`:` becomes ` -`, `* ? " < > |` are dropped).
+- **Tracks:** MakeMKV picks tracks with its own selection rule. The Rip screen shows which audio and
+  subtitle tracks your preferred languages keep, and Settings shows a matching MakeMKV rule to paste
+  into MakeMKV's preferences.
+- **Settings:** `~/.config/rewind/settings.json`.
