@@ -1,0 +1,89 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Rewind.App.ViewModels"
+             xmlns:pb="using:Rewind.Core.Playback"
+             x:Class="Rewind.App.Views.PlayerView"
+             x:DataType="vm:PlayerViewModel">
+  <StackPanel Spacing="20">
+    <StackPanel Spacing="4">
+      <TextBlock Classes="h1" Text="Player" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Plays a disc or a ripped file in mpv's own window, which you can make full screen. Control it from here or with mpv's keys (space pauses, arrows seek, f is full screen)." />
+    </StackPanel>
+
+    <StackPanel Orientation="Horizontal" Spacing="10">
+      <Button Classes="pri" Content="{Binding DiscButtonText}" Command="{Binding PlayDiscCommand}" IsEnabled="{Binding CanPlayDisc}" />
+      <Button Content="Open a file…" Command="{Binding OpenFileCommand}" />
+      <Button Content="Close mpv" Command="{Binding CloseCommand}" IsVisible="{Binding IsRunning}" />
+    </StackPanel>
+    <TextBlock Classes="warn" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
+
+    <Border Classes="card" Padding="18">
+      <StackPanel Spacing="12">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="lbl" Text="NOW PLAYING" />
+          <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding NowPlaying}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Classes="muted small mono" Text="{Binding Source}" IsVisible="{Binding HasMedia}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+
+        <DockPanel IsEnabled="{Binding HasMedia}">
+          <TextBlock DockPanel.Dock="Left" Classes="mono" Width="70" VerticalAlignment="Center" Text="{Binding PositionText}" />
+          <TextBlock DockPanel.Dock="Right" Classes="mono" Width="70" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding DurationText}" />
+          <Slider Minimum="0" Maximum="{Binding Duration}" Value="{Binding Position}" />
+        </DockPanel>
+
+        <DockPanel IsEnabled="{Binding HasMedia}">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Classes="muted" VerticalAlignment="Center" Text="Volume" />
+            <Slider Width="140" Minimum="0" Maximum="130" Value="{Binding Volume}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="⏮ Chapter" Command="{Binding PreviousChapterCommand}" IsEnabled="{Binding HasChapters}" />
+            <Button Content="−10 s" Command="{Binding BackCommand}" />
+            <Button Classes="pri" Content="{Binding PauseText}" MinWidth="80" Command="{Binding TogglePauseCommand}" />
+            <Button Content="+30 s" Command="{Binding ForwardCommand}" />
+            <Button Content="Chapter ⏭" Command="{Binding NextChapterCommand}" IsEnabled="{Binding HasChapters}" />
+            <Button Content="Stop" Command="{Binding StopCommand}" />
+          </StackPanel>
+        </DockPanel>
+      </StackPanel>
+    </Border>
+
+    <Grid ColumnDefinitions="*,20,*" IsVisible="{Binding HasMedia}">
+      <Border Grid.Column="0" Classes="card" Padding="18">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="lbl" Text="AUDIO" />
+          <ComboBox ItemsSource="{Binding AudioTracks}" SelectedItem="{Binding SelectedAudio}" HorizontalAlignment="Stretch"
+                    PlaceholderText="No audio tracks">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:TrackChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Classes="lbl" Text="SUBTITLES" Margin="0,6,0,0" />
+          <ComboBox ItemsSource="{Binding SubtitleTracks}" SelectedItem="{Binding SelectedSubtitle}" HorizontalAlignment="Stretch"
+                    PlaceholderText="No subtitles">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:TrackChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+      </Border>
+      <Border Grid.Column="2" Classes="card" Padding="18">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="lbl" Text="CHAPTERS" />
+          <TextBlock Classes="muted" Text="No chapters." IsVisible="{Binding !HasChapters}" />
+          <ListBox ItemsSource="{Binding Chapters}" SelectedItem="{Binding SelectedChapter}" MaxHeight="260" IsVisible="{Binding HasChapters}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="pb:PlayerChapter">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Classes="mono muted" Text="{Binding Start, StringFormat={}{0:h\\:mm\\:ss}}" />
+                  <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </StackPanel>
+</UserControl>

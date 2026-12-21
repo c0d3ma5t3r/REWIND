@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Rewind.App.ViewModels"
+             x:Class="Rewind.App.Views.LibraryView"
+             x:DataType="vm:LibraryViewModel">
+  <StackPanel Spacing="20">
+    <StackPanel Spacing="4">
+      <TextBlock Classes="h1" Text="Library" />
+      <TextBlock Classes="muted" TextWrapping="Wrap">
+        <Run Text="Your ripped movies and shows, from " /><Run Text="{Binding Roots}" /><Run Text=". Change the folders in Settings." />
+      </TextBlock>
+    </StackPanel>
+
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" Margin="10,0,0,0" />
+      <TextBox Text="{Binding Filter}" PlaceholderText="Search by name" />
+    </DockPanel>
+    <TextBlock Classes="muted small" Text="{Binding Summary}" />
+    <TextBlock Classes="warn" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
+    <TextBlock Classes="muted" Text="Reading the library…" IsVisible="{Binding IsScanning}" />
+    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsEmpty}"
+               Text="Nothing here yet. Rip a disc from the Rip or Batch screen and it shows up here." />
+
+    <Border Classes="card" Padding="18" IsVisible="{Binding HasSelection}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Button Classes="pri" Content="Play" Command="{Binding PlayCommand}" CommandParameter="{Binding Selected}" />
+          <Button Content="Open folder" Command="{Binding OpenFolderCommand}" CommandParameter="{Binding Selected}" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding Selected.Name}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted" Text="{Binding Selected.Details}" TextWrapping="Wrap" />
+          <SelectableTextBlock Classes="mono muted small" Text="{Binding Selected.Item.Path}" TextWrapping="Wrap" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Background="Transparent">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:LibraryItemViewModel">
+          <Grid ColumnDefinitions="*,90,90,110" Margin="0,4">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <TextBlock FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="muted small" Text="{Binding Details}" IsVisible="{Binding Details, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Border Grid.Column="1" Classes="badge" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Text="{Binding KindLabel}" /></Border>
+            <TextBlock Grid.Column="2" Classes="muted mono" VerticalAlignment="Center" Text="{Binding SizeText}" />
+            <TextBlock Grid.Column="3" Classes="muted" VerticalAlignment="Center" Text="{Binding Added}" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </StackPanel>
+</UserControl>
