@@ -4,6 +4,9 @@
 # mpv (with libbluray, libdvdcss and libplacebo) is built by mpv/build.sh into usr/lib/mpv.
 # Set REWIND_NO_MAKEMKV=1 or REWIND_NO_MPV=1 to leave one out (the app then uses the system's).
 set -euo pipefail
+# Files the AppImage carries must be world-readable, whatever the builder's umask (appimagetool
+# rewrites the .desktop file itself, so a chmod afterwards is not enough).
+umask 022
 root="$(cd "$(dirname "$0")/.." && pwd)"
 id=io.github.c0d3ma5t3r.REWIND
 version="${1:?usage: build-appimage.sh <version>}"
@@ -21,6 +24,9 @@ install -m755 "$root/packaging/appimage/AppRun" "$appdir/AppRun"
 install -m644 "$root/packaging/$id.desktop" "$appdir/$id.desktop"
 install -m644 "$root/packaging/$id.desktop" "$appdir/usr/share/applications/$id.desktop"
 install -m644 "$root/packaging/$id.svg" "$appdir/$id.svg"
+# appimagetool makes .DirIcon from a PNG named after Icon= in the top level of the AppDir.
+install -m644 "$root/packaging/$id.png" "$appdir/$id.png"
+install -Dm644 "$root/packaging/$id.png" "$appdir/usr/share/icons/hicolor/256x256/apps/$id.png"
 install -m644 "$root/packaging/$id.svg" "$appdir/usr/share/icons/hicolor/scalable/apps/$id.svg"
 install -m644 "$root/packaging/$id.metainfo.xml" "$appdir/usr/share/metainfo/$id.appdata.xml"
 
@@ -62,5 +68,6 @@ if [ ! -x "$tool" ]; then
 fi
 
 chmod -R a+rX "$appdir"
+chmod a+rx "$appdir/AppRun"
 ARCH=x86_64 VERSION="$version" "$tool" --appimage-extract-and-run --no-appstream \
   "$appdir" "$out/REWIND-$version-x86_64.AppImage"
