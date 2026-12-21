@@ -18,7 +18,8 @@ public sealed partial class RipJobViewModel : ObservableObject
 
     public RipJob Job { get; }
 
-    public string Title => $"{Job.DiscName} · {Job.Titles.Count} title{(Job.Titles.Count == 1 ? "" : "s")} · {Job.Device}";
+    public string Title => $"{Job.DiscName} · {Job.Titles.Count} title{(Job.Titles.Count == 1 ? "" : "s")} · {Job.Device}"
+                           + (Job.Automatic ? " · batch" : string.Empty);
 
     [ObservableProperty] public partial string Status { get; set; } = string.Empty;
     [ObservableProperty] public partial double Percent { get; set; }
@@ -27,19 +28,25 @@ public sealed partial class RipJobViewModel : ObservableObject
     [ObservableProperty] public partial bool IsFailed { get; set; }
     [ObservableProperty] public partial bool IsDone { get; set; }
 
+    [ObservableProperty] public partial bool IsWriting { get; set; }
+    [ObservableProperty] public partial double WritePercent { get; set; }
+
     public void Refresh()
     {
         Percent = Math.Round(Job.Fraction * 100, 1);
-        IsActive = Job.State is RipJobState.Queued or RipJobState.Running;
+        WritePercent = Math.Round(Job.WriteFraction * 100, 1);
+        IsActive = Job.IsActive;
+        IsWriting = Job.State == RipJobState.Writing;
         IsFailed = Job.State == RipJobState.Failed;
         IsDone = Job.State == RipJobState.Done;
 
         var current = Job.Titles.Count > 0 ? Job.Titles[Math.Min(Job.CurrentIndex, Job.Titles.Count - 1)] : null;
         Status = Job.State switch
         {
-            RipJobState.Queued => "Waiting",
-            RipJobState.Running when current is not null =>
+            RipJobState.Queued => "Waiting for " + Job.Device,
+            RipJobState.Ripping when current is not null =>
                 $"Saving title {current.Title.Id} ({Job.CurrentIndex + 1} of {Job.Titles.Count}) · makemkvcon",
+            RipJobState.Writing => "Disc done · copying to the library",
             RipJobState.Done => "Done",
             RipJobState.Failed => "Failed",
             RipJobState.Cancelled => "Cancelled",
@@ -48,8 +55,9 @@ public sealed partial class RipJobViewModel : ObservableObject
 
         Detail = Job.State switch
         {
-            RipJobState.Running => $"{Percent:0}%" + (Job.Remaining is { } r ? $" · ETA {r:h\\:mm\\:ss}" : string.Empty)
+            RipJobState.Ripping => $"{Percent:0}%" + (Job.Remaining is { } r ? $" · ETA {r:h\\:mm\\:ss}" : string.Empty)
                                    + (Job.Step is { } s ? $" · {s}" : string.Empty),
+            RipJobState.Writing => $"{WritePercent:0}% copied",
             RipJobState.Failed => Job.Error ?? "Unknown error",
             RipJobState.Done => string.Join(Environment.NewLine, Job.SavedFiles),
             _ => string.Empty,

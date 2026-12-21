@@ -113,7 +113,7 @@ public sealed partial class RipViewModel : ViewModelBase
         }
 
         var job = new RipJob(card.Device, Session.DiscName, Root, _plan);
-        var problems = RipQueue.Preflight(job);
+        var problems = _services.RipQueue.Check(job);
         if (problems.Count > 0)
         {
             Problem = string.Join(Environment.NewLine, problems);

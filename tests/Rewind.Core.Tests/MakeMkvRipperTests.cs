@@ -21,7 +21,7 @@ public class MakeMkvRipperTests : IDisposable
         var disc = await ripper.ScanAsync("/dev/sr0", TestContext.Current.CancellationToken);
 
         Assert.Equal(3, disc.Titles.Count);
-        Assert.Equal(["-r", "--minlength=90", "info", "dev:/dev/sr0"], runner.Calls.Single().Arguments);
+        Assert.Equal(["-r", "--minlength=90", "--noscan", "info", "dev:/dev/sr0"], runner.Calls.Single().Arguments);
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public class MakeMkvRipperTests : IDisposable
         var file = await ripper.RipTitleAsync("/dev/sr0", 0, _dir, new SyncProgress(reports.Add), TestContext.Current.CancellationToken);
 
         Assert.EndsWith("Sample_Feature_t00.mkv", file);
-        Assert.Equal(["-r", "--progress=-same", "--minlength=120", "mkv", "dev:/dev/sr0", "0", _dir], runner.Calls.Single().Arguments);
+        Assert.Equal(["-r", "--minlength=120", "--noscan", "--progress=-same", "mkv", "dev:/dev/sr0", "0", _dir], runner.Calls.Single().Arguments);
         Assert.Contains(reports, r => r.Fraction is > 0.7 and < 0.8 && r.Step == "Saving to MKV file");
         Assert.Equal(1, reports[^1].Fraction);
     }

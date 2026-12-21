@@ -49,6 +49,32 @@
 
     <Border Classes="card" Padding="18">
       <StackPanel Spacing="10">
+        <TextBlock Classes="lbl" Text="SEVERAL DRIVES AT ONCE" />
+        <TextBlock Classes="muted small" TextWrapping="Wrap"
+                   Text="Each drive reads one disc at a time, and every drive works in parallel. Two USB 2 drives can fill a USB 2 port; use USB 3 ports, or a powered hub, for three or more." />
+        <Grid ColumnDefinitions="*,16,*">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Classes="muted small" Text="Discs ripped at once (0 = one per drive)" />
+            <TextBox Text="{Binding MaxParallelRips}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="4">
+            <TextBlock Classes="muted small" Text="makemkvcon read buffer, MB (0 = MakeMKV default)" />
+            <TextBox Text="{Binding MakeMkvCacheMegabytes}" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="muted small" TextWrapping="Wrap"
+                   Text="Scratch folder (optional): a fast local SSD folder. Rips are written here first and copied to the library in the background, so a slow NAS never holds up a drive. Leave empty to write straight to the library." />
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickScratchFolderCommand}" Margin="8,0,0,0" />
+          <TextBox Text="{Binding ScratchFolder}" PlaceholderText="None: write straight to the library" />
+        </DockPanel>
+        <CheckBox Content="Eject the disc when its drive is done" IsChecked="{Binding EjectWhenDone}" />
+        <CheckBox Content="Keep parallel rips apart (makemkvcon --noscan, so each process opens only its own drive)" IsChecked="{Binding MakeMkvNoScan}" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" Padding="18">
+      <StackPanel Spacing="10">
         <TextBlock Classes="lbl" Text="KEYS" />
         <TextBlock Classes="muted small" Text="Keys are for playing and ripping discs you own." />
         <CheckBox Content="Keep the MakeMKV beta key current (from the MakeMKV forum, checked daily)" IsChecked="{Binding AutoUpdateBetaKey}" />

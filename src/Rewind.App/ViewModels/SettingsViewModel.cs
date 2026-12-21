@@ -35,6 +35,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial string MpvPath { get; set; } = string.Empty;
     [ObservableProperty] public partial bool AutoUpdateBetaKey { get; set; }
     [ObservableProperty] public partial bool AutoUpdateKeyDb { get; set; }
+    [ObservableProperty] public partial string MaxParallelRips { get; set; } = string.Empty;
+    [ObservableProperty] public partial string ScratchFolder { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool EjectWhenDone { get; set; }
+    [ObservableProperty] public partial bool MakeMkvNoScan { get; set; }
+    [ObservableProperty] public partial string MakeMkvCacheMegabytes { get; set; } = string.Empty;
     [ObservableProperty] public partial string? Message { get; set; }
 
     public string SettingsPath => _services.SettingsStore.Path;
@@ -78,11 +83,28 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private async Task PickScratchFolder()
+    {
+        var p = await _dialogs.PickFolderAsync("Scratch folder", string.IsNullOrWhiteSpace(ScratchFolder) ? null : ScratchFolder);
+        if (p is not null) ScratchFolder = p;
+    }
+
+    [RelayCommand]
     private void Save()
     {
         if (!TryInt(MinTitleMinutes, 0, 600, out var minMinutes) || !TryInt(MakeMkvMinLengthSeconds, 0, 36000, out var minSeconds))
         {
             Message = "Lengths must be whole numbers.";
+            return;
+        }
+        if (!TryInt(MaxParallelRips, 0, 16, out var maxParallel))
+        {
+            Message = "Discs at once must be a whole number from 0 (one per drive) to 16.";
+            return;
+        }
+        if (!TryInt(string.IsNullOrWhiteSpace(MakeMkvCacheMegabytes) ? "0" : MakeMkvCacheMegabytes, 0, 8192, out var cacheMb))
+        {
+            Message = "The read buffer must be a whole number of MB from 0 (MakeMKV's default) to 8192.";
             return;
         }
         if (string.IsNullOrWhiteSpace(MoviesRoot) || string.IsNullOrWhiteSpace(ShowsRoot))
@@ -102,6 +124,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
         s.MpvPath = MpvPath.Trim();
         s.AutoUpdateBetaKey = AutoUpdateBetaKey;
         s.AutoUpdateKeyDb = AutoUpdateKeyDb;
+        s.MaxParallelRips = maxParallel;
+        s.ScratchFolder = ScratchFolder.Trim();
+        s.EjectWhenDone = EjectWhenDone;
+        s.MakeMkvNoScan = MakeMkvNoScan;
+        s.MakeMkvCacheMegabytes = cacheMb;
         try
         {
             _services.SaveSettings();
@@ -135,6 +162,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
         MpvPath = s.MpvPath;
         AutoUpdateBetaKey = s.AutoUpdateBetaKey;
         AutoUpdateKeyDb = s.AutoUpdateKeyDb;
+        MaxParallelRips = s.MaxParallelRips.ToString(CultureInfo.InvariantCulture);
+        ScratchFolder = s.ScratchFolder;
+        EjectWhenDone = s.EjectWhenDone;
+        MakeMkvNoScan = s.MakeMkvNoScan;
+        MakeMkvCacheMegabytes = s.MakeMkvCacheMegabytes.ToString(CultureInfo.InvariantCulture);
         Message = null;
     }
 

@@ -19,8 +19,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
         var drives = new DrivesViewModel(services, Session, Navigate);
         var rip = new RipViewModel(services, Session, dialogs, Navigate);
+        var batch = new BatchViewModel(services, Session);
         var settings = new SettingsViewModel(services, dialogs);
-        settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); };
+        settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); batch.RefreshSettings(); };
         settings.KeysUpdateRequested += () => _ = UpdateKeysAsync(force: true);
         _settingsPage = settings;
 
@@ -28,6 +29,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         [
             new NavItem("drives", "Drives", drives),
             new NavItem("rip", "Rip", rip),
+            new NavItem("batch", "Batch", batch),
             new NavItem("player", "Player", new PlaceholderViewModel("Player",
                 "Plays a disc or a file in mpv, with chapters, audio and subtitle tracks, controlled over mpv's IPC socket. Until then, Play main feature on the Drives screen opens the disc in mpv's own window.",
                 "Milestone 4")),
