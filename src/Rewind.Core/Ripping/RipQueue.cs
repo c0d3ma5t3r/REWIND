@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+using System.Runtime.InteropServices;
 using Rewind.Core.Storage;
 
 namespace Rewind.Core.Ripping;
@@ -6,7 +6,13 @@ namespace Rewind.Core.Ripping;
 public enum RipJobState
 {
     Queued,
-    Running,
+
+    /// <summary>makemkvcon is reading the disc. The drive is busy.</summary>
+    Ripping,
+
+    /// <summary>The disc is done and the drive is free; files are still being copied to the library.</summary>
+    Writing,
+
     Done,
     Failed,
     Cancelled,
@@ -17,6 +23,7 @@ public sealed class RipJob
 {
     internal readonly CancellationTokenSource Cancellation = new();
     private readonly List<string> _saved = new();
+    private long _writtenWeight;
 
     public RipJob(string device, string discName, string root, IReadOnlyList<PlannedTitle> titles)
     {
@@ -32,17 +39,28 @@ public sealed class RipJob
     public string Root { get; }
     public IReadOnlyList<PlannedTitle> Titles { get; }
 
+    /// <summary>True when the job was queued automatically after the disc was inserted.</summary>
+    public bool Automatic { get; init; }
+
     public RipJobState State { get; internal set; } = RipJobState.Queued;
 
-    /// <summary>Index into <see cref="Titles"/> of the title being saved.</summary>
+    /// <summary>Index into <see cref="Titles"/> of the title being read from the disc.</summary>
     public int CurrentIndex { get; internal set; }
 
-    /// <summary>Progress over all of the job's titles, 0 to 1.</summary>
+    /// <summary>Reading progress over all of the job's titles, 0 to 1.</summary>
     public double Fraction { get; internal set; }
+
+    /// <summary>Copy-to-library progress, 0 to 1. Only moves when a scratch folder is in use.</summary>
+    public double WriteFraction { get; internal set; }
 
     public string? Step { get; internal set; }
     public string? Error { get; internal set; }
     public DateTimeOffset? StartedAt { get; internal set; }
+
+    /// <summary>When the disc was finished with and the drive was free for the next one.</summary>
+    public DateTimeOffset? DiscDoneAt { get; internal set; }
+
+    public bool IsActive => State is RipJobState.Queued or RipJobState.Ripping or RipJobState.Writing;
 
     public IReadOnlyList<string> SavedFiles
     {
@@ -54,12 +72,18 @@ public sealed class RipJob
         lock (_saved) _saved.Add(path);
     }
 
-    /// <summary>Estimated time left, from progress so far.</summary>
+    internal long TotalWeight => Math.Max(1, Titles.Sum(t => Math.Max(1, t.Title.SizeBytes)));
+
+    internal void AddWritten(long weight) => Interlocked.Add(ref _writtenWeight, weight);
+
+    internal long WrittenWeight => Interlocked.Read(ref _writtenWeight);
+
+    /// <summary>Estimated time left on the disc, from progress so far.</summary>
     public TimeSpan? Remaining
     {
         get
         {
-            if (StartedAt is not { } start || Fraction <= 0.01 || State != RipJobState.Running) return null;
+            if (StartedAt is not { } start || Fraction <= 0.01 || State != RipJobState.Ripping) return null;
             var elapsed = DateTimeOffset.UtcNow - start;
             return TimeSpan.FromSeconds(elapsed.TotalSeconds * (1 - Fraction) / Fraction);
         }
@@ -69,36 +93,84 @@ public sealed class RipJob
     public long RequiredBytes => (long)(Titles.Sum(t => t.Title.SizeBytes) * 1.02);
 }
 
+/// <summary>How the queue shares drives, rips and disk writes. Read each time a job starts, so Settings changes apply.</summary>
+public sealed class RipQueueOptions
+{
+    /// <summary>Most discs read at once. 0 means one per drive, with no other limit.</summary>
+    public Func<int> MaxParallelRips { get; init; } = () => 0;
+
+    /// <summary>
+    /// A fast local folder, such as an SSD, that makemkvcon writes to. Finished titles are then copied to
+    /// the library in the background, so a slow NAS never holds up the drive. Null or empty: write to the library directly.
+    /// </summary>
+    public Func<string?> ScratchFolder { get; init; } = () => null;
+
+    /// <summary>Most files copied from the scratch folder to the library at once.</summary>
+    public int MaxParallelWrites { get; init; } = 2;
+
+    /// <summary>
+    /// Least time between starting two makemkvcon processes. Each one probes the drives as it starts,
+    /// so starting them a little apart keeps one from disturbing another drive's first reads.
+    /// </summary>
+    public TimeSpan StartGap { get; init; } = TimeSpan.FromSeconds(3);
+
+    public Func<string, long?> FreeSpace { get; init; } = Storage.FreeSpace.GetAvailableBytes;
+}
+
 /// <summary>
-/// Runs rips one disc job at a time. Each title is written to a hidden temp folder inside the library
-/// root, then moved to its final name, so a media server never scans a half-written file.
+/// Runs rip jobs with one worker per drive: each drive reads one disc at a time, and different drives read
+/// in parallel, up to <see cref="RipQueueOptions.MaxParallelRips"/>. Each title is written to a hidden temp
+/// folder (in the scratch folder or the library root), then moved to its final name, so a media server never
+/// scans a half-written file. With a scratch folder, copies to the library run in the background while the
+/// drive moves on to the next disc.
 /// </summary>
-public sealed class RipQueue : IAsyncDisposable
+public sealed partial class RipQueue : IAsyncDisposable
 {
     public const string PartialFolderName = ".rewind-partial";
+    private const int EXDEV = 18;
 
     private readonly IDiscRipper _ripper;
-    private readonly Channel<RipJob> _channel = Channel.CreateUnbounded<RipJob>();
+    private readonly RipQueueOptions _options;
     private readonly CancellationTokenSource _stop = new();
-    private readonly Task _worker;
     private readonly List<RipJob> _jobs = new();
+    private readonly HashSet<string> _busyDevices = new(StringComparer.Ordinal);
+    private readonly HashSet<Task> _running = new();
+    private readonly SemaphoreSlim _writeSlots;
+    private readonly SemaphoreSlim _launchGate = new(1, 1);
+    private readonly object _gate = new();
+    private DateTimeOffset _lastLaunch = DateTimeOffset.MinValue;
+    private int _ripping;
+    private bool _disposed;
 
-    public RipQueue(IDiscRipper ripper)
+    public RipQueue(IDiscRipper ripper, RipQueueOptions? options = null)
     {
         _ripper = ripper;
-        _worker = Task.Run(WorkAsync);
+        _options = options ?? new RipQueueOptions();
+        _writeSlots = new SemaphoreSlim(Math.Max(1, _options.MaxParallelWrites));
     }
 
     /// <summary>Raised on a background thread whenever a job's state or progress changes.</summary>
     public event Action<RipJob>? JobChanged;
 
+    /// <summary>
+    /// Raised on a background thread when a job is finished with its disc, whether or not the rip worked,
+    /// so the drive can be ejected and the next disc inserted. Copies to the library may still be running.
+    /// </summary>
+    public event Action<RipJob>? DiscFinished;
+
     public IReadOnlyList<RipJob> Jobs
     {
-        get { lock (_jobs) return _jobs.ToList(); }
+        get { lock (_gate) return _jobs.ToList(); }
+    }
+
+    /// <summary>Drives with a job reading their disc now.</summary>
+    public bool IsDriveBusy(string device)
+    {
+        lock (_gate) return _busyDevices.Contains(device);
     }
 
     /// <summary>Problems that would make the job fail; an empty list means it can start.</summary>
-    public static IReadOnlyList<string> Preflight(RipJob job, Func<string, long?>? freeSpace = null)
+    public static IReadOnlyList<string> Preflight(RipJob job, Func<string, long?>? freeSpace = null, string? scratchFolder = null)
     {
         var problems = new List<string>();
         if (job.Titles.Count == 0) problems.Add("Check at least one title.");
@@ -107,86 +179,158 @@ public sealed class RipQueue : IAsyncDisposable
         problems.AddRange(dupes.Select(d => $"Two titles would be saved as {d}."));
         problems.AddRange(job.Titles.Where(t => File.Exists(t.TargetPath)).Select(t => $"{t.TargetPath} already exists."));
 
-        var free = (freeSpace ?? FreeSpace.GetAvailableBytes)(job.Root);
-        if (free is { } f && f < job.RequiredBytes)
+        freeSpace ??= FreeSpace.GetAvailableBytes;
+        if (freeSpace(job.Root) is { } f && f < job.RequiredBytes)
             problems.Add($"Not enough space in {job.Root}: needs {FreeSpace.Format(job.RequiredBytes)}, {FreeSpace.Format(f)} free.");
+        if (!string.IsNullOrWhiteSpace(scratchFolder) && freeSpace(scratchFolder) is { } s && s < job.RequiredBytes)
+            problems.Add($"Not enough space in the scratch folder {scratchFolder}: needs {FreeSpace.Format(job.RequiredBytes)}, {FreeSpace.Format(s)} free.");
+        return problems;
+    }
+
+    /// <summary>
+    /// Preflight with this queue's scratch folder and free-space check, plus files that a queued or running
+    /// job will already save (such as a second copy of the same disc in another drive).
+    /// </summary>
+    public IReadOnlyList<string> Check(RipJob job)
+    {
+        var problems = Preflight(job, _options.FreeSpace, Scratch()).ToList();
+        HashSet<string> taken;
+        lock (_gate)
+            taken = _jobs.Where(j => j != job && j.IsActive).SelectMany(j => j.Titles.Select(t => t.TargetPath)).ToHashSet(StringComparer.Ordinal);
+        problems.AddRange(job.Titles.Where(t => taken.Contains(t.TargetPath)).Select(t => $"Another disc in the queue is being saved as {t.TargetPath}."));
         return problems;
     }
 
     public void Enqueue(RipJob job)
     {
-        lock (_jobs) _jobs.Add(job);
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _jobs.Add(job);
+        }
         JobChanged?.Invoke(job);
-        _channel.Writer.TryWrite(job);
+        Pump();
     }
 
     public void Cancel(RipJob job)
     {
-        job.Cancellation.Cancel();
-        if (job.State == RipJobState.Queued)
+        bool wasQueued;
+        lock (_gate)
         {
-            job.State = RipJobState.Cancelled;
+            wasQueued = job.State == RipJobState.Queued;
+            if (wasQueued) job.State = RipJobState.Cancelled;
+        }
+        job.Cancellation.Cancel();
+        if (wasQueued)
+        {
+            job.Step = "Cancelled";
             JobChanged?.Invoke(job);
         }
     }
 
-    private async Task WorkAsync()
+    /// <summary>Removes finished jobs from <see cref="Jobs"/>.</summary>
+    public void ClearFinished()
     {
-        try
+        lock (_gate) _jobs.RemoveAll(j => !j.IsActive);
+    }
+
+    /// <summary>Starts every queued job whose drive is free, oldest first, within the parallel limit.</summary>
+    private void Pump()
+    {
+        var started = new List<RipJob>();
+        lock (_gate)
         {
-            await foreach (var job in _channel.Reader.ReadAllAsync(_stop.Token).ConfigureAwait(false))
+            if (_disposed) return;
+            var max = _options.MaxParallelRips();
+            foreach (var job in _jobs)
             {
-                if (job.State == RipJobState.Cancelled) continue;
-                await RunJobAsync(job).ConfigureAwait(false);
+                if (job.State != RipJobState.Queued) continue;
+                if (max > 0 && _ripping >= max) break;
+                if (!_busyDevices.Add(job.Device)) continue;
+                _ripping++;
+                job.State = RipJobState.Ripping;
+                job.StartedAt = DateTimeOffset.UtcNow;
+                started.Add(job);
+            }
+
+            foreach (var job in started)
+            {
+                Task? task = null;
+                task = Task.Run(async () =>
+                {
+                    try { await RunJobAsync(job).ConfigureAwait(false); }
+                    finally { lock (_gate) _running.Remove(task!); }
+                });
+                _running.Add(task);
             }
         }
-        catch (OperationCanceledException)
-        {
-        }
+        foreach (var job in started) JobChanged?.Invoke(job);
     }
+
+    private string? Scratch() => _options.ScratchFolder() is { Length: > 0 } s && !string.IsNullOrWhiteSpace(s) ? s : null;
 
     private async Task RunJobAsync(RipJob job)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(job.Cancellation.Token, _stop.Token);
         var ct = linked.Token;
-        var partialDir = Path.Combine(job.Root, PartialFolderName, job.Id);
-
-        job.State = RipJobState.Running;
-        job.StartedAt = DateTimeOffset.UtcNow;
-        JobChanged?.Invoke(job);
+        var scratch = Scratch();
+        var libraryPartial = Path.Combine(job.Root, PartialFolderName, job.Id);
+        var ripPartial = scratch is null ? libraryPartial : Path.Combine(scratch, PartialFolderName, job.Id);
+        var writes = new List<Task>();
+        var discReleased = false;
 
         try
         {
-            var problems = Preflight(job);
+            var problems = Preflight(job, _options.FreeSpace, scratch);
             if (problems.Count > 0) throw new RipFailedException(string.Join(' ', problems));
 
-            var totalBytes = Math.Max(1, job.Titles.Sum(t => Math.Max(1, t.Title.SizeBytes)));
-            long doneBytes = 0;
+            var totalWeight = job.TotalWeight;
+            long doneWeight = 0;
             for (var i = 0; i < job.Titles.Count; i++)
             {
                 var planned = job.Titles[i];
                 var weight = Math.Max(1, planned.Title.SizeBytes);
                 job.CurrentIndex = i;
-                var titleDir = Path.Combine(partialDir, planned.Title.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                var titleDir = Path.Combine(ripPartial, planned.Title.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
                 // Reported synchronously on makemkvcon's output thread, so updates stay in order.
                 var direct = new SyncProgress(p =>
                 {
-                    job.Fraction = (doneBytes + p.Fraction * weight) / totalBytes;
+                    job.Fraction = (doneWeight + p.Fraction * weight) / totalWeight;
                     job.Step = p.Step;
                     JobChanged?.Invoke(job);
                 });
 
+                await WaitForLaunchSlotAsync(ct).ConfigureAwait(false);
                 var file = await _ripper.RipTitleAsync(job.Device, planned.Title.Id, titleDir, direct, ct).ConfigureAwait(false);
 
-                Directory.CreateDirectory(Path.GetDirectoryName(planned.TargetPath)!);
-                File.Move(file, planned.TargetPath, overwrite: false);
-                job.AddSaved(planned.TargetPath);
-                doneBytes += weight;
-                job.Fraction = (double)doneBytes / totalBytes;
+                if (scratch is null)
+                {
+                    MoveIntoPlace(file, planned.TargetPath);
+                    job.AddSaved(planned.TargetPath);
+                    job.AddWritten(weight);
+                }
+                else
+                {
+                    writes.Add(WriteAsync(job, file, planned, weight, libraryPartial, ct));
+                }
+
+                doneWeight += weight;
+                job.Fraction = (double)doneWeight / totalWeight;
                 JobChanged?.Invoke(job);
             }
 
+            ReleaseDisc(job, RipJobState.Writing);
+            discReleased = true;
+
+            if (writes.Count > 0)
+            {
+                job.Step = "Copying to the library";
+                JobChanged?.Invoke(job);
+                await Task.WhenAll(writes).ConfigureAwait(false);
+            }
+
+            job.WriteFraction = 1;
             job.State = RipJobState.Done;
             job.Step = $"Saved {job.Titles.Count} title(s)";
         }
@@ -202,9 +346,126 @@ public sealed class RipQueue : IAsyncDisposable
         }
         finally
         {
-            TryDelete(partialDir);
-            TryDeleteIfEmpty(Path.Combine(job.Root, PartialFolderName));
+            if (!discReleased)
+            {
+                // A failed rip may leave copies running; let them stop before the temp folders go.
+                job.Cancellation.Cancel();
+                try { await Task.WhenAll(writes).ConfigureAwait(false); }
+                catch (Exception) { }
+                ReleaseDisc(job, job.State);
+            }
+            TryDelete(ripPartial);
+            TryDeleteIfEmpty(Path.GetDirectoryName(ripPartial)!);
+            if (scratch is not null)
+            {
+                TryDelete(libraryPartial);
+                TryDeleteIfEmpty(Path.GetDirectoryName(libraryPartial)!);
+            }
             JobChanged?.Invoke(job);
+        }
+    }
+
+    /// <summary>Frees the job's drive, tells listeners the disc is done, and starts the next job.</summary>
+    private void ReleaseDisc(RipJob job, RipJobState state)
+    {
+        lock (_gate)
+        {
+            if (!_busyDevices.Remove(job.Device)) return;
+            _ripping--;
+            job.State = state;
+            job.DiscDoneAt = DateTimeOffset.UtcNow;
+        }
+        DiscFinished?.Invoke(job);
+        JobChanged?.Invoke(job);
+        Pump();
+    }
+
+    /// <summary>Copies one finished title from the scratch folder to the library, then renames it into place.</summary>
+    private async Task WriteAsync(RipJob job, string source, PlannedTitle planned, long weight, string libraryPartial, CancellationToken ct)
+    {
+        await _writeSlots.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var temp = Path.Combine(libraryPartial, planned.Title.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".mkv");
+            Directory.CreateDirectory(libraryPartial);
+
+            if (!TryRename(source, temp))
+            {
+                var length = Math.Max(1, new FileInfo(source).Length);
+                long copied = 0;
+                await using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                await using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.Asynchronous))
+                {
+                    var buffer = new byte[4 << 20];
+                    int read;
+                    var lastReport = DateTimeOffset.MinValue;
+                    while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                    {
+                        await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                        copied += read;
+                        if (DateTimeOffset.UtcNow - lastReport > TimeSpan.FromMilliseconds(250))
+                        {
+                            lastReport = DateTimeOffset.UtcNow;
+                            job.WriteFraction = (job.WrittenWeight + (double)copied / length * weight) / job.TotalWeight;
+                            JobChanged?.Invoke(job);
+                        }
+                    }
+                    await output.FlushAsync(ct).ConfigureAwait(false);
+                }
+                File.Delete(source);
+            }
+
+            MoveIntoPlace(temp, planned.TargetPath);
+            job.AddSaved(planned.TargetPath);
+            job.AddWritten(weight);
+            job.WriteFraction = (double)job.WrittenWeight / job.TotalWeight;
+            JobChanged?.Invoke(job);
+        }
+        finally
+        {
+            _writeSlots.Release();
+        }
+    }
+
+    private async Task WaitForLaunchSlotAsync(CancellationToken ct)
+    {
+        if (_options.StartGap <= TimeSpan.Zero) return;
+        await _launchGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var wait = _lastLaunch + _options.StartGap - DateTimeOffset.UtcNow;
+            if (wait > TimeSpan.Zero) await Task.Delay(wait, ct).ConfigureAwait(false);
+            _lastLaunch = DateTimeOffset.UtcNow;
+        }
+        finally
+        {
+            _launchGate.Release();
+        }
+    }
+
+    private static void MoveIntoPlace(string file, string target)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.Move(file, target, overwrite: false);
+    }
+
+    [LibraryImport("libc", EntryPoint = "rename", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+    private static partial int Rename(string from, string to);
+
+    /// <summary>Renames within one file system. False when the two paths are on different file systems.</summary>
+    private static bool TryRename(string from, string to)
+    {
+        if (!OperatingSystem.IsLinux()) return false;
+        try
+        {
+            if (Rename(from, to) == 0) return true;
+            var errno = Marshal.GetLastPInvokeError();
+            if (errno == EXDEV) return false;
+            throw new IOException($"Could not move {from} to {to} (errno {errno}).");
+        }
+        catch (DllNotFoundException)
+        {
+            return false;
         }
     }
 
@@ -229,10 +490,18 @@ public sealed class RipQueue : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _channel.Writer.TryComplete();
+        Task[] running;
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            running = _running.ToArray();
+        }
         await _stop.CancelAsync().ConfigureAwait(false);
-        try { await _worker.ConfigureAwait(false); }
-        catch (OperationCanceledException) { }
+        try { await Task.WhenAll(running).ConfigureAwait(false); }
+        catch (Exception) { }
         _stop.Dispose();
+        _writeSlots.Dispose();
+        _launchGate.Dispose();
     }
 }

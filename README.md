@@ -18,12 +18,30 @@ REWIND is for discs you own.
 | 1. Shell and drives: window, navigation, Settings, drive list (USB/internal, disc type) | Done |
 | 2. Rip: makemkvcon scan and rip with progress, Jellyfin naming for movies and TV, rip queue | Done |
 | 3. Packaging: standalone `.flatpak` bundle and AppImage on GitHub releases | Done |
+| Batch ripping: one worker per drive, auto-rip on insert, eject when done, scratch folder | Done |
 | 4. Play: mpv over IPC for discs and files, Library with ffprobe | Planned (Play main feature already opens mpv's own window) |
 | 5. Updates and keys: version checks with changelogs, beta key countdown, KEYDB.cfg download | Planned |
 | 6. Transcode, 7. Burn, 8. Embedded video, 9. 4K UHD | Planned |
 
 There is no self-update: REWIND is installed by hand from this repository's releases, and it never
 needs a GitHub token.
+
+## Batch ripping
+
+![Batch screen](docs/screenshots/batch.png)
+
+One drive reads one disc at a time, and its read speed is the limit, so the way to back up a pile of
+discs faster is more drives. The rip queue keeps one worker per drive: each drive rips its own disc and
+all drives run in parallel (Settings › Several drives at once can cap how many). On the **Batch** screen,
+batch mode rips every video disc as soon as it is inserted (the main feature, or the extras too, named
+from the disc label), opens the tray when the drive is done, and skips discs already in the library.
+
+- Parallel makemkvcon processes get `--noscan`, so each one opens only its own drive, and they start a
+  few seconds apart.
+- A **scratch folder** on a fast local disk is optional: rips are written there and copied to the
+  library (a NAS, say) in the background while the drive starts the next disc.
+- Limits are the drives' read speed, USB bandwidth (two drives can fill a USB 2 port; use USB 3 or
+  separate ports), and the disk being written to.
 
 ## Install
 

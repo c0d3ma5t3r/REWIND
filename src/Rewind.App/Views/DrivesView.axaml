@@ -37,6 +37,8 @@
                   <TextBlock Text="{Binding MediaText}" FontWeight="SemiBold"
                              Classes.warn="{Binding IsBlank}" />
                   <TextBlock Classes="muted" Text="{Binding Detail}" />
+                  <TextBlock Text="{Binding QueueStatus}" IsVisible="{Binding HasQueueStatus}" TextTrimming="CharacterEllipsis" />
+                  <ProgressBar Minimum="0" Maximum="100" Value="{Binding QueuePercent}" IsVisible="{Binding IsRipping}" />
                 </StackPanel>
               </Border>
             </StackPanel>

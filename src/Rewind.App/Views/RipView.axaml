@@ -173,6 +173,7 @@
                   </StackPanel>
                 </DockPanel>
                 <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" IsVisible="{Binding IsActive}" />
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding WritePercent}" IsVisible="{Binding IsWriting}" />
                 <TextBlock Classes="muted mono" Text="{Binding Detail}" TextWrapping="Wrap" />
               </StackPanel>
             </Border>

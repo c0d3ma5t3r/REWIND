@@ -10,13 +10,20 @@ public sealed partial class MakeMkvRipper : IDiscRipper
     private readonly IProcessRunner _runner;
     private readonly Func<string> _executable;
     private readonly Func<int> _minLengthSeconds;
+    private readonly Func<MakeMkvRunOptions> _runOptions;
 
     /// <param name="executable">Returns the makemkvcon path or name; read on each call so Settings changes apply.</param>
     /// <param name="minLengthSeconds">
     /// Passed as --minlength to both info and mkv, so title ids from a scan match the ids makemkvcon rips.
     /// </param>
-    public MakeMkvRipper(IProcessRunner runner, Func<string>? executable = null, Func<int>? minLengthSeconds = null)
+    /// <param name="runOptions">--noscan and --cache, read on each call.</param>
+    public MakeMkvRipper(
+        IProcessRunner runner,
+        Func<string>? executable = null,
+        Func<int>? minLengthSeconds = null,
+        Func<MakeMkvRunOptions>? runOptions = null)
     {
+        _runOptions = runOptions ?? (() => MakeMkvRunOptions.Default);
         _runner = runner;
         _executable = executable ?? (() => "makemkvcon");
         _minLengthSeconds = minLengthSeconds ?? (() => 120);
@@ -45,7 +52,7 @@ public sealed partial class MakeMkvRipper : IDiscRipper
         var exe = RequireExecutable();
         var parser = new MakeMkvInfoParser();
         var result = await _runner.RunAsync(
-            new ProcessSpec(exe, "-r", $"--minlength={_minLengthSeconds()}", "info", "dev:" + device),
+            new ProcessSpec(exe, [.. CommonArgs(), "info", "dev:" + device]),
             onStdOut: parser.Feed,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
@@ -73,8 +80,8 @@ public sealed partial class MakeMkvRipper : IDiscRipper
         var parser = new MakeMkvProgressParser();
         var messages = new List<string>();
         var result = await _runner.RunAsync(
-            new ProcessSpec(exe, "-r", "--progress=-same", $"--minlength={_minLengthSeconds()}",
-                "mkv", "dev:" + device, titleId.ToString(System.Globalization.CultureInfo.InvariantCulture), outputDirectory),
+            new ProcessSpec(exe, [.. CommonArgs(), "--progress=-same",
+                "mkv", "dev:" + device, titleId.ToString(System.Globalization.CultureInfo.InvariantCulture), outputDirectory]),
             onStdOut: line =>
             {
                 if (!parser.Feed(line)) return;
@@ -114,6 +121,18 @@ public sealed partial class MakeMkvRipper : IDiscRipper
                                            || m.Contains("error", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>Robot mode, --minlength, and the options that let several makemkvcon processes share the drives.</summary>
+    private List<string> CommonArgs()
+    {
+        var args = new List<string> { "-r", $"--minlength={_minLengthSeconds()}" };
+        var options = _runOptions();
+        // --noscan: don't touch other drives' media while starting. Each process then reads only the drive it was given.
+        if (options.NoScan) args.Add("--noscan");
+        if (options.CacheMegabytes > 0)
+            args.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"--cache={options.CacheMegabytes}"));
+        return args;
+    }
+
     private string RequireExecutable() =>
         _runner.Resolve(_executable())
         ?? throw new RipFailedException(
@@ -121,4 +140,12 @@ public sealed partial class MakeMkvRipper : IDiscRipper
 
     [GeneratedRegex(@"MakeMKV v?([0-9][^\s]*)", RegexOptions.IgnoreCase)]
     private static partial Regex VersionRegex();
+}
+
+/// <summary>makemkvcon options that matter when several drives rip at once.</summary>
+/// <param name="NoScan">Pass --noscan, so a makemkvcon process does not open the other drives' discs.</param>
+/// <param name="CacheMegabytes">--cache read buffer in MB; 0 keeps MakeMKV's own setting.</param>
+public sealed record MakeMkvRunOptions(bool NoScan, int CacheMegabytes)
+{
+    public static MakeMkvRunOptions Default { get; } = new(true, 0);
 }

@@ -15,11 +15,16 @@ public sealed class AppServices : IAsyncDisposable
         Runner = new ProcessRunner(Log.Add);
         SettingsStore = new SettingsStore();
         Settings = SettingsStore.Load();
-        Ripper = new MakeMkvRipper(Runner, () => Settings.EffectiveMakeMkvCon, () => Settings.MakeMkvMinLengthSeconds);
+        Ripper = new MakeMkvRipper(Runner, () => Settings.EffectiveMakeMkvCon, () => Settings.MakeMkvMinLengthSeconds,
+            () => new MakeMkvRunOptions(Settings.MakeMkvNoScan, Settings.MakeMkvCacheMegabytes));
         // REWIND_SYSFS_BLOCK points the drive scan at a fake /sys/class/block, for testing without drives.
         var sysBlock = Environment.GetEnvironmentVariable("REWIND_SYSFS_BLOCK") is { Length: > 0 } fake ? fake : "/sys/class/block";
         DriveMonitor = new DriveMonitor(new DriveScanner(Runner, sysBlock), Runner);
-        RipQueue = new RipQueue(Ripper);
+        RipQueue = new RipQueue(Ripper, new RipQueueOptions
+        {
+            MaxParallelRips = () => Settings.MaxParallelRips,
+            ScratchFolder = () => Settings.ScratchFolder,
+        });
         Version = typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
         Http = Rewind.Core.Keys.KeySetup.CreateHttpClient(Version);
     }

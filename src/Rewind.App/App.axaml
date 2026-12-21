@@ -17,6 +17,7 @@
   <Application.DataTemplates>
     <DataTemplate DataType="vm:DrivesViewModel"><views:DrivesView /></DataTemplate>
     <DataTemplate DataType="vm:RipViewModel"><views:RipView /></DataTemplate>
+    <DataTemplate DataType="vm:BatchViewModel"><views:BatchView /></DataTemplate>
     <DataTemplate DataType="vm:SettingsViewModel"><views:SettingsView /></DataTemplate>
     <DataTemplate DataType="vm:PlaceholderViewModel"><views:PlaceholderView /></DataTemplate>
   </Application.DataTemplates>

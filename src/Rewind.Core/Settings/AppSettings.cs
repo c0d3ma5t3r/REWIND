@@ -43,6 +43,29 @@ public sealed class AppSettings
 
     public DateTime? LastBetaKeyCheckUtc { get; set; }
 
+    /// <summary>Batch mode: rip each video disc as soon as it is inserted and scanned.</summary>
+    public bool BatchRipOnInsert { get; set; }
+
+    public Rewind.Core.Ripping.BatchTitles BatchTitles { get; set; } = Rewind.Core.Ripping.BatchTitles.MainFeature;
+
+    /// <summary>Open the tray when a drive has finished reading a disc, ready for the next one.</summary>
+    public bool EjectWhenDone { get; set; } = true;
+
+    /// <summary>Most discs read at once; 0 means one per drive.</summary>
+    public int MaxParallelRips { get; set; }
+
+    /// <summary>
+    /// Optional fast local folder (an SSD) that rips are written to first, then copied to the library in
+    /// the background. Empty: write straight to the library.
+    /// </summary>
+    public string ScratchFolder { get; set; } = string.Empty;
+
+    /// <summary>Pass --noscan to makemkvcon, so parallel rips leave each other's drives alone.</summary>
+    public bool MakeMkvNoScan { get; set; } = true;
+
+    /// <summary>makemkvcon --cache size in MB; 0 keeps MakeMKV's own setting.</summary>
+    public int MakeMkvCacheMegabytes { get; set; }
+
     public string EffectiveMakeMkvCon => string.IsNullOrWhiteSpace(MakeMkvConPath) ? "makemkvcon" : MakeMkvConPath;
 
     public string EffectiveMpv => string.IsNullOrWhiteSpace(MpvPath) ? "mpv" : MpvPath;
