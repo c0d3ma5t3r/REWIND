@@ -155,6 +155,11 @@ After building a package (option 2), `./packaging/uninstall.sh build` and
   the fix: `sudo modprobe sg`, plus `echo sg | sudo tee /etc/modules-load.d/sg.conf` to load it at every start.
 - **Drive permissions:** you need to be in the `cdrom` group (Debian, Ubuntu) or `optical` (Arch).
   REWIND shows a banner with the fix if it can't open a drive.
+- **DVD region:** most drives are region-locked (RPC-2). A drive with no region set, or set to a
+  different region, refuses region-coded DVDs, and makemkvcon reports "MEDIA REGION CODE IS
+  MISMATCHED". REWIND shows this as a region error. To set the drive's region, run
+  `sudo apt install regionset`, then `sudo regionset /dev/srN`. A drive allows only a few changes
+  (usually 5), and the last one is permanent. REWIND never changes the region itself.
 - **Troubleshooting:** `./REWIND-<version>-x86_64.AppImage makemkvcon -r info disc:9999` and
   `./REWIND-<version>-x86_64.AppImage mpv --version` run the AppImage's bundled tools directly.
 
