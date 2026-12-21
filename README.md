@@ -93,6 +93,7 @@ option 1. It runs these steps, and each step can also be run on its own:
 | `packaging/makemkv/build.sh` | Downloads MakeMKV from makemkv.com, checks it against `makemkv/versions.env`, and builds it. See `makemkv/README.md` for the license. |
 | `packaging/mpv/build.sh` | Builds mpv 0.42.0, libbluray 1.5.1, libdvdcss and libplacebo from pinned tags (`mpv/versions.env`). |
 | `packaging/build-appimage.sh <version>` | Packs out/publish, MakeMKV and mpv into `out/REWIND-<version>-x86_64.AppImage`. Downloads appimagetool once. |
+| `packaging/uninstall.sh` | Removes the build packages, build output and installed app again (see below). |
 | `packaging/build-flatpak.sh <version>` | Builds `packaging/flatpak/*.yml` with flatpak-builder, which builds MakeMKV inside the Freedesktop SDK, then bundles it into `out/REWIND-<version>-x86_64.flatpak`. |
 
 A first AppImage build takes about 10 minutes, mostly building mpv. Later builds reuse `out/`.
@@ -122,6 +123,30 @@ Tests and a run without hardware:
 dotnet test --solution REWIND.slnx
 tools/fake-drives/run.sh   # fake USB Blu-ray drive, blank BD-R and makemkvcon. REWIND_FAKE_TWO_DISCS=1: two discs
 ```
+
+### Uninstall and clean up
+
+`packaging/uninstall.sh` undoes each step. Each part lists what it will remove and asks first
+(`--yes` skips the questions):
+
+```sh
+./packaging/uninstall.sh deps appimage   # build packages install-build-deps.sh added (or: flatpak, source, all)
+./packaging/uninstall.sh build           # out/, bin/, obj/, the Flatpak build cache and the Flatpak SDK
+./packaging/uninstall.sh app             # the REWIND Flatpak and build.sh tools' makemkvcon/mpv; --purge: settings too
+./packaging/uninstall.sh all             # all three
+```
+
+- **`deps`:** `install-build-deps.sh` notes which packages it newly installed, in
+  `~/.local/state/rewind/`. `deps` removes only those packages, plus what apt pulled in with them
+  (`apt-get autoremove`). Packages you had before are kept, and so is a package another target still
+  needs. `flatpak` itself stays while any Flatpak app is installed.
+- **`build`:** removes the Freedesktop SDK only if a REWIND build installed it. The runtime stays,
+  because the REWIND Flatpak runs on it.
+- **`app`:** an AppImage is a single file, so just delete it. MakeMKV's files in `~/.MakeMKV` (beta
+  key, KEYDB.cfg) are shared with MakeMKV and are kept.
+
+After building a package (option 2), `./packaging/uninstall.sh build` and
+`./packaging/uninstall.sh deps appimage` leave only the finished AppImage. Copy it out of `out/` first.
 
 ### Every option: drive access
 
