@@ -13,6 +13,8 @@
 #   build-appimage.sh   packs out/publish, MakeMKV and mpv into an AppImage (downloads appimagetool once)
 #   build-flatpak.sh    builds the Flatpak manifest with flatpak-builder and bundles it into one file
 set -euo pipefail
+# Build output is packaged for other users, so keep it world-readable whatever the umask.
+umask 022
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/.." && pwd)"
 target="${1:?usage: build.sh appimage|flatpak|tools [version]}"

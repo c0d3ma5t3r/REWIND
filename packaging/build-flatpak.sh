@@ -4,6 +4,8 @@
 # the current user if it is missing. Install the result with:
 #   flatpak install --user REWIND-<version>-x86_64.flatpak
 set -euo pipefail
+# Build output is packaged for other users, so keep it world-readable whatever the umask.
+umask 022
 root="$(cd "$(dirname "$0")/.." && pwd)"
 id=io.github.c0d3ma5t3r.REWIND
 version="${1:?usage: build-flatpak.sh <version>}"
