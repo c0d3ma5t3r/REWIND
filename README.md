@@ -29,10 +29,17 @@ needs a GitHub token.
 
 Download from this repository's [Releases](../../releases). Both packages include MakeMKV's
 `makemkvcon` (see `packaging/makemkv/README.md` for the license), and REWIND keeps the MakeMKV beta key
-and KEYDB.cfg current by itself, so ripping needs no setup. Playback uses the system's mpv, and drive
-detection the system's udev and eject.
+and KEYDB.cfg current by itself, so ripping needs no setup. The AppImage also includes mpv 0.42.0
+(with libbluray 1.5.1, libdvdcss and libplacebo, built from source by `packaging/mpv/build.sh`) for
+playback; the Flatpak still uses the system's mpv. Drive detection uses the system's udev and eject.
 
-- **AppImage:** `chmod +x REWIND-<version>-x86_64.AppImage` and run it.
+MakeMKV reaches drives through the Linux SCSI generic driver, so the `sg` kernel module must be
+loaded (`ls /dev/sg*` lists a node per drive). If it is not, REWIND shows the fix:
+`sudo modprobe sg`, and `echo sg | sudo tee /etc/modules-load.d/sg.conf` to load it at every start.
+
+- **AppImage:** `chmod +x REWIND-<version>-x86_64.AppImage` and run it. For troubleshooting,
+  `./REWIND-<version>-x86_64.AppImage makemkvcon -r info disc:9999` and
+  `./REWIND-<version>-x86_64.AppImage mpv --version` run the bundled tools.
 - **Flatpak bundle:** `flatpak install --user REWIND-<version>-x86_64.flatpak`, then
   `flatpak run io.github.c0d3ma5t3r.REWIND` or start REWIND from the app menu. The bundle is
   standalone: it is not on Flathub and needs no remote except Flathub's Freedesktop runtime, which
@@ -62,8 +69,9 @@ Locally:
 - .NET 10 SDK to build (`sudo apt install dotnet-sdk-10.0` on Ubuntu 24.04).
 - From source only: [MakeMKV](https://www.makemkv.com/forum/viewforum.php?f=3) for `makemkvcon`
   (the AppImage and Flatpak ship it).
-- `mpv` built with libbluray (pinned 0.42.0 / libbluray 1.5.1), plus libmmbd (from MakeMKV) for
-  Blu-ray and libdvdcss for DVD playback.
+- From source and in the Flatpak: `mpv` built with libbluray (pinned 0.42.0 / libbluray 1.5.1), plus
+  libmmbd (from MakeMKV) for Blu-ray and libdvdcss for DVD playback (the AppImage ships all of these).
+- The `sg` kernel module (MakeMKV needs `/dev/sg*`).
 - `udevadm` (systemd/udev) for drive and disc detection, and `eject`.
 - Membership of the `cdrom` group (Debian, Ubuntu) or `optical` (Arch). REWIND shows a banner with
   the fix if it cannot open a drive.

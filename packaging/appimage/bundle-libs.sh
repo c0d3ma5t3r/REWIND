@@ -3,7 +3,7 @@
 # desktop provides and that must match the host (glibc, libstdc++, graphics and display stacks).
 set -euo pipefail
 libdir="$1"; shift
-exclude='^(ld-linux.*|libc|libm|libdl|libpthread|librt|libresolv|libutil|libgcc_s|libstdc\+\+|libGL.*|libEGL|libGLX|libGLdispatch|libOpenGL|libdrm.*|libgbm|libva.*|libvdpau|libOpenCL|libX.*|libxcb.*|libwayland.*|libasound|libpulse.*|libjack|libdbus-1|libsystemd|libudev|libz)\.so'
+exclude='^(ld-linux.*|libc|libm|libdl|libpthread|librt|libresolv|libutil|libgcc_s|libstdc\+\+|libGL.*|libEGL|libGLX|libGLdispatch|libOpenGL|libdrm.*|libgbm|libva.*|libvdpau|libOpenCL|libX.*|libxcb.*|libxkbcommon.*|libwayland.*|libvulkan|libfontconfig|libfreetype|libasound|libpulse.*|libpipewire.*|libjack|libdbus-1|libsystemd|libudev|libz)\.so'
 LD_LIBRARY_PATH="$libdir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "$@" 2>/dev/null \
   | awk '/=> \// { print $1, $3 }' | sort -u \
   | while read -r name path; do

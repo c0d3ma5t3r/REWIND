@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs the bundled mpv with its own libraries. libbluray loads libmmbd and libdvdread loads libdvdcss
+# by name at run time, so they are found through LD_LIBRARY_PATH.
+dir="$(dirname "$(readlink -f "$0")")/.."
+LD_LIBRARY_PATH="$dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "$dir/bin/mpv" "$@"

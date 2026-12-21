@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds out/REWIND-<version>-x86_64.AppImage from out/publish (run publish.sh first), with MakeMKV
 # built by makemkv/build.sh. appimagetool is downloaded once into out/tools.
-# Set REWIND_NO_MAKEMKV=1 to leave MakeMKV out (the app then uses the system's makemkvcon).
+# mpv (with libbluray, libdvdcss and libplacebo) is built by mpv/build.sh into usr/lib/mpv.
+# Set REWIND_NO_MAKEMKV=1 or REWIND_NO_MPV=1 to leave one out (the app then uses the system's).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 id=io.github.c0d3ma5t3r.REWIND
@@ -33,6 +34,23 @@ if [ "${REWIND_NO_MAKEMKV:-}" != 1 ]; then
   cp -a "$stage/usr/lib/"lib*.so* "$mm/lib/"
   "$root/packaging/appimage/bundle-libs.sh" "$mm/lib" "$mm/bin/makemkvcon" "$mm/lib/"lib*.so*
   install -m755 "$root/packaging/appimage/makemkvcon-wrapper" "$mm/wrap/makemkvcon"
+fi
+
+if [ "${REWIND_NO_MPV:-}" != 1 ]; then
+  # mpv and the libraries it needs live in usr/lib/mpv. Its wrapper puts mpv/lib on LD_LIBRARY_PATH,
+  # so libbluray finds libmmbd (MakeMKV's AACS and BD+ library) and libdvdread finds libdvdcss.
+  mp="$appdir/usr/lib/mpv"
+  stage="$out/mpv-stage"
+  [ -x "$stage/usr/bin/mpv" ] || "$root/packaging/mpv/build.sh" "$stage"
+  mkdir -p "$mp/bin" "$mp/lib" "$mp/wrap"
+  cp -a "$stage/usr/bin/mpv" "$mp/bin/"
+  cp -a "$stage/usr/lib/"lib*.so* "$mp/lib/"
+  cp -a "$stage/usr/share/licenses" "$mp/"
+  if [ -d "$appdir/usr/lib/makemkv/lib" ]; then
+    cp -a "$appdir/usr/lib/makemkv/lib/"libmmbd.so* "$mp/lib/"
+  fi
+  "$root/packaging/appimage/bundle-libs.sh" "$mp/lib" "$mp/bin/mpv" "$mp/lib/"lib*.so*
+  install -m755 "$root/packaging/appimage/mpv-wrapper" "$mp/wrap/mpv"
 fi
 
 if [ ! -x "$tool" ]; then
