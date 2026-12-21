@@ -31,8 +31,7 @@ public sealed record PlayerState
 /// <summary>
 /// Plays discs and files in mpv's own window and controls it over the JSON IPC socket. mpv is started
 /// once with --idle and kept running between files; closing its window ends it, and the next Play
-/// starts it again. In the Flatpak mpv runs on the host, so the socket lives in the app's folder under
-/// $XDG_RUNTIME_DIR/app/&lt;id&gt;, which the host and the sandbox share.
+/// starts it again. The socket lives in $XDG_RUNTIME_DIR/rewind, which only the user can open.
 /// </summary>
 public sealed class MpvPlayer : IAsyncDisposable
 {
@@ -64,14 +63,12 @@ public sealed class MpvPlayer : IAsyncDisposable
         get { lock (_gate) return _state; }
     }
 
-    /// <summary>The IPC socket path, in a folder both the Flatpak sandbox and the host can reach.</summary>
+    /// <summary>The IPC socket path, one per REWIND process.</summary>
     public static string SocketPath()
     {
         var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
         var dir = runtime is { Length: > 0 }
-            ? HostSandbox.IsFlatpak && Environment.GetEnvironmentVariable("FLATPAK_ID") is { Length: > 0 } id
-                ? Path.Combine(runtime, "app", id)
-                : Path.Combine(runtime, "rewind")
+            ? Path.Combine(runtime, "rewind")
             : Path.Combine(Path.GetTempPath(), "rewind-" + Environment.UserName);
         Directory.CreateDirectory(dir);
         return Path.Combine(dir, $"mpv-{Environment.ProcessId}.sock");
@@ -121,7 +118,7 @@ public sealed class MpvPlayer : IAsyncDisposable
     private async Task StartAsync(Dictionary<string, string> env, CancellationToken cancellationToken)
     {
         var exe = _runner.Resolve(_mpv()) ?? throw new InvalidOperationException(
-            "mpv was not found. The AppImage includes it; with the Flatpak or a source build, install mpv, or set its path in Settings.");
+            "mpv was not found. The AppImage includes it; otherwise install mpv, or set its path in Settings.");
         var socket = SocketPath();
         if (File.Exists(socket)) File.Delete(socket);
 

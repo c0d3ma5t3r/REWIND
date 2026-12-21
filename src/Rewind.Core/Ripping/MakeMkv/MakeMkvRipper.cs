@@ -174,7 +174,7 @@ public sealed partial class MakeMkvRipper : IDiscRipper
     private string RequireExecutable() =>
         _runner.Resolve(_executable())
         ?? throw new RipFailedException(
-            "makemkvcon was not found. The AppImage and Flatpak include it; when running from source, install MakeMKV or set its path in Settings.");
+            "makemkvcon was not found. The AppImage includes it; when running with dotnet run, use packaging/build.sh tools, or set its path in Settings.");
 
     [GeneratedRegex(@"MakeMKV v?([0-9][^\s]*)", RegexOptions.IgnoreCase)]
     private static partial Regex VersionRegex();

@@ -141,7 +141,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Shown for the AppImage and published builds; the Flatpak has its own menu entry.</summary>
+    /// <summary>Shown for the AppImage and published builds, not under dotnet run.</summary>
     public bool CanAddToMenu => DesktopIntegration.IsAvailable;
 
     [ObservableProperty]

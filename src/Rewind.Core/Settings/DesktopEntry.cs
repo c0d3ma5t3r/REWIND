@@ -3,7 +3,7 @@ namespace Rewind.Core.Settings;
 /// <summary>
 /// Adds REWIND to the desktop's app menu for an AppImage (or a self-contained build): a .desktop file in
 /// ~/.local/share/applications and an icon in ~/.local/share/icons, the per-user places every
-/// freedesktop.org menu reads. The Flatpak installs its own entry, so it never needs this.
+/// freedesktop.org menu reads.
 /// </summary>
 public sealed class DesktopEntry
 {

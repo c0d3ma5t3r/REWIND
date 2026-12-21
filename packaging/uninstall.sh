@@ -1,28 +1,27 @@
 #!/usr/bin/env bash
-# Removes what installing and building REWIND added. Each part asks before it deletes anything
-# (add --yes to skip the questions).
+# Removes what install-appimage.sh (and older REWIND installs) added. Each part asks before it deletes
+# anything; add --yes to skip the questions.
 #
-#   packaging/uninstall.sh deps [appimage|flatpak|source|all]
-#       Removes the apt packages that install-build-deps.sh installed for that target, and the packages
-#       apt pulled in with them. They are found in two places: the list install-build-deps.sh keeps in
-#       ~/.local/state/rewind, and apt's own history (/var/log/apt/history.log*), which also covers
-#       installs made before that list existed. Only packages REWIND's install runs added are touched.
+#   packaging/uninstall.sh app [--purge]
+#       Removes the installed REWIND (~/.local/bin/rewind) and its app-menu entry, the makemkvcon/mpv
+#       that "build.sh tools" put in ~/.local, and a REWIND Flatpak from an older version if there is
+#       one. --purge also deletes REWIND's settings (~/.config/rewind). MakeMKV's own files
+#       (~/.MakeMKV: beta key, KEYDB.cfg) are shared with MakeMKV and are kept.
+#   packaging/uninstall.sh build
+#       Deletes build output (out/, bin/, obj/), and the Flatpak build cache and SDK an older version
+#       of REWIND's build installed.
+#   packaging/uninstall.sh deps [--dry-run]
+#       Removes the apt packages REWIND's installs added. They are found in the list
+#       install-build-deps.sh keeps in ~/.local/state/rewind, and in apt's own history
+#       (/var/log/apt/history.log*). Only packages REWIND's install runs added are touched.
 #       Kept: packages you had before; packages you (or another installer) asked apt for by name;
 #       dependencies marked manual since; anything an installed package outside the list depends on or
-#       recommends; system packages (essential, required, important, udev, systemd); a package another
-#       target still needs; flatpak while Flatpak apps are installed; the .NET SDK unless you answer yes to its question.
+#       recommends; system packages (essential, required, important, udev, systemd); flatpak while
+#       Flatpak apps are installed; the .NET SDK unless you answer yes to its question.
 #       A dry run (apt-get -s) must show apt removing nothing beyond the list, or nothing is removed.
 #       It never runs apt autoremove. --dry-run shows the list without removing anything.
-#   packaging/uninstall.sh build
-#       Deletes build output (out/, bin/, obj/), the Flatpak build cache, and the Freedesktop SDK if a
-#       REWIND build installed it. The runtime stays: the REWIND Flatpak needs it.
-#   packaging/uninstall.sh app [--purge]
-#       Uninstalls the REWIND Flatpak, the AppImage's app-menu entry, and the makemkvcon/mpv that
-#       "build.sh tools" put in ~/.local.
-#       --purge also deletes REWIND's settings (~/.config/rewind). An AppImage is a single file:
-#       delete it. MakeMKV's own files (~/.MakeMKV) are shared with MakeMKV and are kept.
 #   packaging/uninstall.sh all [--purge]
-#       app, then build, then deps all.
+#       app, then build, then deps.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/.." && pwd)"
@@ -129,12 +128,8 @@ prune_still_used() {
 }
 
 remove_deps() {
-  local target="$1" targets=()
-  case "$target" in
-    appimage|flatpak|source) targets=("$target") ;;
-    all|"") targets=(appimage flatpak source) ;;
-    *) echo "Unknown target: $target (use appimage, flatpak, source or all)" >&2; exit 2 ;;
-  esac
+  # appimage is what install-appimage.sh records; flatpak and source are from older versions of REWIND.
+  local targets=(appimage flatpak source)
   command -v dpkg-query >/dev/null && command -v apt-get >/dev/null || { echo "No apt here; nothing to remove."; return 0; }
 
   local work
@@ -249,6 +244,14 @@ remove_build() {
 }
 
 remove_app() {
+  # The AppImage install-appimage.sh installed. Only removed if it really is an AppImage (magic bytes AI\x02).
+  local installed="${REWIND_INSTALL_DIR:-$HOME/.local/bin}/rewind"
+  if [ -f "$installed" ] && [ "$(dd if="$installed" bs=1 skip=8 count=3 2>/dev/null | od -An -tx1 | tr -d ' ')" = 414902 ] &&
+     confirm "Remove the installed REWIND ($installed)?"; then
+    rm -f "$installed"
+  fi
+
+  # A REWIND Flatpak from an older version.
   if command -v flatpak >/dev/null && flatpak info --user "$app_id" >/dev/null 2>&1; then
     if confirm "Uninstall the REWIND Flatpak?"; then
       flatpak uninstall --user --noninteractive "$app_id"
@@ -276,13 +279,13 @@ remove_app() {
   if [ "$purge" = 1 ] && [ -d "${XDG_CONFIG_HOME:-$HOME/.config}/rewind" ]; then
     confirm "Delete REWIND's settings in ${XDG_CONFIG_HOME:-$HOME/.config}/rewind?" && rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/rewind"
   fi
-  echo "An AppImage is one file: delete REWIND-<version>-x86_64.AppImage wherever you saved it."
+  echo "A downloaded AppImage is one file: delete REWIND-<version>-x86_64.AppImage wherever you saved it."
 }
 
 case "$what" in
-  deps) remove_deps "${2:-all}" ;;
+  deps) remove_deps ;;
   build) remove_build ;;
   app) remove_app ;;
-  all) remove_app; remove_build; remove_deps all ;;
-  *) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  all) remove_app; remove_build; remove_deps ;;
+  *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

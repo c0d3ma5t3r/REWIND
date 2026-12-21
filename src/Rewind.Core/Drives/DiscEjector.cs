@@ -2,7 +2,7 @@ using Rewind.Core.Processes;
 
 namespace Rewind.Core.Drives;
 
-/// <summary>Opens a drive's tray with util-linux <c>eject</c>, run on the host inside the Flatpak.</summary>
+/// <summary>Opens a drive's tray with util-linux <c>eject</c>.</summary>
 public static class DiscEjector
 {
     /// <summary>Returns null when the tray opened, otherwise what went wrong.</summary>

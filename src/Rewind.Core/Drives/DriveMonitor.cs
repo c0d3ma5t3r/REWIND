@@ -3,8 +3,8 @@ using Rewind.Core.Processes;
 namespace Rewind.Core.Drives;
 
 /// <summary>
-/// Keeps the drive list current. It rescans every couple of seconds (this also works inside a
-/// Flatpak sandbox, where udev events often do not arrive) and rescans at once when
+/// Keeps the drive list current. It rescans every couple of seconds (in case udev events do not
+/// arrive) and rescans at once when
 /// <c>udevadm monitor</c> reports a block-device event for an optical drive.
 /// </summary>
 public sealed class DriveMonitor : IAsyncDisposable
