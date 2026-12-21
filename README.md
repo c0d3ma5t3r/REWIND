@@ -19,7 +19,7 @@ REWIND is for discs you own.
 | 2. Rip: makemkvcon scan and rip with progress, Jellyfin naming for movies and TV, rip queue | Done |
 | 3. Packaging: standalone `.flatpak` bundle and AppImage on GitHub releases | Done |
 | Batch ripping: one worker per drive, auto-rip on insert, eject when done, scratch folder | Done |
-| 4. Play: mpv over IPC for discs and files, Library with ffprobe | Planned (Play main feature already opens mpv's own window) |
+| 4. Play: Player screen controlling mpv over IPC (discs and files), Library with ffprobe | Done |
 | 5. Updates and keys: version checks with changelogs, beta key countdown, KEYDB.cfg download | Planned |
 | 6. Transcode, 7. Burn, 8. Embedded video, 9. 4K UHD | Planned |
 
@@ -42,6 +42,25 @@ from the disc label), opens the tray when the drive is done, and skips discs alr
   library (a NAS, say) in the background while the drive starts the next disc.
 - Limits are the drives' read speed, USB bandwidth (two drives can fill a USB 2 port; use USB 3 or
   separate ports), and the disk being written to.
+
+## Player and Library
+
+![Player screen](docs/screenshots/player.png)
+
+The **Player** plays the disc in the selected drive (Blu-ray: the longest title; DVD: the disc's main
+title) or any video file, in mpv's own window, which you can put full screen on any monitor. REWIND
+controls it over mpv's JSON IPC socket: pause, seek bar, ±10/30 s, chapter list and previous/next
+chapter, audio track, subtitles (or off) and volume, all following what mpv reports, so mpv's own keys
+work too. Blu-ray keys come from MakeMKV's libmmbd through libbluray. A drive that is ripping can't be
+played until its rip is done.
+
+![Library screen](docs/screenshots/library.png)
+
+The **Library** lists the files in your Movies and Shows folders, recognised from their Jellyfin names
+(movies, extras, episodes), with a search box. Selecting a file reads its length, picture, audio and
+subtitle languages and chapters with `ffprobe` (from ffmpeg; without it the list still works, without
+those details). **Play** opens it in the Player and **Open folder** opens its folder in your file
+manager. Half-written rips are never listed.
 
 ## Install
 
@@ -197,6 +216,8 @@ src/Rewind.Core          services, no UI
   Ripping/MakeMkv/       robot-mode parser (CINFO/TINFO/SINFO, PRGV/PRGT/PRGC, MSG), MakeMkvRipper
   Ripping/               IDiscRipper, RipPlanner (titles -> Jellyfin paths), RipQueue
   Naming/                JellyfinNamer: movies, editions, IMDb ids, extras, episodes, Season 00
+  Playback/              MpvIpcClient (JSON IPC over a Unix socket), MpvPlayer (start, observe, control)
+  Library/               LibraryScanner (Jellyfin layout), MediaProbe (ffprobe JSON)
   Settings/, Keys/, Tools/
 src/Rewind.App           Avalonia UI, CommunityToolkit.Mvvm view models
 tests/Rewind.Core.Tests  xUnit v3, parsers tested against captured tool output in Fixtures/
@@ -221,4 +242,7 @@ tests/Rewind.Core.Tests  xUnit v3, parsers tested against captured tool output i
   installed, to `~/.MakeMKV/KEYDB.cfg` and `~/.config/aacs/KEYDB.cfg` (old file kept as `.bak`). The
   hash, disc count and dates show in Settings, and each change is logged with old and new hashes.
   Both can be turned off in Settings.
+- **Playback:** mpv starts once with `--idle --input-ipc-server=<socket>` and stays open between files.
+  The socket is in `$XDG_RUNTIME_DIR/rewind/`, or in the Flatpak in `$XDG_RUNTIME_DIR/app/<app id>/`,
+  which the sandbox shares with the host, where mpv runs.
 - **Settings:** `~/.config/rewind/settings.json`.

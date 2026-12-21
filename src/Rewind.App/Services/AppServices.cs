@@ -25,6 +25,12 @@ public sealed class AppServices : IAsyncDisposable
             MaxParallelRips = () => Settings.MaxParallelRips,
             ScratchFolder = () => Settings.ScratchFolder,
         });
+        // REWIND_MPV_ARGS adds mpv options, such as "--vo=null --ao=null" for testing without a screen.
+        Player = new Rewind.Core.Playback.MpvPlayer(Runner, () => Settings.EffectiveMpv)
+        {
+            ExtraArguments = (Environment.GetEnvironmentVariable("REWIND_MPV_ARGS") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries),
+        };
+        Probe = new Rewind.Core.Library.MediaProbe(Runner);
         Version = typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
         Http = Rewind.Core.Keys.KeySetup.CreateHttpClient(Version);
     }
@@ -39,6 +45,8 @@ public sealed class AppServices : IAsyncDisposable
     public IDiscRipper Ripper { get; }
     public DriveMonitor DriveMonitor { get; }
     public RipQueue RipQueue { get; }
+    public Rewind.Core.Playback.MpvPlayer Player { get; }
+    public Rewind.Core.Library.MediaProbe Probe { get; }
 
     public void SaveSettings() => SettingsStore.Save(Settings);
 
@@ -47,6 +55,7 @@ public sealed class AppServices : IAsyncDisposable
         Http.Dispose();
         await DriveMonitor.DisposeAsync();
         await RipQueue.DisposeAsync();
+        await Player.DisposeAsync();
     }
 }
 

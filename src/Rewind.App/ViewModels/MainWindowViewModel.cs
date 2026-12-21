@@ -17,9 +17,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _services = services;
         Session = new DiscSession(services);
 
-        var drives = new DrivesViewModel(services, Session, Navigate);
+        var player = new PlayerViewModel(services, Session, dialogs);
+        var drives = new DrivesViewModel(services, Session, player, Navigate);
         var rip = new RipViewModel(services, Session, dialogs, Navigate);
         var batch = new BatchViewModel(services, Session);
+        var library = new LibraryViewModel(services, player, Navigate);
         var settings = new SettingsViewModel(services, dialogs);
         settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); batch.RefreshSettings(); };
         settings.KeysUpdateRequested += () => _ = UpdateKeysAsync(force: true);
@@ -30,12 +32,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             new NavItem("drives", "Drives", drives),
             new NavItem("rip", "Rip", rip),
             new NavItem("batch", "Batch", batch),
-            new NavItem("player", "Player", new PlaceholderViewModel("Player",
-                "Plays a disc or a file in mpv, with chapters, audio and subtitle tracks, controlled over mpv's IPC socket. Until then, Play main feature on the Drives screen opens the disc in mpv's own window.",
-                "Milestone 4")),
-            new NavItem("library", "Library", new PlaceholderViewModel("Library",
-                "Browses the ripped files in the Movies and Shows folders, read with ffprobe, and opens, transcodes or burns them.",
-                "Milestone 4")),
+            new NavItem("player", "Player", player),
+            new NavItem("library", "Library", library),
             new NavItem("burn", "Burn", new PlaceholderViewModel("Burn to disc",
                 "Writes files to a blank DVD or BD as a data disc, a video DVD or a video Blu-ray, checking that they fit first.",
                 "Milestone 7")),
@@ -65,6 +63,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public partial NavItem? SelectedNav { get; set; }
 
     public ViewModelBase? CurrentPage => SelectedNav?.Page;
+
+    partial void OnSelectedNavChanged(NavItem? value)
+    {
+        // The library can change on disk at any time (rips finish, files are moved), so read it on each visit.
+        if (value?.Page is LibraryViewModel library) _ = library.RefreshCommand.ExecuteAsync(null);
+    }
 
     public string DrivesSummary => Session.DrivesSummary;
 

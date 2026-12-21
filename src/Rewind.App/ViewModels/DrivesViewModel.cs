@@ -2,7 +2,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Rewind.App.Services;
 using Rewind.Core.Processes;
-using Rewind.Core.Tools;
 
 namespace Rewind.App.ViewModels;
 
@@ -11,8 +10,11 @@ public sealed partial class DrivesViewModel : ViewModelBase
     private readonly AppServices _services;
     private readonly Action<string> _navigate;
 
-    public DrivesViewModel(AppServices services, DiscSession session, Action<string> navigate)
+    private readonly PlayerViewModel _player;
+
+    public DrivesViewModel(AppServices services, DiscSession session, PlayerViewModel player, Action<string> navigate)
     {
+        _player = player;
         _services = services;
         _navigate = navigate;
         Session = session;
@@ -54,28 +56,12 @@ public sealed partial class DrivesViewModel : ViewModelBase
         _services.DriveMonitor.RescanNow();
     }
 
-    /// <summary>
-    /// Opens the main feature in mpv's own window. The Player screen, which controls mpv over IPC,
-    /// comes in a later milestone.
-    /// </summary>
+    /// <summary>Plays the main feature on the Player screen.</summary>
     [RelayCommand]
-    private void PlayMain()
+    private async Task PlayMain()
     {
-        if (Session.Selected is not { } card) return;
-        var mpv = _services.Runner.Resolve(_services.Settings.EffectiveMpv);
-        if (mpv is null)
-        {
-            ActionMessage = "mpv was not found. The AppImage includes it; with the Flatpak or a source build, install mpv (for example sudo apt install mpv), or set its path in Settings.";
-            return;
-        }
-        try
-        {
-            _services.Runner.StartDetached(MpvLauncher.ForMainFeature(mpv, card.Drive));
-            ActionMessage = $"Opened {Session.DiscName} in mpv.";
-        }
-        catch (Exception ex)
-        {
-            ActionMessage = $"Could not start mpv: {ex.Message}";
-        }
+        if (Session.Selected is null) return;
+        _navigate("player");
+        await _player.PlayDiscCommand.ExecuteAsync(null);
     }
 }
