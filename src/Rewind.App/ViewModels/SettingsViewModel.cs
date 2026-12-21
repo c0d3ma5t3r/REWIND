@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Rewind.App.Services;
+using Rewind.Core.Keys;
 using Rewind.Core.Ripping;
 
 namespace Rewind.App.ViewModels;
@@ -34,10 +35,26 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial string MpvPath { get; set; } = string.Empty;
     [ObservableProperty] public partial bool AutoUpdateBetaKey { get; set; }
     [ObservableProperty] public partial bool AutoUpdateKeyDb { get; set; }
-    [ObservableProperty] public partial string KeyDbLanguage { get; set; } = "eng";
     [ObservableProperty] public partial string? Message { get; set; }
 
     public string SettingsPath => _services.SettingsStore.Path;
+
+    /// <summary>The installed KEYDB.cfg's SHA-256, entries and dates, refreshed after each key update.</summary>
+    public string KeyDbDetails
+    {
+        get
+        {
+            var s = _services.Settings;
+            var db = KeyFiles.ReadKeyDb(KeyFiles.MakeMkvKeyDb);
+            if (!db.Exists) return "KEYDB.cfg: not installed yet.";
+            var sha = KeyDbUpdater.Sha256OfFile(db.Path);
+            var changed = s.KeyDbChangedUtc is { } c ? $"changed {c.ToLocalTime():MMM d, h:mm tt}" : "changed: unknown";
+            var checkedAt = s.LastKeyDbCheckUtc is { } k ? $"checked {k.ToLocalTime():MMM d, h:mm tt}" : "not checked yet";
+            return $"English KEYDB.cfg · {db.Entries:N0} discs · {changed} · {checkedAt}\nSHA-256 {sha}";
+        }
+    }
+
+    public void RefreshKeyDetails() => OnPropertyChanged(nameof(KeyDbDetails));
 
     /// <summary>The MakeMKV selection rule for these preferences, to paste into MakeMKV's preferences.</summary>
     public string SelectionRule => TrackPreferences.ToMakeMkvSelectionRule(ParseLanguages(PreferredLanguages), IncludeCommentary);
@@ -85,7 +102,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
         s.MpvPath = MpvPath.Trim();
         s.AutoUpdateBetaKey = AutoUpdateBetaKey;
         s.AutoUpdateKeyDb = AutoUpdateKeyDb;
-        s.KeyDbLanguage = ParseLanguages(KeyDbLanguage).FirstOrDefault() ?? "eng";
         try
         {
             _services.SaveSettings();
@@ -119,7 +135,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
         MpvPath = s.MpvPath;
         AutoUpdateBetaKey = s.AutoUpdateBetaKey;
         AutoUpdateKeyDb = s.AutoUpdateKeyDb;
-        KeyDbLanguage = s.KeyDbLanguage;
         Message = null;
     }
 

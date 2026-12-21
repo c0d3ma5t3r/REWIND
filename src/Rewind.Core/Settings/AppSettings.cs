@@ -31,13 +31,15 @@ public sealed class AppSettings
     /// <summary>Fetch MakeMKV's public beta key from the MakeMKV forum and keep settings.conf current.</summary>
     public bool AutoUpdateBetaKey { get; set; } = true;
 
-    /// <summary>Download KEYDB.cfg from the FindVUK Online Database when it is missing or old.</summary>
+    /// <summary>Check the English KEYDB.cfg on the FindVUK Online Database daily and install changes.</summary>
     public bool AutoUpdateKeyDb { get; set; } = true;
 
-    /// <summary>FindVUK file language; only the disc titles differ, the keys are the same.</summary>
-    public string KeyDbLanguage { get; set; } = "eng";
+    public DateTime? LastKeyDbCheckUtc { get; set; }
 
-    public int KeyDbMaxAgeDays { get; set; } = 7;
+    /// <summary>SHA-256 of the KEYDB.cfg REWIND installed last, and when it changed.</summary>
+    public string? KeyDbSha256 { get; set; }
+
+    public DateTime? KeyDbChangedUtc { get; set; }
 
     public DateTime? LastBetaKeyCheckUtc { get; set; }
 

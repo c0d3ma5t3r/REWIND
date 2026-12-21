@@ -108,8 +108,10 @@ tests/Rewind.Core.Tests  xUnit v3, parsers tested against captured tool output i
   into MakeMKV's preferences.
 - **Keys:** at start-up REWIND fetches MakeMKV's public beta key from the
   [MakeMKV forum](https://forum.makemkv.com/forum/viewtopic.php?t=1053) (at most daily) into
-  `~/.MakeMKV/settings.conf`, never replacing a purchased key, and downloads KEYDB.cfg from the
-  [FindVUK Online Database](https://fvonline-db.bplaced.net/) when it is missing or a week old, into
-  `~/.MakeMKV/KEYDB.cfg` and `~/.config/aacs/KEYDB.cfg` (old file kept as `.bak`, download checked
-  for the KEYDB format first). Both can be turned off in Settings.
+  `~/.MakeMKV/settings.conf`, never replacing a purchased key. It also checks the **English** KEYDB.cfg
+  on the [FindVUK Online Database](https://fvonline-db.bplaced.net/) daily: the download's SHA-256 is
+  compared with the installed file, and only a changed file that passes the KEYDB format check is
+  installed, to `~/.MakeMKV/KEYDB.cfg` and `~/.config/aacs/KEYDB.cfg` (old file kept as `.bak`). The
+  hash, disc count and dates show in Settings, and each change is logged with old and new hashes.
+  Both can be turned off in Settings.
 - **Settings:** `~/.config/rewind/settings.json`.

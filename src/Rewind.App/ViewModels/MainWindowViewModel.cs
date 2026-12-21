@@ -22,6 +22,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var settings = new SettingsViewModel(services, dialogs);
         settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); };
         settings.KeysUpdateRequested += () => _ = UpdateKeysAsync(force: true);
+        _settingsPage = settings;
 
         NavItems =
         [
@@ -50,6 +51,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Session.Drives.CollectionChanged += (_, _) => _ = CheckAccessAsync();
         services.DriveMonitor.ScanFailed += ex => Dispatcher.UIThread.Post(() => ToolsSummary = $"Drive scan failed: {ex.Message}");
     }
+
+    private readonly SettingsViewModel _settingsPage;
 
     public DiscSession Session { get; }
 
@@ -101,6 +104,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ? string.Join(" ", report.Errors)
             : string.Join(". ", new[] { report.BetaKey, report.KeyDb }.OfType<string>()) is { Length: > 0 } ok ? ok : null;
         RefreshKeys();
+        _settingsPage.RefreshKeyDetails();
+        _settingsPage.Message = KeyStatus;
     }
 
     public void Navigate(string key)
@@ -120,7 +125,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var db = new[] { KeyFiles.MakeMkvKeyDb, KeyFiles.AacsKeyDb }.Select(KeyFiles.ReadKeyDb).FirstOrDefault(s => s.Exists);
         KeyDbText = db is null
             ? "Not installed yet. REWIND downloads it from FindVUK at start-up."
-            : $"{db.Entries:N0} discs · updated {db.LastWriteUtc!.Value.ToLocalTime():MMM d}";
+            : $"English · {db.Entries:N0} discs · {(_services.Settings.KeyDbChangedUtc ?? db.LastWriteUtc)!.Value.ToLocalTime():MMM d}";
     }
 
     private async Task ProbeToolsAsync()

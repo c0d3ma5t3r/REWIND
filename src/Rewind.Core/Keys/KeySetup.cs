@@ -39,15 +39,22 @@ public sealed class KeySetup(HttpClient http, AppSettings settings)
 
         if (settings.AutoUpdateKeyDb || force)
         {
-            var status = KeyFiles.ReadKeyDb(KeyFiles.MakeMkvKeyDb);
-            var due = force || !status.Exists || status.LastWriteUtc is not { } written
-                      || now - written > TimeSpan.FromDays(Math.Max(1, settings.KeyDbMaxAgeDays));
+            var due = force || settings.LastKeyDbCheckUtc is not { } lastDb || now - lastDb > TimeSpan.FromHours(20)
+                      || !KeyFiles.ReadKeyDb(KeyFiles.MakeMkvKeyDb).Exists;
             if (due)
             {
                 try
                 {
-                    var r = await new KeyDbUpdater(http).UpdateAsync(settings.KeyDbLanguage, cancellationToken).ConfigureAwait(false);
-                    keydb = $"KEYDB.cfg updated: {r.Entries:N0} discs";
+                    var r = await new KeyDbUpdater(http).UpdateAsync(cancellationToken).ConfigureAwait(false);
+                    settings.LastKeyDbCheckUtc = now;
+                    if (r.Changed || settings.KeyDbSha256 != r.NewSha256)
+                    {
+                        settings.KeyDbSha256 = r.NewSha256;
+                        settings.KeyDbChangedUtc = now;
+                    }
+                    keydb = r.Changed
+                        ? $"KEYDB.cfg updated: {r.Entries:N0} discs, SHA-256 {Short(r.OldSha256)} → {Short(r.NewSha256)}"
+                        : $"KEYDB.cfg is the latest ({r.Entries:N0} discs, SHA-256 {Short(r.NewSha256)})";
                 }
                 catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or TaskCanceledException)
                 {
@@ -58,6 +65,8 @@ public sealed class KeySetup(HttpClient http, AppSettings settings)
 
         return new KeySetupReport(beta, keydb, errors);
     }
+
+    private static string Short(string? sha) => sha is null ? "none" : sha[..12];
 
     public static HttpClient CreateHttpClient(string version)
     {
