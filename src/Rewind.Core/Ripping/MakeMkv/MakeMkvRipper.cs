@@ -59,9 +59,9 @@ public sealed partial class MakeMkvRipper : IDiscRipper
         var disc = parser.Build();
         if (!result.Succeeded || disc.Titles.Count == 0)
         {
-            var problem = DescribeFailure(parser.Messages.Select(m => m.Text))
+            var problem = DescribeFailure(parser.Messages.Select(m => m.Text))?.Replace("/dev/srN", device, StringComparison.Ordinal)
                 ?? $"makemkvcon could not read the disc in {device} (exit code {result.ExitCode}).";
-            throw new RipFailedException(problem, parser.Messages.Select(m => m.Text).ToList());
+            throw new RipFailedException(problem, Collapse(parser.Messages.Select(m => m.Text)));
         }
         return disc;
     }
@@ -96,9 +96,9 @@ public sealed partial class MakeMkvRipper : IDiscRipper
         {
             List<string> snapshot;
             lock (messages) snapshot = messages.ToList();
-            var problem = DescribeFailure(snapshot)
+            var problem = DescribeFailure(snapshot)?.Replace("/dev/srN", device, StringComparison.Ordinal)
                 ?? $"makemkvcon did not save title {titleId} (exit code {result.ExitCode}).";
-            throw new RipFailedException(problem, snapshot);
+            throw new RipFailedException(problem, Collapse(snapshot));
         }
 
         progress?.Report(new RipProgress(1, "Done", parser.LastMessage));
@@ -108,7 +108,9 @@ public sealed partial class MakeMkvRipper : IDiscRipper
     /// <summary>Picks out the messages people need to act on, such as an expired beta key.</summary>
     internal static string? DescribeFailure(IEnumerable<string> messages)
     {
-        foreach (var m in messages)
+        var list = messages.ToList();
+        if (list.FirstOrDefault(IsRegionMismatch) is not null) return RegionMismatch;
+        foreach (var m in list)
         {
             if (m.Contains("evaluation period", StringComparison.OrdinalIgnoreCase)
                 || m.Contains("registration key", StringComparison.OrdinalIgnoreCase)
@@ -117,7 +119,7 @@ public sealed partial class MakeMkvRipper : IDiscRipper
             if (m.Contains("no disc", StringComparison.OrdinalIgnoreCase))
                 return "There is no disc in the drive.";
         }
-        return messages.LastOrDefault(m => m.Contains("fail", StringComparison.OrdinalIgnoreCase)
+        return list.LastOrDefault(m => m.Contains("fail", StringComparison.OrdinalIgnoreCase)
                                            || m.Contains("error", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -131,6 +133,42 @@ public sealed partial class MakeMkvRipper : IDiscRipper
         if (options.CacheMegabytes > 0)
             args.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"--cache={options.CacheMegabytes}"));
         return args;
+    }
+
+    /// <summary>
+    /// An RPC-2 drive refuses a DVD whose region code differs from the drive's region, or any region-coded
+    /// DVD while the drive has no region set yet. The drive reports it as a SCSI "ILLEGAL REQUEST" sense.
+    /// </summary>
+    internal static bool IsRegionMismatch(string message) =>
+        message.Contains("REGION CODE IS MISMATCHED", StringComparison.OrdinalIgnoreCase)
+        || message.Contains("MEDIA REGION CODE", StringComparison.OrdinalIgnoreCase);
+
+    public const string RegionMismatch =
+        "The drive won't read this DVD because the disc's region doesn't match the drive's region. "
+        + "Most drives are region-locked (RPC-2), and a new drive has no region set until you set one. "
+        + "To set it: sudo apt install regionset, then sudo regionset /dev/srN. "
+        + "The drive allows only a few region changes (usually 5), and the last one is permanent. "
+        + "REWIND never changes the region itself.";
+
+    /// <summary>Folds runs of the same message into one line with a count, so a repeated error doesn't fill the screen.</summary>
+    internal static IReadOnlyList<string> Collapse(IEnumerable<string> messages)
+    {
+        var result = new List<string>();
+        string? last = null;
+        var count = 0;
+        void Flush()
+        {
+            if (last is not null) result.Add(count > 1 ? $"{last} (×{count})" : last);
+        }
+        foreach (var m in messages)
+        {
+            if (m == last) { count++; continue; }
+            Flush();
+            last = m;
+            count = 1;
+        }
+        Flush();
+        return result;
     }
 
     private string RequireExecutable() =>
