@@ -1,0 +1,12 @@
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.idea/
+.vscode/
+TestResults/
+publish/
+*.flatpak
+*.AppImage
+.flatpak-builder/
