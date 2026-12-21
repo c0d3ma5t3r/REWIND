@@ -42,7 +42,9 @@ public sealed class MpvIpcClient : IAsyncDisposable
     /// <summary>The connection closed, normally because mpv quit.</summary>
     public event Action? Disconnected;
 
-    public bool IsConnected => !_reader.IsCompleted;
+    public bool IsConnected => Volatile.Read(ref _connected);
+
+    private bool _connected = true;
 
     /// <summary>Connects to mpv's socket, retrying while mpv starts up and creates it.</summary>
     public static async Task<MpvIpcClient> ConnectAsync(string socketPath, TimeSpan timeout, CancellationToken cancellationToken = default)
@@ -161,6 +163,8 @@ public sealed class MpvIpcClient : IAsyncDisposable
         }
         finally
         {
+            // Cleared before anything hears of the disconnect, so IsConnected is already false then.
+            Volatile.Write(ref _connected, false);
             foreach (var p in _pending.Values) p.TrySetException(new IOException("mpv closed the connection."));
             Disconnected?.Invoke();
         }
