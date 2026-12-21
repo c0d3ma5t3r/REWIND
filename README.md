@@ -146,9 +146,17 @@ tools/fake-drives/run.sh   # fake USB Blu-ray drive, blank BD-R and makemkvcon. 
 - **`deps`:** finds the packages REWIND's installs added in two places. `install-build-deps.sh` notes
   each package it newly installs in `~/.local/state/rewind/`, and apt's own history
   (`/var/log/apt/history.log*`) records every package an `install-build-deps.sh` run installed,
-  dependencies included, so installs made before that note existed are covered too. `deps` removes
-  those packages, then runs `apt-get autoremove` for anything left over. Packages you had before are kept, and so is a package another target still
-  needs. `flatpak` itself stays while any Flatpak app is installed.
+  dependencies included, so installs made before that note existed are covered too. It only ever
+  touches packages on that list, and it keeps, and lists, any of them that something else may need:
+  - packages you had before, and packages you (or another installer) later asked apt for by name;
+  - anything an installed package outside the list depends on or recommends, and what that needs;
+  - system packages (essential, required or important priority, udev, systemd), a package another
+    REWIND target still needs, and `flatpak` while any Flatpak app is installed;
+  - the .NET SDK, unless you answer yes to its own question (you may use it for other projects).
+
+  Before removing anything it asks apt for a dry run (`apt-get -s remove`); if apt would remove even
+  one package beyond the list, it stops and removes nothing. It never runs `apt autoremove`. Add
+  `--dry-run` to see what would be removed and kept without changing anything.
 - **`build`:** removes the Freedesktop SDK only if a REWIND build installed it. The runtime stays,
   because the REWIND Flatpak runs on it.
 - **`app`:** an AppImage is a single file, so just delete it. MakeMKV's files in `~/.MakeMKV` (beta
