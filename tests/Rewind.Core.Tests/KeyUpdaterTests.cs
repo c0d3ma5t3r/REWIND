@@ -71,13 +71,58 @@ public class KeyUpdaterTests : IDisposable
         Uri? asked = null;
         var updater = new KeyDbUpdater(Http(r => { asked = r.RequestUri; return Ok(KeyDb(1500)); }), [a, b]);
 
-        var result = await updater.UpdateAsync("eng", TestContext.Current.CancellationToken);
+        var result = await updater.UpdateAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal("https://fvonline-db.bplaced.net/fv_download.php?lang=eng", asked!.ToString());
+        Assert.True(result.Changed);
         Assert.Equal(1500, result.Entries);
+        Assert.Equal(KeyDbUpdater.Sha256(Encoding.UTF8.GetBytes(KeyDb(1500))), result.NewSha256);
+        Assert.Equal(KeyDbUpdater.Sha256OfFile(a), result.NewSha256);
+        Assert.Equal(KeyDbUpdater.Sha256(Encoding.UTF8.GetBytes("old")), result.OldSha256);
         Assert.Equal(1500, KeyFiles.ReadKeyDb(a).Entries);
         Assert.Equal(1500, KeyFiles.ReadKeyDb(b).Entries);
         Assert.Equal("old", File.ReadAllText(a + ".bak"));
+    }
+
+    [Fact]
+    public async Task Leaves_the_files_alone_when_the_sha256_matches()
+    {
+        var target = Path.Combine(_dir, "KEYDB.cfg");
+        File.WriteAllText(target, KeyDb(1500));
+        var before = File.GetLastWriteTimeUtc(target);
+        var updater = new KeyDbUpdater(Http(_ => Ok(KeyDb(1500))), [target]);
+
+        var result = await updater.UpdateAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(result.Changed);
+        Assert.Equal(result.OldSha256, result.NewSha256);
+        Assert.Empty(result.InstalledTo);
+        Assert.False(File.Exists(target + ".bak"));
+        Assert.Equal(before, File.GetLastWriteTimeUtc(target));
+    }
+
+    [Fact]
+    public async Task Updates_only_the_copy_that_differs()
+    {
+        var a = Path.Combine(_dir, "a", "KEYDB.cfg");
+        var b = Path.Combine(_dir, "b", "KEYDB.cfg");
+        Directory.CreateDirectory(Path.GetDirectoryName(a)!);
+        File.WriteAllText(a, KeyDb(1300));
+        var updater = new KeyDbUpdater(Http(_ => Ok(KeyDb(1300))), [a, b]);
+
+        var result = await updater.UpdateAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([b], result.InstalledTo);
+        Assert.Equal(KeyDbUpdater.Sha256OfFile(a), KeyDbUpdater.Sha256OfFile(b));
+    }
+
+    [Fact]
+    public async Task Asks_for_the_english_file()
+    {
+        Uri? asked = null;
+        var updater = new KeyDbUpdater(Http(r => { asked = r.RequestUri; return Ok(KeyDb(1100)); }), [Path.Combine(_dir, "KEYDB.cfg")]);
+        await updater.UpdateAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("lang=eng", asked!.Query.TrimStart('?'));
     }
 
     [Fact]
@@ -90,7 +135,7 @@ public class KeyUpdaterTests : IDisposable
         var target = Path.Combine(_dir, "KEYDB.cfg");
         var updater = new KeyDbUpdater(Http(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zipped.ToArray()) }), [target]);
 
-        var result = await updater.UpdateAsync("eng", TestContext.Current.CancellationToken);
+        var result = await updater.UpdateAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1200, result.Entries);
     }
@@ -102,7 +147,7 @@ public class KeyUpdaterTests : IDisposable
         File.WriteAllText(target, "old");
         var updater = new KeyDbUpdater(Http(_ => Ok("<html>Service unavailable</html>")), [target]);
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => updater.UpdateAsync("eng", TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<InvalidDataException>(() => updater.UpdateAsync(TestContext.Current.CancellationToken));
         Assert.Equal("old", File.ReadAllText(target));
     }
 

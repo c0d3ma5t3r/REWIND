@@ -52,9 +52,8 @@
         <TextBlock Classes="lbl" Text="KEYS" />
         <TextBlock Classes="muted small" Text="Keys are for playing and ripping discs you own." />
         <CheckBox Content="Keep the MakeMKV beta key current (from the MakeMKV forum, checked daily)" IsChecked="{Binding AutoUpdateBetaKey}" />
-        <CheckBox Content="Keep KEYDB.cfg current (from the FindVUK Online Database, weekly)" IsChecked="{Binding AutoUpdateKeyDb}" />
-        <TextBlock Classes="muted small" Text="KEYDB.cfg title language (ISO 639-2; the keys are the same in every language)" />
-        <TextBox Text="{Binding KeyDbLanguage}" PlaceholderText="eng" Width="120" HorizontalAlignment="Left" />
+        <CheckBox Content="Keep KEYDB.cfg current (English file from the FindVUK Online Database, checked daily, replaced only when its SHA-256 changes)" IsChecked="{Binding AutoUpdateKeyDb}" />
+        <SelectableTextBlock Classes="mono" Text="{Binding KeyDbDetails}" TextWrapping="Wrap" />
         <Button Content="Update keys now" Command="{Binding UpdateKeysNowCommand}" HorizontalAlignment="Left" />
       </StackPanel>
     </Border>
