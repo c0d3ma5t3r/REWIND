@@ -30,5 +30,20 @@ for list in "${lists[@]}"; do
   packages+=($(grep -v '^#' "$here/deps/$list"))
 done
 
+# Remember which packages were not installed before, so packaging/uninstall.sh deps can remove exactly
+# those and leave alone anything you already had.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/rewind"
+mkdir -p "$state"
+new=()
+for p in "${packages[@]}"; do
+  dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q '^install ok installed' || new+=("$p")
+done
+
 sudo apt-get update
 sudo apt-get install -y "${packages[@]}"
+
+if [ ${#new[@]} -gt 0 ]; then
+  printf '%s\n' "${new[@]}" >> "$state/build-deps-$what.txt"
+  sort -u -o "$state/build-deps-$what.txt" "$state/build-deps-$what.txt"
+fi
+echo "Installed ${#new[@]} new package(s) for '$what'. Remove them later with: packaging/uninstall.sh deps $what"

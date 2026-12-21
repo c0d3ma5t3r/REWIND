@@ -19,10 +19,15 @@ cp -a "$out/publish" "$out/flatpak-src/publish"
 cp "$root/packaging/$id.desktop" "$root/packaging/$id.svg" "$root/packaging/$id.metainfo.xml" "$out/flatpak-src/"
 
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+# Note the SDK if this build installs it, so packaging/uninstall.sh build can remove it again.
+state="${XDG_STATE_HOME:-$HOME/.local/state}/rewind"
+if ! flatpak info --user "org.freedesktop.Sdk//$runtime_version" >/dev/null 2>&1; then
+  mkdir -p "$state" && echo "org.freedesktop.Sdk//$runtime_version" >> "$state/flatpak-sdk.txt"
+fi
 flatpak install --user --noninteractive --or-update flathub \
   "org.freedesktop.Platform//$runtime_version" "org.freedesktop.Sdk//$runtime_version"
 
-flatpak-builder --user --force-clean --disable-rofiles-fuse \
+flatpak-builder --user --force-clean --disable-rofiles-fuse --state-dir="$out/flatpak-builder-state" \
   --default-branch=stable --repo="$out/flatpak-repo" \
   "$out/flatpak-build" "$manifest"
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
