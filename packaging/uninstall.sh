@@ -6,8 +6,13 @@
 #       Removes the apt packages that install-build-deps.sh installed for that target, and the packages
 #       apt pulled in with them. They are found in two places: the list install-build-deps.sh keeps in
 #       ~/.local/state/rewind, and apt's own history (/var/log/apt/history.log*), which also covers
-#       installs made before that list existed. Packages you had before are kept, and so is a package
-#       another target still needs. The flatpak package stays while a Flatpak app is installed.
+#       installs made before that list existed. Only packages REWIND's install runs added are touched.
+#       Kept: packages you had before; packages you (or another installer) asked apt for by name;
+#       dependencies marked manual since; anything an installed package outside the list depends on or
+#       recommends; system packages (essential, required, important, udev, systemd); a package another
+#       target still needs; flatpak while Flatpak apps are installed; the .NET SDK unless you answer yes to its question.
+#       A dry run (apt-get -s) must show apt removing nothing beyond the list, or nothing is removed.
+#       It never runs apt autoremove. --dry-run shows the list without removing anything.
 #   packaging/uninstall.sh build
 #       Deletes build output (out/, bin/, obj/), the Flatpak build cache, and the Freedesktop SDK if a
 #       REWIND build installed it. The runtime stays: the REWIND Flatpak needs it.
@@ -26,11 +31,13 @@ app_id=io.github.c0d3ma5t3r.REWIND
 
 yes=0
 purge=0
+dry_run=0
 args=()
 for a in "$@"; do
   case "$a" in
     --yes|-y) yes=1 ;;
     --purge) purge=1 ;;
+    --dry-run|-n) dry_run=1 ;;
     *) args+=("$a") ;;
   esac
 done
@@ -43,9 +50,10 @@ confirm() {
   [[ "$answer" =~ ^[Yy] ]]
 }
 
-# Packages apt installed (explicitly or as dependencies) in runs of install-build-deps.sh for a
-# target, read from apt's history. Those runs are "apt-get install -y dotnet-sdk-10.0 ..." with the
-# target's package list after it.
+# Packages apt installed in runs of install-build-deps.sh for a target, read from apt's history.
+# Those runs are "apt-get install -y dotnet-sdk-10.0 ..." with the target's package list after it.
+# Prints "<package> auto" for packages apt pulled in as dependencies and "<package> manual" for the
+# ones the script asked for.
 history_packages() {
   local target="$1" marker
   case "$target" in
@@ -53,68 +61,165 @@ history_packages() {
     flatpak) marker=" flatpak-builder" ;;
     source) marker=" mpv udev eject" ;;
   esac
+  history_installs | awk -v m="${marker// /_}" '$1 == "ours" && index($2, m) { print $3, $4 }' | sort -u
+}
+
+# Every package installed in apt's history: "<ours|other> <commandline-with-spaces-as-_> <pkg> <auto|manual>".
+history_installs() {
   local logs=(/var/log/apt/history.log*)
   [ -e "${logs[0]}" ] || return 0
-  zcat -f "${logs[@]}" 2>/dev/null | awk -v m="$marker" '
-    /^Commandline: / { ours = (index($0, "apt-get install -y dotnet-sdk-10.0 ") > 0 && index($0 " ", m) > 0); next }
-    /^Start-Date: / { ours = 0 }
-    ours && /^Install: / {
+  zcat -f "${logs[@]}" 2>/dev/null | awk '
+    /^Start-Date: / { who = "other"; cmd = "_" }
+    /^Commandline: / {
+      who = (index($0, "apt-get install -y dotnet-sdk-10.0 ") > 0) ? "ours" : "other"
+      cmd = $0 " "; gsub(/ /, "_", cmd)
+      next
+    }
+    /^Install: / {
       sub(/^Install: /, "")
       n = split($0, parts, /\), /)
-      for (i = 1; i <= n; i++) { split(parts[i], w, ":"); split(w[1], v, " "); print v[1] }
-    }' | sort -u
+      for (i = 1; i <= n; i++) {
+        split(parts[i], w, ":"); split(w[1], v, " ")
+        print who, cmd, v[1], (index(parts[i], "automatic") ? "auto" : "manual")
+      }
+    }'
+}
+
+# Reads package names from stdin and prints those that nothing installed outside that set still needs.
+# A package stays when an installed package outside the set depends on, pre-depends on or recommends
+# it (directly, through a virtual package it provides, or through a package that stays); what stays
+# is printed to stderr as "<package> (used by <other>)". One pass over dpkg's database.
+prune_still_used() {
+  awk '
+    FNR == NR { if ($0 != "") cand[$0] = 1; next }
+    {
+      split($0, f, "\t"); pkg = f[1]
+      if (f[2] !~ /^install ok installed/) next
+      installed[pkg] = 1
+      n = split(f[3], prov, /, */)
+      for (i = 1; i <= n; i++) { split(prov[i], w, /[ :]/); if (w[1] != "") provider[w[1]] = provider[w[1]] " " pkg }
+      deps[pkg] = f[4] ", " f[5] ", " f[6]
+    }
+    END {
+      # Reverse edges: need[x] lists packages that need x, by name or through what x provides.
+      for (p in deps) {
+        n = split(deps[p], alts, /, */)
+        for (i = 1; i <= n; i++) {
+          m = split(alts[i], choice, / *\| */)
+          for (j = 1; j <= m; j++) {
+            split(choice[j], w, /[ :(]/); d = w[1]
+            if (d == "") continue
+            if (d in installed) need[d] = need[d] " " p
+            if (d in provider) { k = split(provider[d], pp, " "); for (q = 1; q <= k; q++) need[pp[q]] = need[pp[q]] " " p }
+          }
+        }
+      }
+      changed = 1
+      while (changed) {
+        changed = 0
+        for (c in cand) {
+          k = split(need[c], users, " ")
+          for (q = 1; q <= k; q++) if (!(users[q] in cand) && users[q] != c) {
+            print c " (used by " users[q] ")" > "/dev/stderr"; delete cand[c]; changed = 1; break
+          }
+        }
+      }
+      for (c in cand) print c
+    }' - <(dpkg-query -W -f='${Package}\t${Status}\t${Provides}\t${Depends}\t${Pre-Depends}\t${Recommends}\n' 2>/dev/null) | sort -u
 }
 
 remove_deps() {
-  local target="$1" targets=() remove=() keep=()
+  local target="$1" targets=()
   case "$target" in
     appimage|flatpak|source) targets=("$target") ;;
     all|"") targets=(appimage flatpak source) ;;
     *) echo "Unknown target: $target (use appimage, flatpak, source or all)" >&2; exit 2 ;;
   esac
+  command -v dpkg-query >/dev/null && command -v apt-get >/dev/null || { echo "No apt here; nothing to remove."; return 0; }
 
-  # Packages recorded or logged for the targets being removed, minus those another target still needs.
-  local others=() t
-  local other_list
-  other_list="$(mktemp)"
-  trap 'rm -f "$other_list"' RETURN
+  local work
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' RETURN
+
+  # 1. Candidates: what REWIND's install runs added for these targets (state list + apt history).
+  local t
+  : > "$work/candidates"; : > "$work/others"; : > "$work/auto"
   for t in appimage flatpak source; do
-    [[ " ${targets[*]} " == *" $t "* ]] && continue
-    { [ -f "$state/build-deps-$t.txt" ] && cat "$state/build-deps-$t.txt"; history_packages "$t"; } >> "$other_list" || true
+    if [[ " ${targets[*]} " == *" $t "* ]]; then
+      [ -f "$state/build-deps-$t.txt" ] && cat "$state/build-deps-$t.txt" >> "$work/candidates"
+      history_packages "$t" | tee -a "$work/auto" | awk '{ print $1 }' >> "$work/candidates"
+    else
+      { [ -f "$state/build-deps-$t.txt" ] && cat "$state/build-deps-$t.txt"; history_packages "$t" | awk '{ print $1 }'; } >> "$work/others" || true
+    fi
   done
-  others=("$other_list")
+  awk '$2 == "auto" { print $1 }' "$work/auto" | sort -u > "$work/pulled-in"
+  sort -u -o "$work/candidates" "$work/candidates"
+  # Packages something other than REWIND asked apt for by name (you, or another program's installer).
+  history_installs | awk '$1 == "other" && $4 == "manual" { print $3 }' | sort -u > "$work/user-asked"
+  apt-mark showmanual 2>/dev/null | sort -u > "$work/manual"
 
-  local p
-  for t in "${targets[@]}"; do
-    while read -r p; do
-      [ -n "$p" ] || continue
-      if [ ${#others[@]} -gt 0 ] && cat "${others[@]}" 2>/dev/null | grep -qx "$p"; then keep+=("$p"); continue; fi
-      # udev is part of the system; never remove it.
-      if [ "$p" = udev ] || [ "$p" = systemd ]; then continue; fi
-      if [ "$p" = flatpak ] && command -v flatpak >/dev/null && [ -n "$(flatpak list --app --columns=application 2>/dev/null)" ]; then
-        keep+=("$p"); continue
+  local p reason keep=() remove=()
+  : > "$work/set"
+  while read -r p; do
+    [ -n "$p" ] || continue
+    dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q '^install ok installed' || continue
+    reason=""
+    if grep -qx "$p" "$work/others"; then reason="another REWIND build needs it"
+    elif grep -qx "$p" "$work/user-asked"; then reason="installed by name outside REWIND"
+    elif grep -qx "$p" "$work/pulled-in" && grep -qx "$p" "$work/manual"; then reason="marked as manually installed since"
+    elif [ "$p" = flatpak ] && command -v flatpak >/dev/null && [ -n "$(flatpak list --app --columns=application 2>/dev/null)" ]; then reason="Flatpak apps are installed"
+    else
+      case "$p" in
+        udev|systemd|systemd-*|libc6|libc-bin|dbus|dbus-*|sudo|apt|dpkg|libgcc-s1|libstdc++6) reason="part of the system" ;;
+      esac
+      if [ -z "$reason" ]; then
+        case "$(dpkg-query -W -f='${Essential} ${Priority}' "$p" 2>/dev/null)" in
+          yes*|*required|*important) reason="essential or required by the system" ;;
+        esac
       fi
-      if dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q '^install ok installed'; then remove+=("$p"); fi
-    done < <({ [ -f "$state/build-deps-$t.txt" ] && cat "$state/build-deps-$t.txt"; history_packages "$t"; } | sort -u)
-  done
-  # The same package can come from several targets.
-  if [ ${#remove[@]} -gt 0 ]; then mapfile -t remove < <(printf '%s\n' "${remove[@]}" | sort -u); fi
+    fi
+    if [ -n "$reason" ]; then keep+=("$p ($reason)"); else echo "$p" >> "$work/set"; fi
+  done < "$work/candidates"
 
+  # 2. Keep anything still used: a candidate that an installed package outside the set depends on or
+  #    recommends stays, and so does what it depends on.
+  prune_still_used < "$work/set" > "$work/next" 2> "$work/used"
+  mv "$work/next" "$work/set"
+  while read -r p; do keep+=("$p"); done < "$work/used"
+
+  # 3. The .NET SDK is often used for other projects too: ask about it on its own, default keep.
+  if grep -q '^dotnet' "$work/set"; then
+    if [ "$yes" = 1 ] || [ "$dry_run" = 1 ] || ! confirm "Also remove the .NET SDK ($(grep '^dotnet' "$work/set" | tr '\n' ' ')), if you don't use it for anything else?"; then
+      grep '^dotnet' "$work/set" | while read -r p; do echo "keep:$p"; done > "$work/dotnet-kept"
+      grep -v '^dotnet' "$work/set" > "$work/next" || true; mv "$work/next" "$work/set"
+      while read -r p; do keep+=("${p#keep:} (.NET SDK kept)"); done < "$work/dotnet-kept"
+    fi
+  fi
+  mapfile -t remove < "$work/set"
+
+  [ ${#keep[@]} -eq 0 ] || { echo "Kept:"; printf '  %s\n' "${keep[@]}"; }
   if [ ${#remove[@]} -eq 0 ]; then
     echo "No build packages to remove for: ${targets[*]}."
   else
+    # 4. Dry run: apt must not remove anything beyond this list. If it would, stop.
+    local extra
+    extra="$(apt-get -s remove --no-auto-remove "${remove[@]}" 2>/dev/null | awk '/^Remv /{ print $2 }' | grep -vxFf "$work/set" || true)"
+    if [ -n "$extra" ]; then
+      echo "Stopped: removing these would also remove $(echo "$extra" | tr '\n' ' ')." >&2
+      echo "Nothing was removed." >&2
+      return 1
+    fi
     echo "Build packages to remove (${#remove[@]}): ${remove[*]}"
-    [ ${#keep[@]} -eq 0 ] || echo "Kept, still needed: ${keep[*]}"
-    if confirm "Remove them and the packages apt installed with them?"; then
+    if [ "$dry_run" = 1 ]; then echo "(dry run: nothing removed)"; return 0; fi
+    if confirm "Remove them?"; then
       local flag=()
       [ "$yes" = 1 ] && flag=(-y)
-      sudo apt-get remove "${flag[@]}" "${remove[@]}"
-      sudo apt-get autoremove "${flag[@]}"
+      sudo apt-get remove --no-auto-remove "${flag[@]}" "${remove[@]}"
     else
       return 0
     fi
   fi
-  for t in "${targets[@]}"; do rm -f "$state/build-deps-$t.txt"; done
+  [ "$dry_run" = 1 ] || for t in "${targets[@]}"; do rm -f "$state/build-deps-$t.txt"; done
 }
 
 remove_build() {
@@ -179,5 +284,5 @@ case "$what" in
   build) remove_build ;;
   app) remove_app ;;
   all) remove_app; remove_build; remove_deps all ;;
-  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
