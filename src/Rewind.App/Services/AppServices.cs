@@ -20,7 +20,12 @@ public sealed class AppServices : IAsyncDisposable
         var sysBlock = Environment.GetEnvironmentVariable("REWIND_SYSFS_BLOCK") is { Length: > 0 } fake ? fake : "/sys/class/block";
         DriveMonitor = new DriveMonitor(new DriveScanner(Runner, sysBlock), Runner);
         RipQueue = new RipQueue(Ripper);
+        Version = typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+        Http = Rewind.Core.Keys.KeySetup.CreateHttpClient(Version);
     }
+
+    public string Version { get; }
+    public HttpClient Http { get; }
 
     public AppLog Log { get; }
     public IProcessRunner Runner { get; }
@@ -34,6 +39,7 @@ public sealed class AppServices : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        Http.Dispose();
         await DriveMonitor.DisposeAsync();
         await RipQueue.DisposeAsync();
     }

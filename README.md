@@ -27,8 +27,10 @@ needs a GitHub token.
 
 ## Install
 
-Download from this repository's [Releases](../../releases). Both packages use the tools already
-installed on your system (MakeMKV, mpv, udev, eject), so install those first (see Requirements).
+Download from this repository's [Releases](../../releases). Both packages include MakeMKV's
+`makemkvcon` (see `packaging/makemkv/README.md` for the license), and REWIND keeps the MakeMKV beta key
+and KEYDB.cfg current by itself, so ripping needs no setup. Playback uses the system's mpv, and drive
+detection the system's udev and eject.
 
 - **AppImage:** `chmod +x REWIND-<version>-x86_64.AppImage` and run it.
 - **Flatpak bundle:** `flatpak install --user REWIND-<version>-x86_64.flatpak`, then
@@ -58,7 +60,8 @@ Locally:
 ## Requirements
 
 - .NET 10 SDK to build (`sudo apt install dotnet-sdk-10.0` on Ubuntu 24.04).
-- [MakeMKV](https://www.makemkv.com/forum/viewforum.php?f=3) for `makemkvcon`, with a current beta key.
+- From source only: [MakeMKV](https://www.makemkv.com/forum/viewforum.php?f=3) for `makemkvcon`
+  (the AppImage and Flatpak ship it).
 - `mpv` built with libbluray (pinned 0.42.0 / libbluray 1.5.1), plus libmmbd (from MakeMKV) for
   Blu-ray and libdvdcss for DVD playback.
 - `udevadm` (systemd/udev) for drive and disc detection, and `eject`.
@@ -103,4 +106,10 @@ tests/Rewind.Core.Tests  xUnit v3, parsers tested against captured tool output i
 - **Tracks:** MakeMKV picks tracks with its own selection rule. The Rip screen shows which audio and
   subtitle tracks your preferred languages keep, and Settings shows a matching MakeMKV rule to paste
   into MakeMKV's preferences.
+- **Keys:** at start-up REWIND fetches MakeMKV's public beta key from the
+  [MakeMKV forum](https://forum.makemkv.com/forum/viewtopic.php?t=1053) (at most daily) into
+  `~/.MakeMKV/settings.conf`, never replacing a purchased key, and downloads KEYDB.cfg from the
+  [FindVUK Online Database](https://fvonline-db.bplaced.net/) when it is missing or a week old, into
+  `~/.MakeMKV/KEYDB.cfg` and `~/.config/aacs/KEYDB.cfg` (old file kept as `.bak`, download checked
+  for the KEYDB format first). Both can be turned off in Settings.
 - **Settings:** `~/.config/rewind/settings.json`.

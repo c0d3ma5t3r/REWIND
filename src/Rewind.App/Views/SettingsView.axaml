@@ -49,8 +49,20 @@
 
     <Border Classes="card" Padding="18">
       <StackPanel Spacing="10">
+        <TextBlock Classes="lbl" Text="KEYS" />
+        <TextBlock Classes="muted small" Text="Keys are for playing and ripping discs you own." />
+        <CheckBox Content="Keep the MakeMKV beta key current (from the MakeMKV forum, checked daily)" IsChecked="{Binding AutoUpdateBetaKey}" />
+        <CheckBox Content="Keep KEYDB.cfg current (from the FindVUK Online Database, weekly)" IsChecked="{Binding AutoUpdateKeyDb}" />
+        <TextBlock Classes="muted small" Text="KEYDB.cfg title language (ISO 639-2; the keys are the same in every language)" />
+        <TextBox Text="{Binding KeyDbLanguage}" PlaceholderText="eng" Width="120" HorizontalAlignment="Left" />
+        <Button Content="Update keys now" Command="{Binding UpdateKeysNowCommand}" HorizontalAlignment="Left" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" Padding="18">
+      <StackPanel Spacing="10">
         <TextBlock Classes="lbl" Text="TOOL PATHS" />
-        <TextBlock Classes="muted small" Text="Leave empty to find each tool on PATH." />
+        <TextBlock Classes="muted small" Text="Leave empty to use the makemkvcon that ships with REWIND, or the one on PATH." />
         <TextBlock Classes="muted small" Text="makemkvcon" />
         <TextBox Text="{Binding MakeMkvConPath}" PlaceholderText="makemkvcon" />
         <TextBlock Classes="muted small" Text="mpv" />

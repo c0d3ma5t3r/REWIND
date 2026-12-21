@@ -28,6 +28,19 @@ public sealed class AppSettings
 
     public string MpvPath { get; set; } = string.Empty;
 
+    /// <summary>Fetch MakeMKV's public beta key from the MakeMKV forum and keep settings.conf current.</summary>
+    public bool AutoUpdateBetaKey { get; set; } = true;
+
+    /// <summary>Download KEYDB.cfg from the FindVUK Online Database when it is missing or old.</summary>
+    public bool AutoUpdateKeyDb { get; set; } = true;
+
+    /// <summary>FindVUK file language; only the disc titles differ, the keys are the same.</summary>
+    public string KeyDbLanguage { get; set; } = "eng";
+
+    public int KeyDbMaxAgeDays { get; set; } = 7;
+
+    public DateTime? LastBetaKeyCheckUtc { get; set; }
+
     public string EffectiveMakeMkvCon => string.IsNullOrWhiteSpace(MakeMkvConPath) ? "makemkvcon" : MakeMkvConPath;
 
     public string EffectiveMpv => string.IsNullOrWhiteSpace(MpvPath) ? "mpv" : MpvPath;

@@ -21,6 +21,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
     /// <summary>Raised after settings are saved, so other screens can pick up the changes.</summary>
     public event Action? Saved;
 
+    /// <summary>Raised by "Update keys now".</summary>
+    public event Action? KeysUpdateRequested;
+
     [ObservableProperty] public partial string MoviesRoot { get; set; } = string.Empty;
     [ObservableProperty] public partial string ShowsRoot { get; set; } = string.Empty;
     [ObservableProperty] public partial string MinTitleMinutes { get; set; } = string.Empty;
@@ -29,6 +32,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial bool IncludeCommentary { get; set; }
     [ObservableProperty] public partial string MakeMkvConPath { get; set; } = string.Empty;
     [ObservableProperty] public partial string MpvPath { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool AutoUpdateBetaKey { get; set; }
+    [ObservableProperty] public partial bool AutoUpdateKeyDb { get; set; }
+    [ObservableProperty] public partial string KeyDbLanguage { get; set; } = "eng";
     [ObservableProperty] public partial string? Message { get; set; }
 
     public string SettingsPath => _services.SettingsStore.Path;
@@ -77,6 +83,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
         s.IncludeCommentary = IncludeCommentary;
         s.MakeMkvConPath = MakeMkvConPath.Trim();
         s.MpvPath = MpvPath.Trim();
+        s.AutoUpdateBetaKey = AutoUpdateBetaKey;
+        s.AutoUpdateKeyDb = AutoUpdateKeyDb;
+        s.KeyDbLanguage = ParseLanguages(KeyDbLanguage).FirstOrDefault() ?? "eng";
         try
         {
             _services.SaveSettings();
@@ -87,6 +96,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
         {
             Message = $"Could not save settings: {ex.Message}";
         }
+    }
+
+    [RelayCommand]
+    private void UpdateKeysNow()
+    {
+        Message = "Updating the beta key and KEYDB.cfg…";
+        KeysUpdateRequested?.Invoke();
     }
 
     [RelayCommand]
@@ -101,6 +117,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
         IncludeCommentary = s.IncludeCommentary;
         MakeMkvConPath = s.MakeMkvConPath;
         MpvPath = s.MpvPath;
+        AutoUpdateBetaKey = s.AutoUpdateBetaKey;
+        AutoUpdateKeyDb = s.AutoUpdateKeyDb;
+        KeyDbLanguage = s.KeyDbLanguage;
         Message = null;
     }
 

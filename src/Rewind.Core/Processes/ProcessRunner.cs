@@ -29,7 +29,7 @@ public sealed partial class ProcessRunner : IProcessRunner
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (_onHost) spec = HostSandbox.ToHost(spec);
+        if (_onHost && !HostSandbox.IsBundled(spec.FileName)) spec = HostSandbox.ToHost(spec);
 
         var stdout = new List<string>();
         var stderr = new List<string>();
@@ -80,7 +80,7 @@ public sealed partial class ProcessRunner : IProcessRunner
 
     public void StartDetached(ProcessSpec spec)
     {
-        if (_onHost) spec = HostSandbox.ToHost(spec, tieToApp: false);
+        if (_onHost && !HostSandbox.IsBundled(spec.FileName)) spec = HostSandbox.ToHost(spec, tieToApp: false);
         _log?.Invoke($"$ {spec} &");
         using var process = Process.Start(BuildStartInfo(spec, redirect: false))
             ?? throw new InvalidOperationException($"Could not start {spec.FileName}.");
@@ -89,7 +89,12 @@ public sealed partial class ProcessRunner : IProcessRunner
     public string? Resolve(string fileName)
     {
         if (string.IsNullOrWhiteSpace(fileName)) return null;
-        if (_onHost) return ResolveOnHost(fileName);
+        if (_onHost)
+        {
+            // Tools shipped inside the Flatpak (makemkvcon) run in the sandbox; the rest run on the host.
+            var bundled = HostSandbox.FindBundled(fileName);
+            return bundled ?? ResolveOnHost(fileName);
+        }
         if (fileName.Contains('/'))
             return File.Exists(fileName) ? Path.GetFullPath(fileName) : null;
 
