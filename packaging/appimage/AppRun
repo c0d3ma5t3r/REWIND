@@ -1,3 +1,5 @@
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
+# The bundled makemkvcon comes first; everything else (mpv, udevadm, eject) is the system's.
+[ -d "$HERE/usr/lib/makemkv/wrap" ] && PATH="$HERE/usr/lib/makemkv/wrap:$PATH" && export PATH
 exec "$HERE/usr/lib/rewind/rewind" "$@"

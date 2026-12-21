@@ -21,6 +21,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var rip = new RipViewModel(services, Session, dialogs, Navigate);
         var settings = new SettingsViewModel(services, dialogs);
         settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); };
+        settings.KeysUpdateRequested += () => _ = UpdateKeysAsync(force: true);
 
         NavItems =
         [
@@ -67,6 +68,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] public partial string MakeMkvKeyText { get; set; } = string.Empty;
     [ObservableProperty] public partial bool MakeMkvKeyFound { get; set; }
     [ObservableProperty] public partial string KeyDbText { get; set; } = string.Empty;
+    [ObservableProperty] public partial string? KeyStatus { get; set; }
     [ObservableProperty] public partial string? AccessProblem { get; set; }
     [ObservableProperty] public partial string? AccessFix { get; set; }
 
@@ -79,6 +81,26 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _services.DriveMonitor.Start();
         RefreshKeys();
         _ = ProbeToolsAsync();
+        _ = UpdateKeysAsync(force: false);
+    }
+
+    /// <summary>
+    /// Refreshes the MakeMKV beta key and KEYDB.cfg in the background (see <see cref="KeySetup"/>),
+    /// so ripping needs no manual key steps.
+    /// </summary>
+    private async Task UpdateKeysAsync(bool force)
+    {
+        KeyStatus = "Checking keys…";
+        var report = await Task.Run(() => new KeySetup(_services.Http, _services.Settings).RunAsync(force));
+        try { _services.SaveSettings(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+
+        foreach (var line in new[] { report.BetaKey, report.KeyDb }.OfType<string>().Concat(report.Errors))
+            _services.Log.Add(line);
+        KeyStatus = report.Errors.Count > 0
+            ? string.Join(" ", report.Errors)
+            : string.Join(". ", new[] { report.BetaKey, report.KeyDb }.OfType<string>()) is { Length: > 0 } ok ? ok : null;
+        RefreshKeys();
     }
 
     public void Navigate(string key)
@@ -92,12 +114,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var key = KeyFiles.ReadMakeMkvKey();
         MakeMkvKeyFound = key.HasKey;
         MakeMkvKeyText = key.HasKey
-            ? "Key found in ~/.MakeMKV. Expiry countdown comes with Updates."
-            : "No key in ~/.MakeMKV/settings.conf. Enter the beta key in MakeMKV.";
+            ? "Kept current from the MakeMKV forum."
+            : "Not installed yet. REWIND fetches the public beta key at start-up.";
 
         var db = new[] { KeyFiles.MakeMkvKeyDb, KeyFiles.AacsKeyDb }.Select(KeyFiles.ReadKeyDb).FirstOrDefault(s => s.Exists);
         KeyDbText = db is null
-            ? "Not installed"
+            ? "Not installed yet. REWIND downloads it from FindVUK at start-up."
             : $"{db.Entries:N0} discs · updated {db.LastWriteUtc!.Value.ToLocalTime():MMM d}";
     }
 

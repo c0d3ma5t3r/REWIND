@@ -47,6 +47,8 @@
             <TextBlock Classes="muted small" Text="{Binding MakeMkvKeyText}" />
             <TextBlock Classes="lbl" Text="KEYDB.CFG" Margin="0,6,0,0" />
             <TextBlock Classes="muted small" Text="{Binding KeyDbText}" />
+            <TextBlock Classes="muted small" Text="{Binding KeyStatus}" Margin="0,4,0,0"
+                       IsVisible="{Binding KeyStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
           </StackPanel>
         </Border>
         <ListBox Classes="nav" ItemsSource="{Binding NavItems}" SelectedItem="{Binding SelectedNav}"
