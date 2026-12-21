@@ -1,0 +1,184 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Rewind.App.ViewModels"
+             x:Class="Rewind.App.Views.RipView"
+             x:DataType="vm:RipViewModel">
+  <StackPanel Spacing="20">
+    <StackPanel Spacing="4">
+      <TextBlock Classes="h1">
+        <Run Text="Rip " /><Run Text="{Binding Session.DiscName}" />
+      </TextBlock>
+      <TextBlock Classes="muted" Text="Always saved as MKV: lossless first. An optional HandBrake re-encode comes with the Transcode milestone." />
+    </StackPanel>
+
+    <Border Classes="card" Padding="20" IsVisible="{Binding !Session.HasDisc}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Go to Drives" Command="{Binding GoDrivesCommand}" />
+        <TextBlock Classes="muted" VerticalAlignment="Center"
+                   Text="The selected drive has no scanned video disc. Pick a drive with a Blu-ray or DVD." />
+      </DockPanel>
+    </Border>
+
+    <Grid ColumnDefinitions="*,16,*" IsVisible="{Binding Session.HasDisc}">
+      <!-- Left: titles and tracks -->
+      <Border Grid.Column="0" Classes="card" Padding="18" VerticalAlignment="Top">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="lbl" Text="TITLES" />
+          <ItemsControl ItemsSource="{Binding Session.VisibleTitles}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TitleRowViewModel">
+                <CheckBox IsChecked="{Binding IsChecked}" MinHeight="28">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Classes="mono" VerticalAlignment="Center"><Run Text="Title " /><Run Text="{Binding Number}" /></TextBlock>
+                    <TextBlock Classes="muted" Text="{Binding Summary}" VerticalAlignment="Center" />
+                    <Border Classes="badge blue" IsVisible="{Binding IsMain}"><TextBlock Text="Main" /></Border>
+                  </StackPanel>
+                </CheckBox>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <CheckBox Content="Show short titles" IsChecked="{Binding Session.ShowShortTitles}" />
+
+          <TextBlock Classes="lbl" Text="AUDIO (MAIN TITLE)" Margin="0,6,0,0" />
+          <ItemsControl ItemsSource="{Binding AudioTracks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TrackRow">
+                <DockPanel Margin="0,3">
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding Mark}" Classes="small" Classes.ok="{Binding Kept}" Classes.muted="{Binding !Kept}" />
+                  <TextBlock Text="{Binding Label}" />
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="lbl" Text="SUBTITLES (MAIN TITLE)" Margin="0,6,0,0" />
+          <ItemsControl ItemsSource="{Binding SubtitleTracks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TrackRow">
+                <DockPanel Margin="0,3">
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding Mark}" Classes="small" Classes.ok="{Binding Kept}" Classes.muted="{Binding !Kept}" />
+                  <TextBlock Text="{Binding Label}" />
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="muted small"
+                     Text="Kept and Skipped follow the preferred languages in Settings. MakeMKV applies its own selection rule when it rips; Settings shows a matching rule to paste into MakeMKV." />
+        </StackPanel>
+      </Border>
+
+      <!-- Right: format, naming, destination, queue -->
+      <StackPanel Grid.Column="2" Spacing="16">
+        <Border Classes="card" Padding="18">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="lbl"><Run Text="FORMAT FOR " /><Run Text="{Binding FormatName}" /></TextBlock>
+            <Border BorderBrush="{DynamicResource SelectedBorderBrush}" BorderThickness="2" CornerRadius="8"
+                    Background="{DynamicResource SelectedFillBrush}" Padding="12,10">
+              <StackPanel Spacing="2">
+                <TextBlock Text="MKV, lossless" FontWeight="SemiBold" />
+                <TextBlock Classes="muted small" Text="{Binding FormatNote}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="18">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="lbl" Text="LIBRARY TYPE" />
+            <Grid ColumnDefinitions="*,8,*">
+              <ToggleButton Grid.Column="0" Classes="choice" Content="Movie" IsChecked="{Binding IsMovie}" />
+              <ToggleButton Grid.Column="2" Classes="choice" Content="TV show" IsChecked="{Binding IsTv}" />
+            </Grid>
+
+            <Grid ColumnDefinitions="2*,8,*" RowDefinitions="Auto,8,Auto" IsVisible="{Binding IsMovie}">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <TextBlock Classes="muted small" Text="Title" />
+                <TextBox Text="{Binding MovieTitle}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="4">
+                <TextBlock Classes="muted small" Text="Year" />
+                <TextBox Text="{Binding MovieYear}" PlaceholderText="2010" />
+              </StackPanel>
+              <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4">
+                <TextBlock Classes="muted small" Text="Edition (optional)" />
+                <TextBox Text="{Binding Edition}" PlaceholderText="Directors Cut" />
+              </StackPanel>
+              <StackPanel Grid.Row="2" Grid.Column="2" Spacing="4">
+                <TextBlock Classes="muted small" Text="IMDb id (optional)" />
+                <TextBox Text="{Binding ImdbId}" PlaceholderText="tt0000000" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="2*,8,*,8,*,8,*" IsVisible="{Binding IsTv}">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <TextBlock Classes="muted small" Text="Series" />
+                <TextBox Text="{Binding SeriesTitle}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="4">
+                <TextBlock Classes="muted small" Text="Year" />
+                <TextBox Text="{Binding SeriesYear}" PlaceholderText="2018" />
+              </StackPanel>
+              <StackPanel Grid.Column="4" Spacing="4">
+                <TextBlock Classes="muted small" Text="Season" />
+                <TextBox Text="{Binding Season}" />
+              </StackPanel>
+              <StackPanel Grid.Column="6" Spacing="4">
+                <TextBlock Classes="muted small" Text="First episode" />
+                <TextBox Text="{Binding FirstEpisode}" />
+              </StackPanel>
+            </Grid>
+
+            <TextBlock Classes="lbl" Text="SAVE TO" Margin="0,4,0,0" />
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Change…" Command="{Binding ChangeRootCommand}" Margin="8,0,0,0" />
+              <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource InputBorderBrush}"
+                      BorderThickness="1" CornerRadius="8" Padding="12,0" MinHeight="36">
+                <TextBlock Classes="mono" Text="{Binding Root}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </Border>
+            </DockPanel>
+            <TextBlock Classes="muted small" Text="{Binding FreeSpaceText}" />
+            <Border Background="{DynamicResource InputBrush}" CornerRadius="8" Padding="12,10">
+              <ItemsControl ItemsSource="{Binding OutputPaths}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <TextBlock Classes="mono" Text="{Binding}" Foreground="#CFD3DC" TextWrapping="Wrap" Margin="0,2" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Classes="error" Text="{Binding Problem}" TextWrapping="Wrap"
+                   IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Content="Back" Command="{Binding GoDrivesCommand}" />
+          <Button Classes="pri" Content="Start rip" Command="{Binding StartRipCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </Grid>
+
+    <!-- Queue -->
+    <StackPanel Spacing="10" IsVisible="{Binding Jobs.Count}">
+      <TextBlock Classes="lbl" Text="RIP QUEUE" />
+      <ItemsControl ItemsSource="{Binding Jobs}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:RipJobViewModel">
+            <Border Classes="card" Padding="16" Margin="0,0,0,10">
+              <StackPanel Spacing="8">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsActive}" />
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Status}" Classes="muted" Classes.ok="{Binding IsDone}" Classes.error="{Binding IsFailed}" />
+                  </StackPanel>
+                </DockPanel>
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" IsVisible="{Binding IsActive}" />
+                <TextBlock Classes="muted mono" Text="{Binding Detail}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

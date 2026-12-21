@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Rewind.App.ViewModels"
+             x:Class="Rewind.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <StackPanel Spacing="20" MaxWidth="820" HorizontalAlignment="Left">
+    <StackPanel Spacing="4">
+      <TextBlock Classes="h1" Text="Settings" />
+      <TextBlock Classes="muted"><Run Text="Saved to " /><Run Text="{Binding SettingsPath}" /></TextBlock>
+    </StackPanel>
+
+    <Border Classes="card" Padding="18">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="lbl" Text="LIBRARY FOLDERS" />
+        <TextBlock Classes="muted small" Text="Local folders or a mounted NAS share. Rips are named for Jellyfin (Plex reads the same layout)." />
+        <TextBlock Classes="muted small" Text="Movies" />
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickMoviesRootCommand}" Margin="8,0,0,0" />
+          <TextBox Text="{Binding MoviesRoot}" />
+        </DockPanel>
+        <TextBlock Classes="muted small" Text="Shows" />
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickShowsRootCommand}" Margin="8,0,0,0" />
+          <TextBox Text="{Binding ShowsRoot}" />
+        </DockPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" Padding="18">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="lbl" Text="TITLES AND TRACKS" />
+        <Grid ColumnDefinitions="*,16,*">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Classes="muted small" Text="Hide titles shorter than (minutes)" />
+            <TextBox Text="{Binding MinTitleMinutes}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="4">
+            <TextBlock Classes="muted small" Text="makemkvcon --minlength (seconds)" />
+            <TextBox Text="{Binding MakeMkvMinLengthSeconds}" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="muted small" Text="Preferred languages (ISO 639-2, most wanted first)" />
+        <TextBox Text="{Binding PreferredLanguages}" PlaceholderText="eng, jpn" />
+        <CheckBox Content="Keep commentary tracks" IsChecked="{Binding IncludeCommentary}" />
+        <TextBlock Classes="muted small" Text="Matching MakeMKV selection rule (MakeMKV › Preferences › Advanced › Default selection rule):" />
+        <SelectableTextBlock Classes="mono" Text="{Binding SelectionRule}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" Padding="18">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="lbl" Text="TOOL PATHS" />
+        <TextBlock Classes="muted small" Text="Leave empty to find each tool on PATH." />
+        <TextBlock Classes="muted small" Text="makemkvcon" />
+        <TextBox Text="{Binding MakeMkvConPath}" PlaceholderText="makemkvcon" />
+        <TextBlock Classes="muted small" Text="mpv" />
+        <TextBox Text="{Binding MpvPath}" PlaceholderText="mpv" />
+      </StackPanel>
+    </Border>
+
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button Content="Revert" Command="{Binding RevertCommand}" />
+        <Button Classes="pri" Content="Save" Command="{Binding SaveCommand}" />
+      </StackPanel>
+      <TextBlock Classes="muted" Text="{Binding Message}" VerticalAlignment="Center" />
+    </DockPanel>
+  </StackPanel>
+</UserControl>

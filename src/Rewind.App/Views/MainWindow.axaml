@@ -1,0 +1,76 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Rewind.App.ViewModels"
+        x:Class="Rewind.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="REWIND"
+        Width="1280" Height="800" MinWidth="960" MinHeight="600"
+        WindowStartupLocation="CenterScreen">
+
+  <DockPanel>
+    <!-- Title strip -->
+    <Border DockPanel.Dock="Top" Height="40" Background="{DynamicResource ChromeBrush}"
+            BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,0,0,1" Padding="16,0">
+      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <Viewbox Width="18" Height="18">
+          <Canvas Width="24" Height="24">
+            <Ellipse Canvas.Left="3" Canvas.Top="3" Width="18" Height="18" Stroke="{DynamicResource AccentSoftBrush}" StrokeThickness="2" />
+            <Ellipse Canvas.Left="9.5" Canvas.Top="9.5" Width="5" Height="5" Stroke="{DynamicResource AccentSoftBrush}" StrokeThickness="2" />
+          </Canvas>
+        </Viewbox>
+        <TextBlock Text="REWIND" FontWeight="SemiBold" FontSize="14" LetterSpacing="1.2" VerticalAlignment="Center" />
+        <TextBlock Text="Blu-ray and DVD player and ripper" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
+
+    <!-- Status bar -->
+    <Border DockPanel.Dock="Bottom" Height="28" Background="{DynamicResource ChromeBrush}"
+            BorderBrush="{DynamicResource ChromeBorderBrush}" BorderThickness="0,1,0,0" Padding="16,0">
+      <DockPanel VerticalAlignment="Center">
+        <TextBlock DockPanel.Dock="Right" Text="{Binding ToolsHealth}" Foreground="{DynamicResource FaintBrush}" FontSize="12" />
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <TextBlock Text="{Binding DrivesSummary}" Foreground="{DynamicResource FaintBrush}" FontSize="12" />
+          <TextBlock Text="{Binding ToolsSummary}" Foreground="{DynamicResource FaintBrush}" FontSize="12" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Sidebar -->
+    <Border DockPanel.Dock="Left" Width="208" Background="{DynamicResource SidebarBrush}"
+            BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="0,0,1,0" Padding="12,16">
+      <DockPanel>
+        <Border DockPanel.Dock="Bottom" Classes="card" Padding="12">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="lbl" Text="MAKEMKV KEY" />
+            <TextBlock Classes="ok" Text="Found" IsVisible="{Binding MakeMkvKeyFound}" FontWeight="Medium" />
+            <TextBlock Classes="warn" Text="Missing" IsVisible="{Binding !MakeMkvKeyFound}" FontWeight="Medium" />
+            <TextBlock Classes="muted small" Text="{Binding MakeMkvKeyText}" />
+            <TextBlock Classes="lbl" Text="KEYDB.CFG" Margin="0,6,0,0" />
+            <TextBlock Classes="muted small" Text="{Binding KeyDbText}" />
+          </StackPanel>
+        </Border>
+        <ListBox Classes="nav" ItemsSource="{Binding NavItems}" SelectedItem="{Binding SelectedNav}"
+                 AutomationProperties.Name="Sections">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:NavItem">
+              <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <!-- Page -->
+    <DockPanel>
+      <Border DockPanel.Dock="Top" Classes="banner" Margin="32,20,32,0" IsVisible="{Binding HasAccessProblem}">
+        <StackPanel Spacing="2">
+          <TextBlock Text="{Binding AccessProblem}" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding AccessFix}" Classes="muted" />
+        </StackPanel>
+      </Border>
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <ContentControl Content="{Binding CurrentPage}" Margin="32,28" />
+      </ScrollViewer>
+    </DockPanel>
+  </DockPanel>
+</Window>

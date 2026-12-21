@@ -1,0 +1,62 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Rewind.Core.Ripping;
+
+namespace Rewind.App.ViewModels;
+
+/// <summary>A queued or running rip. <see cref="Refresh"/> copies the job's state on the UI thread.</summary>
+public sealed partial class RipJobViewModel : ObservableObject
+{
+    private readonly RipQueue _queue;
+
+    public RipJobViewModel(RipJob job, RipQueue queue)
+    {
+        Job = job;
+        _queue = queue;
+        Refresh();
+    }
+
+    public RipJob Job { get; }
+
+    public string Title => $"{Job.DiscName} · {Job.Titles.Count} title{(Job.Titles.Count == 1 ? "" : "s")} · {Job.Device}";
+
+    [ObservableProperty] public partial string Status { get; set; } = string.Empty;
+    [ObservableProperty] public partial double Percent { get; set; }
+    [ObservableProperty] public partial string Detail { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool IsActive { get; set; }
+    [ObservableProperty] public partial bool IsFailed { get; set; }
+    [ObservableProperty] public partial bool IsDone { get; set; }
+
+    public void Refresh()
+    {
+        Percent = Math.Round(Job.Fraction * 100, 1);
+        IsActive = Job.State is RipJobState.Queued or RipJobState.Running;
+        IsFailed = Job.State == RipJobState.Failed;
+        IsDone = Job.State == RipJobState.Done;
+
+        var current = Job.Titles.Count > 0 ? Job.Titles[Math.Min(Job.CurrentIndex, Job.Titles.Count - 1)] : null;
+        Status = Job.State switch
+        {
+            RipJobState.Queued => "Waiting",
+            RipJobState.Running when current is not null =>
+                $"Saving title {current.Title.Id} ({Job.CurrentIndex + 1} of {Job.Titles.Count}) · makemkvcon",
+            RipJobState.Done => "Done",
+            RipJobState.Failed => "Failed",
+            RipJobState.Cancelled => "Cancelled",
+            _ => Job.State.ToString(),
+        };
+
+        Detail = Job.State switch
+        {
+            RipJobState.Running => $"{Percent:0}%" + (Job.Remaining is { } r ? $" · ETA {r:h\\:mm\\:ss}" : string.Empty)
+                                   + (Job.Step is { } s ? $" · {s}" : string.Empty),
+            RipJobState.Failed => Job.Error ?? "Unknown error",
+            RipJobState.Done => string.Join(Environment.NewLine, Job.SavedFiles),
+            _ => string.Empty,
+        };
+        CancelCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(IsActive))]
+    private void Cancel() => _queue.Cancel(Job);
+}
