@@ -17,6 +17,9 @@ public sealed partial class DiscSession : ObservableObject
     private readonly AppServices _services;
     private readonly Dictionary<string, (DiscMedia Media, DiscInfo Disc)> _cache = new();
     private CancellationTokenSource? _scanCts;
+    private Task? _scanTask;
+    private string? _scanDevice;
+    private DiscMedia? _scanMedia;
 
     public DiscSession(AppServices services)
     {
@@ -145,16 +148,44 @@ public sealed partial class DiscSession : ObservableObject
         if (card.Drive.Media.IsVideoDisc) _ = ScanAsync(card);
     }
 
-    private async Task ScanAsync(DriveCardViewModel card, bool select = true)
+    /// <summary>
+    /// Scans the card's disc. Only one makemkvcon scan runs at a time: a request for the disc already being
+    /// scanned joins that scan, and a scan of another disc waits until the previous makemkvcon has exited.
+    /// Two makemkvcon processes opening the same drive make the second fail with "Failed to open disc".
+    /// </summary>
+    private Task ScanAsync(DriveCardViewModel card, bool select = true)
     {
+        if (_scanTask is { IsCompleted: false } running && _scanDevice == card.Device && _scanMedia == card.Drive.Media)
+            return running;
         _scanCts?.Cancel();
+        var previous = _scanTask ?? Task.CompletedTask;
         var cts = _scanCts = new CancellationTokenSource();
+        _scanDevice = card.Device;
+        _scanMedia = card.Drive.Media;
+        return _scanTask = RunScanAsync(card, select, previous, cts);
+    }
+
+    private async Task RunScanAsync(DriveCardViewModel card, bool select, Task previous, CancellationTokenSource cts)
+    {
         var media = card.Drive.Media;
         IsScanning = true;
         if (card == Selected) { ScanError = null; ScanDetails = null; }
         try
         {
-            var disc = await _services.Ripper.ScanAsync(card.Device, cts.Token);
+            try { await previous; }
+            catch (Exception) { }
+
+            DiscInfo disc;
+            try
+            {
+                disc = await _services.Ripper.ScanAsync(card.Device, cts.Token);
+            }
+            catch (RipFailedException)
+            {
+                // A drive can still be spinning up right after udev reports the disc; try once more.
+                await Task.Delay(RetryDelay, cts.Token);
+                disc = await _services.Ripper.ScanAsync(card.Device, cts.Token);
+            }
             _cache[card.Device] = (media, disc);
             card.Disc = disc;
             if (card == Selected) SetDisc(disc);
@@ -177,6 +208,8 @@ public sealed partial class DiscSession : ObservableObject
             if (_scanCts == cts) IsScanning = false;
         }
     }
+
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
 
     /// <summary>Puts the likely cause first: a missing sg module explains "Failed to open disc".</summary>
     internal static string DescribeScanFailure(OpticalDrive drive, Exception ex) =>
