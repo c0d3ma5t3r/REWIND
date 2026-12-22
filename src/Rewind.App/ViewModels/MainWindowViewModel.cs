@@ -19,13 +19,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
         var player = new PlayerViewModel(services, Session, dialogs);
         var drives = new DrivesViewModel(services, Session, player, Navigate);
-        var rip = new RipViewModel(services, Session, dialogs, Navigate);
-        var batch = new BatchViewModel(services, Session);
+        var autoRip = new AutoRipViewModel(services, Session);
+        var rip = new RipViewModel(services, Session, dialogs, Navigate, autoRip);
         var library = new LibraryViewModel(services, player, Navigate);
         var settings = new SettingsViewModel(services, dialogs);
         var updates = new UpdatesViewModel(services, () => UpdateKeysAsync(force: true));
         _updatesPage = updates;
-        settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); batch.RefreshSettings(); };
+        settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); autoRip.RefreshSettings(); };
         settings.KeysUpdateRequested += () => _ = UpdateKeysAsync(force: true);
         _settingsPage = settings;
 
@@ -33,7 +33,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         [
             new NavItem("drives", "Drives", drives),
             new NavItem("rip", "Rip", rip),
-            new NavItem("batch", "Batch", batch),
             new NavItem("player", "Player", player),
             new NavItem("library", "Library", library),
             new NavItem("burn", "Burn", new PlaceholderViewModel("Burn to disc",

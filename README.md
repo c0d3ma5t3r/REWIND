@@ -19,7 +19,7 @@ REWIND is for discs you own.
 | 1. Shell and drives: window, navigation, Settings, drive list (USB/internal, disc type) | Done |
 | 2. Rip: makemkvcon scan and rip with progress, Jellyfin naming for movies and TV, rip queue | Done |
 | 3. Packaging: AppImage on GitHub releases, one-script install from a clone | Done |
-| Batch ripping: one worker per drive, auto-rip on insert, eject when done, scratch folder | Done |
+| Auto-rip: one worker per drive, rip on insert, eject when done, review list, scratch folder | Done |
 | 4. Play: Player screen controlling mpv over IPC (discs and files), Library with ffprobe | Done |
 | 5. Updates and keys: version checks with changelogs, beta key countdown, KEYDB.cfg status | Done |
 | TV episodes: one MKV per episode, episode titles from TVmaze, split one long title at chapters | Done |
@@ -29,15 +29,51 @@ REWIND is for discs you own.
 There is no self-update: REWIND is installed by hand from this repository's releases, and it never
 needs a GitHub token.
 
-## Batch ripping
+## Auto-rip and the review list
 
-![Batch screen](docs/screenshots/batch.png)
+![Rip screen with auto-rip on and a disc on the review list](docs/screenshots/auto-rip-review.png)
 
 One drive reads one disc at a time, and its read speed is the limit, so the way to back up a pile of
 discs faster is more drives. The rip queue keeps one worker per drive: each drive rips its own disc and
-all drives run in parallel (Settings › Several drives at once can cap how many). On the **Batch** screen,
-batch mode rips every video disc as soon as it is inserted (the main feature, or the extras too, named
-from the disc label), opens the tray when the drive is done, and skips discs already in the library.
+all drives run in parallel (Settings › Several drives at once can cap how many).
+
+**Auto-rip**, the switch at the top of the Rip screen, reads every video disc as soon as it is inserted
+and ejects it when done, as **Movies** (named from the disc label) or as one **TV show**. For a TV show,
+type the series (and year or IMDb id), set the season and episode the first disc starts at, and insert
+the discs in order: each disc's episodes are found (play-all titles left out, one long title split at
+chapters), numbered along TVmaze's airing order (into the next season, specials in Season 00), and
+**Next episode** moves past them so the next disc carries on. The show and next episode are kept in
+Settings, so a season can be ripped over several days.
+
+Reading a disc doesn't depend on its names, so names never hold up the drive: each disc's files wait,
+unnamed, on the **review list** with the suggested names. Check them, edit anything (movie or TV,
+titles, season and episode numbers), then **Save** (or **Save all**). Saving splits, encodes and copies
+in the background as any rip does. The list survives a restart: the files and their notes wait in a
+hidden `.rewind-partial` folder in the library.
+
+A disc is marked for a look when:
+
+| What can go wrong | What REWIND does |
+| --- | --- |
+| An episode's length doesn't match TVmaze | Names the episode and both lengths |
+| No TVmaze match | Numbers the episodes in order, without titles |
+| The disc label names another season ("…_S2_…") | Says so |
+| The disc label doesn't look like the series (another show mid-run) | Says so, and doesn't move **Next episode** on |
+| A movie in a TV run (no episodes found) | Suggests a movie, reads the main feature, doesn't move **Next episode** on |
+| A TV disc in a movie run (3+ episode-length titles) | Reads the episodes too, so it can be saved as TV |
+| One long title split at chapters | Asks you to check the count |
+| A disc label that names nothing ("DVD_VIDEO") in a movie run | Asks for the movie's name |
+| The same disc inserted again | Skips it (turn auto-rip off to rip it again by hand) |
+
+If one disc's numbers were wrong, fix them and press **Number the discs after this one on from here**:
+the TV discs after it on the list, and the next disc to be inserted, are numbered on from it. Changing
+the series clears its year and IMDb id, so an id is never carried over to another show.
+
+**Save clear matches automatically** (off by default) saves any disc with nothing marked straight away,
+so only the marked ones wait. A wrong order between episodes of the same length can't be seen from the
+disc, so leave it off until you trust the matching for a set.
+
+Turn auto-rip off to choose titles and names for each disc yourself, as before.
 
 - Parallel makemkvcon processes get `--noscan`, so each one opens only its own drive, and they start a
   few seconds apart.
@@ -45,24 +81,6 @@ from the disc label), opens the tray when the drive is done, and skips discs alr
   library (a NAS, say) in the background while the drive starts the next disc.
 - Limits are the drives' read speed, USB bandwidth (two drives can fill a USB 2 port; use USB 3 or
   separate ports), and the disk being written to.
-
-### TV shows in batch mode
-
-![Batch screen ripping TV discs](docs/screenshots/batch-tv.png)
-
-Switch the Batch screen to **TV show**, type the series (and year or IMDb id), and set the season and
-episode the first disc starts at. Then insert the discs in order. For each disc REWIND:
-
-- finds the episodes the way the Rip screen's **Detect episodes** does: play-all titles are left out,
-  and a disc with one long title is split at chapters;
-- numbers them along TVmaze's airing order from the next episode, with titles, moving into the next
-  season and placing specials in Season 00 the way the Rip screen does (without TVmaze it counts up in
-  the season);
-- moves **Next episode** past the disc's last episode, so the next disc carries on. The show and next
-  episode are kept in Settings, so a season can be ripped over several days.
-
-Episodes whose length doesn't match TVmaze are listed in the log to check. Discs are numbered in the
-order their scans finish, so with two drives, insert the second disc after the first has been queued.
 
 ## Player and Library
 
@@ -129,7 +147,7 @@ Shows/Dr Who [imdbid-tt12345]/Season 01/TheEndoftheWorldS01E02.mkv
 
 ![Rip screen with the three save choices](docs/screenshots/rip-output.png)
 
-The Rip screen (and Settings, for Batch mode) chooses what a rip saves:
+The Rip screen (and Settings, for auto-rip) chooses what a rip saves:
 
 - **Lossless:** the disc's video and audio as they are. Biggest: 20–40 GB for a Blu-ray movie.
 - **Smaller copy:** HEVC made by HandBrakeCLI, which the AppImage includes. Aimed at the smallest file

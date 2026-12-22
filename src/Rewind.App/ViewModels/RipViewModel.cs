@@ -30,8 +30,9 @@ public sealed partial class RipViewModel : ViewModelBase
     private EpisodeGuide? _guide;
     private bool _detecting;
 
-    public RipViewModel(AppServices services, DiscSession session, IDialogService dialogs, Action<string> navigate)
+    public RipViewModel(AppServices services, DiscSession session, IDialogService dialogs, Action<string> navigate, AutoRipViewModel autoRip)
     {
+        AutoRip = autoRip;
         _services = services;
         _dialogs = dialogs;
         _navigate = navigate;
@@ -85,6 +86,9 @@ public sealed partial class RipViewModel : ViewModelBase
     [ObservableProperty] public partial string Root { get; set; }
     [ObservableProperty] public partial string FreeSpaceText { get; set; } = string.Empty;
     [ObservableProperty] public partial string? Problem { get; set; }
+
+    /// <summary>Auto-rip and the review list, at the top of this screen.</summary>
+    public AutoRipViewModel AutoRip { get; }
 
     public string FormatName => Session.Disc?.Type == DiscType.Dvd ? "DVD" : "Blu-ray";
 
@@ -287,6 +291,7 @@ public sealed partial class RipViewModel : ViewModelBase
             return;
         }
         Problem = null;
+        if (Session.Disc is { } disc) AutoRip.Track(job, disc);
         _services.RipQueue.Enqueue(job);
     }
 

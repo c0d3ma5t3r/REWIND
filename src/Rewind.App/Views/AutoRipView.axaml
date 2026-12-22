@@ -1,0 +1,217 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Rewind.App.ViewModels"
+             x:Class="Rewind.App.Views.AutoRipView"
+             x:DataType="vm:AutoRipViewModel">
+  <!-- Auto-rip and the review list, at the top of the Rip screen. -->
+  <StackPanel Spacing="20">
+    <Border Classes="card" Padding="18">
+      <StackPanel Spacing="10">
+        <ToggleSwitch IsChecked="{Binding IsOn}" OnContent="Auto-rip on: read every disc I insert" OffContent="Auto-rip off: choose titles and names for each disc below" />
+        <StackPanel Spacing="10" IsVisible="{Binding IsOn}">
+          <TextBlock Classes="muted small" TextWrapping="Wrap"
+                     Text="Each inserted disc is read straight away, every drive in parallel, and ejected. Its files then wait on the review list below with suggested names until you save them." />
+          <Grid ColumnDefinitions="*,8,*" Width="320" HorizontalAlignment="Left">
+            <ToggleButton Grid.Column="0" Classes="choice" Content="Movies" IsChecked="{Binding IsMovie}" />
+            <ToggleButton Grid.Column="2" Classes="choice" Content="TV show" IsChecked="{Binding IsTv}" />
+          </Grid>
+          <CheckBox Content="Also read the other titles at least the minimum length, as extras (otherwise the main feature only)"
+                    IsChecked="{Binding WithExtras}" IsVisible="{Binding IsMovie}" />
+          <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding IsMovie}">
+            <Run Text="Movies are named from the disc label, in " /><Run Text="{Binding Destination}" /><Run Text="." />
+          </TextBlock>
+
+          <StackPanel Spacing="8" IsVisible="{Binding IsTv}">
+            <Grid ColumnDefinitions="2*,8,*,8,*">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <TextBlock Classes="muted small" Text="Series" />
+                <TextBox Text="{Binding SeriesTitle}" PlaceholderText="Doctor Who" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="4">
+                <TextBlock Classes="muted small" Text="Year" />
+                <TextBox Text="{Binding SeriesYear}" PlaceholderText="2005" />
+              </StackPanel>
+              <StackPanel Grid.Column="4" Spacing="4">
+                <TextBlock Classes="muted small" Text="IMDb id" />
+                <TextBox Text="{Binding SeriesImdbId}" PlaceholderText="tt0000000" />
+              </StackPanel>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="muted small" Text="Next season" />
+                <TextBox Classes="num" Text="{Binding Season}" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Classes="muted small" Text="Next episode" />
+                <TextBox Classes="num" Text="{Binding NextEpisode}" />
+              </StackPanel>
+              <Button Content="Look up episode titles" Command="{Binding LookUpShowCommand}" IsEnabled="{Binding !IsLookingUp}"
+                      VerticalAlignment="Bottom" />
+            </StackPanel>
+            <TextBlock Classes="small" Text="{Binding ShowNote}" TextWrapping="Wrap" />
+            <TextBlock Classes="muted small" TextWrapping="Wrap">
+              <Run Text="Insert the discs in order. Each disc's episodes are found (play-all titles left out; one long title is split at chapters) and numbered from the next episode along TVmaze's airing order, in " /><Run Text="{Binding Destination}" /><Run Text=". The next episode then moves on past them, so the next disc carries on. Changing the series clears its year and IMDb id." />
+            </TextBlock>
+          </StackPanel>
+
+          <CheckBox IsChecked="{Binding SaveClearMatches}">
+            <TextBlock TextWrapping="Wrap" Text="Save clear matches automatically: only discs where something looks off wait on the review list" />
+          </CheckBox>
+          <CheckBox Content="Eject each disc when its drive is done" IsChecked="{Binding EjectWhenDone}" />
+          <TextBlock Classes="muted small" Text="{Binding ParallelText}" TextWrapping="Wrap" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Review list -->
+    <StackPanel Spacing="10" IsVisible="{Binding HasInbox}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="pri" Content="Save all" Command="{Binding SaveAllCommand}" />
+        <StackPanel Spacing="2">
+          <TextBlock Classes="lbl"><Run Text="TO REVIEW · " /><Run Text="{Binding Inbox.Count}" /></TextBlock>
+          <TextBlock Classes="muted small" TextWrapping="Wrap"
+                     Text="Read and waiting for their names. Fix anything marked, then Save. Save all saves every disc whose names check out." />
+        </StackPanel>
+      </DockPanel>
+      <ItemsControl ItemsSource="{Binding Inbox}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ReviewItemViewModel">
+            <Border Classes="card" Padding="16" Margin="0,0,0,10">
+              <StackPanel Spacing="8">
+                <TextBlock FontWeight="SemiBold" Text="{Binding Header}" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding Flags}" IsVisible="{Binding HasFlags}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Classes="small warn" Text="{Binding}" TextWrapping="Wrap" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="muted small" Text="{Binding LeftOut}" TextWrapping="Wrap"
+                           IsVisible="{Binding LeftOut, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                <Grid ColumnDefinitions="*,8,*" Width="240" HorizontalAlignment="Left">
+                  <ToggleButton Grid.Column="0" Classes="choice" Content="Movie" IsChecked="{Binding IsMovie}" />
+                  <ToggleButton Grid.Column="2" Classes="choice" Content="TV show" IsChecked="{Binding IsTv}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="2*,8,*,8,*" IsVisible="{Binding IsMovie}">
+                  <StackPanel Grid.Column="0" Spacing="4">
+                    <TextBlock Classes="muted small" Text="Title" />
+                    <TextBox Text="{Binding MovieTitle}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Spacing="4">
+                    <TextBlock Classes="muted small" Text="Year" />
+                    <TextBox Text="{Binding MovieYear}" PlaceholderText="2010" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="4" Spacing="4">
+                    <TextBlock Classes="muted small" Text="IMDb id" />
+                    <TextBox Text="{Binding MovieImdbId}" PlaceholderText="tt0000000" />
+                  </StackPanel>
+                </Grid>
+
+                <StackPanel Spacing="6" IsVisible="{Binding IsTv}">
+                  <Grid ColumnDefinitions="2*,8,*,8,*">
+                    <StackPanel Grid.Column="0" Spacing="4">
+                      <TextBlock Classes="muted small" Text="Series" />
+                      <TextBox Text="{Binding SeriesTitle}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="4">
+                      <TextBlock Classes="muted small" Text="Year" />
+                      <TextBox Text="{Binding SeriesYear}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" Spacing="4">
+                      <TextBlock Classes="muted small" Text="IMDb id" />
+                      <TextBox Text="{Binding SeriesImdbId}" />
+                    </StackPanel>
+                  </Grid>
+                  <Grid ColumnDefinitions="64,6,64,8,*,8,60" IsVisible="{Binding Episodes.Count}">
+                    <TextBlock Grid.Column="0" Classes="muted small" Text="Season" />
+                    <TextBlock Grid.Column="2" Classes="muted small" Text="Episode" />
+                    <TextBlock Grid.Column="4" Classes="muted small" Text="Title (0 in Season = special)" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="6" Classes="muted small" Text="Length" HorizontalAlignment="Right" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Episodes}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:EpisodeRowViewModel">
+                        <StackPanel Margin="0,2" Spacing="2">
+                          <Grid ColumnDefinitions="64,6,64,8,*,8,60">
+                            <TextBox Grid.Column="0" Classes="num" Text="{Binding Season}" />
+                            <TextBox Grid.Column="2" Classes="num" Text="{Binding Episode}" />
+                            <TextBox Grid.Column="4" MinWidth="0" Text="{Binding Name}" PlaceholderText="Episode title (optional)" />
+                            <TextBlock Grid.Column="6" Classes="mono small muted" Text="{Binding Length}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                          </Grid>
+                          <TextBlock Classes="small warn" Text="{Binding Warning}" IsVisible="{Binding HasWarning}" Margin="142,0,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Button Content="Number the discs after this one on from here" Command="{Binding RenumberFollowingCommand}" />
+                </StackPanel>
+
+                <Border Background="{DynamicResource InputBrush}" CornerRadius="8" Padding="10,8">
+                  <ItemsControl ItemsSource="{Binding OutputPaths}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <TextBlock Classes="mono small" Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
+                <TextBlock Classes="small warn" Text="{Binding Problem}" TextWrapping="Wrap"
+                           IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Classes="small warn" Text="{Binding Status}" TextWrapping="Wrap"
+                           IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                  <Button Content="Discard" Command="{Binding DiscardCommand}" />
+                  <Button Classes="pri" Content="Save" Command="{Binding SaveCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <StackPanel Spacing="10" IsVisible="{Binding IsOn}">
+      <TextBlock Classes="lbl" Text="DRIVES" />
+      <TextBlock Classes="muted" IsVisible="{Binding !Session.Drives.Count}" Text="No optical drives found. Connect a USB Blu-ray or DVD drive." />
+      <ItemsControl ItemsSource="{Binding Session.Drives}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:DriveCardViewModel">
+            <Border Classes="card" Padding="16" Margin="0,0,0,10">
+              <StackPanel Spacing="8">
+                <DockPanel>
+                  <Border DockPanel.Dock="Right" Classes="badge" Classes.blue="{Binding IsUsb}">
+                    <TextBlock Text="{Binding BusLabel}" />
+                  </Border>
+                  <TextBlock FontWeight="SemiBold">
+                    <Run Text="{Binding Name}" /><Run Text="  " /><Run Text="{Binding Device}" Foreground="{DynamicResource MutedBrush}" />
+                  </TextBlock>
+                </DockPanel>
+                <TextBlock Classes="muted" Text="{Binding Detail}" />
+                <TextBlock Text="{Binding QueueStatus}" IsVisible="{Binding HasQueueStatus}" TextWrapping="Wrap" />
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding QueuePercent}" IsVisible="{Binding IsRipping}" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <StackPanel Spacing="10" IsVisible="{Binding Log.Count}">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearLogCommand}" />
+        <TextBlock Classes="lbl" VerticalAlignment="Center">
+          <Run Text="AUTO-RIP LOG · SAVED " /><Run Text="{Binding Saved}" /><Run Text=" · FAILED " /><Run Text="{Binding Failed}" /><Run Text=" · SKIPPED " /><Run Text="{Binding Skipped}" />
+        </TextBlock>
+      </DockPanel>
+      <ItemsControl ItemsSource="{Binding Log}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="x:String">
+            <TextBlock Classes="mono small" Text="{Binding}" TextWrapping="Wrap" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

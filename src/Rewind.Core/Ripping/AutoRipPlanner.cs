@@ -1,0 +1,311 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Rewind.Core.Discs;
+using Rewind.Core.Metadata;
+using Rewind.Core.Naming;
+using Rewind.Core.Transcode;
+
+namespace Rewind.Core.Ripping;
+
+/// <summary>What auto-rip saves each inserted disc as, and where.</summary>
+public sealed record AutoRipSettings(
+    LibraryKind Kind,
+    string MoviesRoot,
+    string ShowsRoot,
+    BatchTitles MovieTitles = BatchTitles.MainFeature,
+    TimeSpan MinLength = default,
+    BatchShow? Show = null,
+    RipOutput Output = RipOutput.Lossless,
+    string? MoviesLosslessRoot = null,
+    string? ShowsLosslessRoot = null);
+
+/// <summary>
+/// An auto-ripped disc's suggested names and why it needs a look, kept with the held files (as JSON in
+/// <see cref="RipJob.ReviewData"/>) and edited on the review list before the files are saved.
+/// </summary>
+public sealed record ReviewNotes
+{
+    public LibraryKind Kind { get; init; }
+    public string DiscLabel { get; init; } = string.Empty;
+    public DiscType Source { get; init; }
+
+    public string MoviesRoot { get; init; } = string.Empty;
+    public string ShowsRoot { get; init; } = string.Empty;
+    public RipOutput Output { get; init; }
+    public string? MoviesLosslessRoot { get; init; }
+    public string? ShowsLosslessRoot { get; init; }
+    public EpisodeFileStyle EpisodeStyle { get; init; }
+
+    public string MovieTitle { get; init; } = string.Empty;
+    public int? MovieYear { get; init; }
+    public string? MovieImdbId { get; init; }
+    public int? MainTitleId { get; init; }
+
+    /// <summary>The titles saved when it is a movie: the main feature, plus extras when asked for.</summary>
+    public IReadOnlyList<int> MovieTitleIds { get; init; } = [];
+
+    public string SeriesTitle { get; init; } = string.Empty;
+    public int? SeriesYear { get; init; }
+    public string? SeriesImdbId { get; init; }
+
+    /// <summary>The titles saved as episodes, in disc order (one title when it is split at chapters).</summary>
+    public IReadOnlyList<int> EpisodeTitleIds { get; init; } = [];
+
+    public int? SplitInto { get; init; }
+
+    /// <summary>One per episode file, in order.</summary>
+    public IReadOnlyList<EpisodeSlot> Episodes { get; init; } = [];
+
+    /// <summary>Whether each episode's length matches TVmaze (null: unknown), parallel to <see cref="Episodes"/>.</summary>
+    public IReadOnlyList<bool?> LengthMatches { get; init; } = [];
+
+    /// <summary>Why the disc needs a look; empty when the suggestion is a clear match.</summary>
+    public IReadOnlyList<string> Flags { get; init; } = [];
+
+    /// <summary>Titles that were not read (play-all, short extras), for information.</summary>
+    public IReadOnlyList<string> LeftOut { get; init; } = [];
+
+    /// <summary>
+    /// True when a wrong guess about the show (another series, or a movie) is likely, so the next disc's
+    /// episode count was not moved on.
+    /// </summary>
+    public bool ShowInDoubt { get; init; }
+
+    public bool IsClear => Flags.Count == 0;
+
+    public string Root => Kind == LibraryKind.TvShow ? ShowsRoot : MoviesRoot;
+
+    public string? LosslessRoot => Kind == LibraryKind.TvShow ? ShowsLosslessRoot : MoviesLosslessRoot;
+
+    public string ToJson() => JsonSerializer.Serialize(this);
+
+    public static ReviewNotes? FromJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return JsonSerializer.Deserialize<ReviewNotes>(json); }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>The rip request these notes describe, over the titles that were read.</summary>
+    public RipRequest ToRequest(IReadOnlyList<TitleInfo> read)
+    {
+        var byId = read.ToDictionary(t => t.Id);
+        if (Kind == LibraryKind.TvShow)
+        {
+            return new RipRequest
+            {
+                Kind = LibraryKind.TvShow,
+                Titles = EpisodeTitleIds.Where(byId.ContainsKey).Select(id => byId[id]).ToList(),
+                Root = ShowsRoot,
+                Series = new SeriesName(SeriesTitle, SeriesYear, SeriesImdbId),
+                Season = Episodes.FirstOrDefault()?.Season ?? 1,
+                FirstEpisode = Episodes.FirstOrDefault()?.Episode ?? 1,
+                EpisodeStyle = EpisodeStyle,
+                SplitInto = SplitInto,
+                Episodes = Episodes,
+                Output = Output,
+                LosslessRoot = ShowsLosslessRoot,
+                Source = Source,
+            };
+        }
+        return new RipRequest
+        {
+            Kind = LibraryKind.Movie,
+            Titles = MovieTitleIds.Where(byId.ContainsKey).Select(id => byId[id]).ToList(),
+            Root = MoviesRoot,
+            MainTitleId = MainTitleId,
+            Movie = new MovieName(MovieTitle, MovieYear, MovieImdbId),
+            Output = Output,
+            LosslessRoot = MoviesLosslessRoot,
+            Source = Source,
+        };
+    }
+}
+
+/// <summary>An auto-rip decision: the job to queue (held for review unless clear and allowed), or why the disc is skipped.</summary>
+public sealed record AutoRipPlan(RipJob? Job, ReviewNotes? Notes, string? SkipReason, int? NextSeason = null, int? NextEpisode = null)
+{
+    public static AutoRipPlan Skip(string why) => new(null, null, why);
+}
+
+/// <summary>
+/// Plans auto-rip: reads what the disc most likely is, suggests names, and lists anything that should
+/// hold the files for a look before they are named: episode lengths that don't match TVmaze, no TVmaze
+/// match, a disc label naming another season or series, a disc that looks like a movie in a TV run (or
+/// TV in a movie run), or one long title split at chapters. Reading the disc doesn't depend on the names,
+/// so a held disc is read anyway, with the titles either reading would need.
+/// </summary>
+public static partial class AutoRipPlanner
+{
+    public static AutoRipPlan Plan(string device, DiscInfo disc, AutoRipSettings settings, EpisodeFileStyle style, bool saveClearMatches)
+    {
+        if (disc.MainFeature is not { } main) return AutoRipPlan.Skip("no titles found");
+        var label = disc.Name ?? disc.VolumeLabel ?? string.Empty;
+        var guess = EpisodeDetector.Detect(disc.Titles);
+        var minLength = settings.MinLength > TimeSpan.Zero ? settings.MinLength : TimeSpan.FromMinutes(10);
+        var movieIds = settings.MovieTitles == BatchTitles.MainFeature
+            ? [main.Id]
+            : disc.Titles.Where(t => t.Id == main.Id || t.Duration >= minLength).Select(t => t.Id).ToList();
+        var movieName = JellyfinNamer.TitleFromLabel(label);
+        var flags = new List<string>();
+        var leftOut = guess.PlayAll.Select(t => $"Title {t.Id} ({Len(t.Duration)}): plays all the episodes in one").ToList();
+
+        var notes = new ReviewNotes
+        {
+            Kind = settings.Kind,
+            DiscLabel = label,
+            Source = disc.Type,
+            MoviesRoot = settings.MoviesRoot,
+            ShowsRoot = settings.ShowsRoot,
+            Output = settings.Output,
+            MoviesLosslessRoot = settings.MoviesLosslessRoot,
+            ShowsLosslessRoot = settings.ShowsLosslessRoot,
+            EpisodeStyle = style,
+            MovieTitle = string.IsNullOrWhiteSpace(movieName) ? disc.DisplayName : movieName,
+            MainTitleId = main.Id,
+            MovieTitleIds = movieIds,
+        };
+        int? nextSeason = null, nextEpisode = null;
+
+        if (settings.Kind == LibraryKind.Movie)
+        {
+            if (IsGeneric(label)) flags.Add($"The disc label \"{label}\" gives no movie name: type it.");
+            if (LooksLikeTv(guess))
+            {
+                flags.Add($"Looks like a TV disc: {guess.Episodes.Count} titles of about {Len(Median(guess.Episodes))}. Switch it to TV show if so.");
+                notes = notes with { EpisodeTitleIds = guess.Episodes.Select(t => t.Id).ToList() };
+            }
+        }
+        else
+        {
+            if (settings.Show is not { } show || string.IsNullOrWhiteSpace(show.Series.Title))
+                return AutoRipPlan.Skip("type the show's name first");
+            notes = notes with { SeriesTitle = show.Series.Title, SeriesYear = show.Series.Year, SeriesImdbId = show.Series.ImdbId };
+
+            var tv = BatchPlanner.PlanTv(device, disc, settings.ShowsRoot, show, settings.Output, settings.ShowsLosslessRoot);
+            if (tv is null)
+            {
+                // No episodes: most likely a movie (or a disc of extras) in the middle of a TV run.
+                flags.Add($"No episodes found; the longest title is {Len(main.Duration)}. Saved as a movie unless you change it.");
+                notes = notes with { Kind = LibraryKind.Movie, ShowInDoubt = true };
+            }
+            else
+            {
+                var slots = tv.Matches.Select(m => m.Slot).ToList();
+                notes = notes with
+                {
+                    // The main feature of a TV disc is usually its play-all title: reading it would double the time.
+                    MovieTitleIds = [],
+                    EpisodeTitleIds = tv.Job.Titles.Select(t => t.Title.Id).ToList(),
+                    SplitInto = tv.Job.Titles.Count == 1 && tv.Job.Titles[0].SplitTargets is { Count: > 1 } parts ? parts.Count : null,
+                    Episodes = slots,
+                    LengthMatches = tv.Matches.Select(m => m.LengthMatches).ToList(),
+                };
+                if (guess.Layout == EpisodeLayout.OneTitle)
+                    flags.Add($"One long title ({Len(main.Duration)}) split at chapters into {notes.SplitInto} episodes: check the count (or is it a movie?).");
+                if (show.Guide is null)
+                    flags.Add("No TVmaze match: episodes are numbered in order, without titles.");
+                foreach (var m in tv.Mismatches)
+                    flags.Add($"{m.Slot.Code} is {Len(m.Length)}, but TVmaze lists {m.Slot.Runtime?.TotalMinutes:0} min.");
+
+                var seasons = slots.Where(x => !x.IsSpecial).Select(x => x.Season).Distinct().ToList();
+                if (SeasonInLabel(label) is { } labelSeason && seasons.Count > 0 && !seasons.Contains(labelSeason))
+                    flags.Add($"The disc label \"{label}\" says season {labelSeason}, but the next episode is {slots[0].Code}.");
+                var otherSeries = !IsGeneric(label) && !LabelMatchesSeries(label, show.Series.Title);
+                if (otherSeries)
+                    flags.Add($"The disc label \"{label}\" doesn't look like {show.Series.Title}. Is it another series?");
+
+                if (!otherSeries)
+                {
+                    nextSeason = tv.NextSeason;
+                    nextEpisode = tv.NextEpisode;
+                }
+                notes = notes with { ShowInDoubt = otherSeries };
+                // One long title under a label that isn't the show's: more likely a movie.
+                if (otherSeries && guess.Layout == EpisodeLayout.OneTitle)
+                    notes = notes with { Kind = LibraryKind.Movie, MovieTitleIds = notes.EpisodeTitleIds };
+            }
+        }
+
+        notes = notes with { Flags = flags, LeftOut = leftOut };
+        var hold = !(saveClearMatches && notes.IsClear);
+
+        // Held: read every title either reading needs. Clear and saved straight away: the suggested plan.
+        var readIds = notes.MovieTitleIds.Concat(notes.EpisodeTitleIds).Distinct().ToList();
+        if (notes.Kind == LibraryKind.TvShow && !hold) readIds = notes.EpisodeTitleIds.ToList();
+        else if (notes.Kind == LibraryKind.Movie && !hold) readIds = notes.MovieTitleIds.ToList();
+        var byId = disc.Titles.ToDictionary(t => t.Id);
+        var read = readIds.Where(byId.ContainsKey).OrderBy(id => id).Select(id => byId[id]).ToList();
+
+        RipJob job;
+        if (hold)
+        {
+            job = new RipJob(device, disc.DisplayName, notes.Root, read.Select(t => new PlannedTitle(t, string.Empty)).ToList())
+            {
+                Automatic = true,
+                HoldForReview = true,
+                ReviewData = notes.ToJson(),
+            };
+        }
+        else
+        {
+            job = new RipJob(device, disc.DisplayName, notes.Root, RipPlanner.Plan(notes.ToRequest(read))) { Automatic = true };
+        }
+        return new AutoRipPlan(job, notes, null, nextSeason, nextEpisode);
+    }
+
+    /// <summary>A run of episode-length titles: three or more, none over 70 minutes.</summary>
+    public static bool LooksLikeTv(EpisodeGuess guess) =>
+        guess.Layout == EpisodeLayout.SeparateTitles && guess.Episodes.Count >= 3
+        && guess.Episodes.All(t => t.Duration <= TimeSpan.FromMinutes(70));
+
+    /// <summary>Labels that name nothing: "DVD_VIDEO", "DISC_1", "BDROM".</summary>
+    public static bool IsGeneric(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return true;
+        var letters = new string(label.Where(char.IsLetter).ToArray()).ToUpperInvariant();
+        return letters is "" or "DVD" or "DVDVIDEO" or "VIDEO" or "VIDEOTS" or "DISC" or "DISK" or "D" or "BD" or "BDROM"
+            or "BLURAY" or "BLURAYDISC" or "DVDROM" or "LABEL" or "VOLUME" or "VOL";
+    }
+
+    /// <summary>"DOCTOR_WHO_S1_D4" → 1, "FRIENDS SEASON 3" → 3; null when the label names no season.</summary>
+    public static int? SeasonInLabel(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return null;
+        var m = SeasonPattern().Match(label);
+        return m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var s) ? s : null;
+    }
+
+    /// <summary>
+    /// Whether a disc label could belong to the series: it holds a word of the name (3+ letters, not "the"
+    /// or "and"), or the name's initials ("DW" for Doctor Who).
+    /// </summary>
+    public static bool LabelMatchesSeries(string label, string series)
+    {
+        var labelWords = Words(label);
+        var labelLetters = string.Concat(labelWords);
+        var seriesWords = Words(series).Where(w => w.Length >= 3 && w is not ("THE" or "AND")).ToList();
+        if (seriesWords.Count == 0) return true;
+        if (seriesWords.Any(w => labelLetters.Contains(w, StringComparison.Ordinal))) return true;
+        var initials = string.Concat(Words(series).Select(w => w[0]));
+        return initials.Length >= 2 && labelWords.Contains(initials);
+    }
+
+    private static List<string> Words(string s) =>
+        WordPattern().Matches(s.ToUpperInvariant()).Select(m => m.Value).ToList();
+
+    private static string Len(TimeSpan t) => t.ToString(t.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss", CultureInfo.InvariantCulture);
+
+    private static TimeSpan Median(IReadOnlyList<TitleInfo> titles)
+    {
+        var sorted = titles.Select(t => t.Duration).Order().ToList();
+        return sorted.Count == 0 ? TimeSpan.Zero : sorted[sorted.Count / 2];
+    }
+
+    [GeneratedRegex(@"(?:^|[^A-Z0-9])(?:S|SEASON|SERIES)[ _.-]?0*(\d{1,2})(?![0-9])", RegexOptions.IgnoreCase)]
+    private static partial Regex SeasonPattern();
+
+    [GeneratedRegex(@"[A-Z]+")]
+    private static partial Regex WordPattern();
+}
