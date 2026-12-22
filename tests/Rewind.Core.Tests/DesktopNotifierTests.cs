@@ -17,5 +17,7 @@ public class DesktopNotifierTests
         Assert.Null(await DesktopNotifier.NotifyAsync(noNotifySend, "D1 is read", "Insert the next disc."));
         Assert.Equal("/usr/bin/gdbus", noNotifySend.Calls[^1].FileName);
         Assert.Contains("org.freedesktop.Notifications.Notify", string.Join(' ', noNotifySend.Calls[^1].Arguments));
+        // No argument may look like an option to gdbus (it rejected "-1" as the timeout).
+        Assert.DoesNotContain(noNotifySend.Calls[^1].Arguments.Skip(5), a => a.StartsWith('-'));
     }
 }

@@ -21,7 +21,10 @@ public class SessionProgressTests : IDisposable
         var show = Path.Combine(root, "Doctor Who (2005)", "Season 01");
         var job = new RipJob("/dev/sr0", "DOCTOR_WHO_S1_D1", root,
         [
-            new PlannedTitle(T(1), Path.Combine(show, "RoseS01E01.mkv")),
+            new PlannedTitle(T(1), Path.Combine(show, "RoseS01E01.mkv"))
+            {
+                EpisodeNames = new Dictionary<string, string> { [Path.Combine(show, "RoseS01E01.mkv")] = "Rose" },
+            },
             new PlannedTitle(T(2), Path.Combine(show, "The End of the WorldS01E02.mkv")),
             new PlannedTitle(T(3), Path.Combine(show, "The Unquiet DeadS01E03.mkv")),
         ]);
@@ -30,9 +33,11 @@ public class SessionProgressTests : IDisposable
 
         progress.Update(job);
         var listed = Assert.Single(new SessionProgress(path).All);
-        Assert.Equal("Doctor Who (2005)", listed.Group);
+        Assert.Equal("DOCTOR_WHO_S1", listed.Group);
         Assert.Equal("S01E01–S01E03", listed.Covers);
         Assert.Equal(DiscProgressState.Reading, listed.State);
+        Assert.Equal(new ProgressEpisode("S01E01", "Rose"), listed.Episodes![0]);
+        Assert.Equal(["S01E01", "S01E02", "S01E03"], listed.Episodes.Select(e => e.Code));
 
         progress.Clear();
         Assert.Single(progress.All); // still reading: not cleared
@@ -43,7 +48,17 @@ public class SessionProgressTests : IDisposable
     {
         var root = Path.Combine(_dir, "Movies");
         var job = new RipJob("/dev/sr0", "INCEPTION", root, [new PlannedTitle(T(0), Path.Combine(root, "Inception (2010)", "Inception (2010).mkv"))]);
-        Assert.Equal("Movies", SessionProgress.GroupOf(job));
+        Assert.Equal("INCEPTION", SessionProgress.SetOf(job.DiscName));
         Assert.Equal("Inception (2010)", SessionProgress.CoversOf(job));
     }
+
+    [Theory]
+    [InlineData("DR_WHO_COMPLETE_SERIES_2018_D1", "DR_WHO_COMPLETE_SERIES_2018")]
+    [InlineData("DR_WHO_COMPLETE_SERIES_2018_D12", "DR_WHO_COMPLETE_SERIES_2018")]
+    [InlineData("FRIENDS_S1_DISC_2", "FRIENDS_S1")]
+    [InlineData("Friends Season 1 Disc 3", "Friends Season 1")]
+    [InlineData("INCEPTION", "INCEPTION")]
+    [InlineData("D2", "D2")]
+    public void Discs_of_one_box_set_share_a_group(string label, string set) =>
+        Assert.Equal(set, SessionProgress.SetOf(label));
 }

@@ -25,7 +25,8 @@ public static class DesktopNotifier
                 var r = await runner.RunAsync(new ProcessSpec(gdbus, "call", "--session",
                     "--dest=org.freedesktop.Notifications", "--object-path=/org/freedesktop/Notifications",
                     "--method=org.freedesktop.Notifications.Notify",
-                    "REWIND", "0", "media-optical", title, body, "[]", "{}", "-1"), cancellationToken: cancellationToken).ConfigureAwait(false);
+                    // Typed empty actions and hints; a timeout of -1 would be read as an option, so 8 seconds.
+                    "REWIND", "0", "media-optical", title, body, "@as []", "@a{sv} {}", "8000"), cancellationToken: cancellationToken).ConfigureAwait(false);
                 if (r.Succeeded) return null;
                 return $"Could not show a desktop notification: {string.Join(' ', r.StdErr)}".TrimEnd();
             }

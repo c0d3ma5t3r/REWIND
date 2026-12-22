@@ -85,13 +85,17 @@ public sealed partial class AutoRipViewModel : ViewModelBase
 
     private void RefreshProgress()
     {
-        var groups = _progress.All.GroupBy(d => d.Group).OrderByDescending(g => g.Max(d => d.At)).ToList();
+        var expanded = Progress.Where(g => g.IsExpanded).Select(g => g.Name).ToHashSet();
+        var groups = _progress.All.GroupBy(d => SessionProgress.SetOf(d.Disc)).OrderByDescending(g => g.Max(d => d.At)).ToList();
         Progress.Clear();
         foreach (var g in groups)
         {
-            var next = IsTv && SeriesTitle.Length > 0 && g.Key.StartsWith(SeriesTitle, StringComparison.OrdinalIgnoreCase)
-                ? $"Next disc starts at S{NextSeasonValue:00}E{NextEpisodeValue:00}" : null;
-            Progress.Add(new ProgressGroupViewModel(g.Key, next, g.Select(d => new ProgressDiscRow(d)).ToList()));
+            var discs = g.ToList();
+            var tv = discs.Any(d => d.Episodes is { Count: > 0 });
+            var next = tv && IsTv && SeriesTitle.Length > 0 ? $"next S{NextSeasonValue:00}E{NextEpisodeValue:00}" : null;
+            // The newest set opens; the others stay as the user left them.
+            var open = Progress.Count == 0 && expanded.Count == 0 || expanded.Contains(g.Key);
+            Progress.Add(new ProgressGroupViewModel(g.Key, next, discs.Select(d => new ProgressDiscRow(d)).ToList()) { IsExpanded = open });
         }
         OnPropertyChanged(nameof(HasProgress));
     }
@@ -463,10 +467,11 @@ public sealed partial class AutoRipViewModel : ViewModelBase
 
             _discs[job] = disc;
             _services.RipQueue.Enqueue(job);
-            _progress.Update(job, notes.Kind == LibraryKind.TvShow ? notes.SeriesTitle : "Movies",
+            _progress.Update(job,
                 notes.Kind == LibraryKind.TvShow && notes.Episodes.Count > 0
                     ? notes.Episodes.Count == 1 ? notes.Episodes[0].Code : $"{notes.Episodes[0].Code}–{notes.Episodes[^1].Code}"
-                    : notes.MovieTitle);
+                    : notes.MovieTitle,
+                notes.Kind == LibraryKind.TvShow ? notes.Episodes.Select(e => new ProgressEpisode(e.Code, e.Title)).ToList() : null);
             var what = notes.Kind == LibraryKind.TvShow && notes.Episodes.Count > 0
                 ? $"{notes.SeriesTitle} {notes.Episodes[0].Code}–{notes.Episodes[^1].Code}"
                 : notes.MovieTitle;
