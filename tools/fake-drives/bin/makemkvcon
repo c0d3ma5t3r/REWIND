@@ -11,6 +11,9 @@ case "$*" in
     # REWIND_FAKE_DISC=tv: a TV DVD with four episodes, a "play all" title, a menu and an extra.
     if [ "${REWIND_FAKE_DISC:-}" = tv ]; then
       cat "$fixtures/makemkv-info-dvd-tv.txt"
+    # REWIND_FAKE_DISC=tv-span: five episodes running from one season into the next, a 60-minute special between.
+    elif [ "${REWIND_FAKE_DISC:-}" = tv-span ]; then
+      cat "$fixtures/makemkv-info-dvd-tv-span.txt"
     elif [ "$last" = dev:/dev/sr1 ]; then
       sed -e 's/Sample Feature/Second Feature/g' -e 's/SAMPLE_FEATURE/SECOND_FEATURE/g' "$fixtures/makemkv-info-bluray.txt"
     else

@@ -1,0 +1,156 @@
+using Rewind.Core.Discs;
+using Rewind.Core.Metadata;
+using Rewind.Core.Naming;
+using Rewind.Core.Ripping;
+
+namespace Rewind.Core.Tests;
+
+public class EpisodeGuideTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "rewind-guide-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, true);
+    }
+
+    /// <summary>TVmaze's Doctor Who (2005) list, series 1 to the start of series 3, captured December 2026.</summary>
+    private static EpisodeGuide DoctorWho() =>
+        new(TvMazeClient.ParseEpisodes(string.Join('\n', FakeProcessRunner.Fixture("tvmaze-doctor-who-episodes.json"))));
+
+    private static TimeSpan Min(double m) => TimeSpan.FromMinutes(m);
+
+    [Fact]
+    public void Specials_are_numbered_in_season_zero_and_placed_before_the_next_season()
+    {
+        var guide = DoctorWho();
+        var bornAgain = guide.Slots.Single(s => s.Title == "Born Again");
+        var christmas = guide.Slots.Single(s => s.Title == "The Christmas Invasion");
+
+        Assert.Equal((0, 1, 2, 1), (bornAgain.Season, bornAgain.Episode, bornAgain.AirsBeforeSeason, bornAgain.AirsBeforeEpisode));
+        Assert.Equal((0, 2, 2), (christmas.Season, christmas.Episode, christmas.AirsBeforeSeason));
+        Assert.Equal(Min(60), christmas.Runtime);
+    }
+
+    [Fact]
+    public void Clarks_disc_runs_from_series_one_through_the_special_into_series_two()
+    {
+        // The Parting of the Ways, The Christmas Invasion, then New Earth, Tooth and Claw, School Reunion.
+        var matches = DoctorWho().Assign(1, 13, [Min(44.5), Min(59.8), Min(44.6), Min(45.2), Min(44.4)]);
+
+        Assert.Equal(["S01E13", "S00E02", "S02E01", "S02E02", "S02E03"], matches.Select(m => m.Slot.Code));
+        Assert.Equal(["The Parting of the Ways", "The Christmas Invasion", "New Earth", "Tooth and Claw", "School Reunion"],
+            matches.Select(m => m.Slot.Title));
+        Assert.All(matches, m => Assert.True(m.LengthMatches));
+    }
+
+    [Fact]
+    public void Scanned_disc_with_a_special_matches_from_its_titles()
+    {
+        var disc = Rewind.Core.Ripping.MakeMkv.MakeMkvInfoParser.Parse(FakeProcessRunner.Fixture("makemkv-info-dvd-tv-span.txt"));
+        var episodes = EpisodeDetector.Detect(disc.Titles).Episodes;
+        Assert.Equal([1, 2, 3, 4, 5], episodes.Select(t => t.Id));
+
+        var matches = DoctorWho().Assign(1, 13, episodes.Select(t => t.Duration).ToList());
+        Assert.Equal(["S01E13", "S00E02", "S02E01", "S02E02", "S02E03"], matches.Select(m => m.Slot.Code));
+    }
+
+    [Fact]
+    public void A_special_that_does_not_fit_a_title_is_passed_over()
+    {
+        // No special on this disc: after S01E13 comes S02E01, not the 60-minute special.
+        var matches = DoctorWho().Assign(1, 13, [Min(45), Min(45)]);
+        Assert.Equal(["S01E13", "S02E01"], matches.Select(m => m.Slot.Code));
+    }
+
+    [Fact]
+    public void A_title_of_the_wrong_length_is_flagged()
+    {
+        var matches = DoctorWho().Assign(2, 1, [Min(45), Min(95)]);
+        Assert.Equal([true, false], matches.Select(m => m.LengthMatches));
+    }
+
+    [Fact]
+    public void Without_a_start_in_the_guide_episodes_count_up_in_one_season()
+    {
+        var matches = EpisodeGuide.Sequential(4, 6, [Min(22), Min(22)]);
+        Assert.Equal(["S04E06", "S04E07"], matches.Select(m => m.Slot.Code));
+        Assert.All(matches, m => Assert.Null(m.LengthMatches));
+    }
+
+    [Fact]
+    public void Special_nfo_says_where_it_aired()
+    {
+        var nfo = new EpisodeSlot(0, 2, "The Christmas Invasion & more", AirsBeforeSeason: 2, AirsBeforeEpisode: 1).SpecialNfo();
+        Assert.Contains("<title>The Christmas Invasion &amp; more</title>", nfo);
+        Assert.Contains("<season>0</season>", nfo);
+        Assert.Contains("<episode>2</episode>", nfo);
+        Assert.Contains("<airsbefore_season>2</airsbefore_season>", nfo);
+        Assert.DoesNotContain("airsbefore_episode", nfo);
+        Assert.Contains("<airsbefore_episode>7</airsbefore_episode>", (new EpisodeSlot(0, 3, AirsBeforeSeason: 2, AirsBeforeEpisode: 7)).SpecialNfo());
+    }
+
+    [Fact]
+    public void Planner_puts_each_title_in_its_own_season_and_writes_the_special_nfo()
+    {
+        var titles = Enumerable.Range(1, 3).Select(i => new TitleInfo(i, null, Min(45), 100, 6, null, null, [])).ToList();
+        var plan = RipPlanner.Plan(new RipRequest
+        {
+            Kind = LibraryKind.TvShow,
+            Root = "/s",
+            Titles = titles,
+            Series = new SeriesName("Dr Who", ImdbId: "tt0436992"),
+            Episodes =
+            [
+                new EpisodeSlot(1, 13, "The Parting of the Ways"),
+                new EpisodeSlot(0, 2, "The Christmas Invasion", AirsBeforeSeason: 2, AirsBeforeEpisode: 1),
+                new EpisodeSlot(2, 1, "New Earth"),
+            ],
+        });
+
+        Assert.Equal(
+            [
+                "/s/Dr Who [imdbid-tt0436992]/Season 01/ThePartingoftheWaysS01E13.mkv",
+                "/s/Dr Who [imdbid-tt0436992]/Season 00/TheChristmasInvasionS00E02.mkv",
+                "/s/Dr Who [imdbid-tt0436992]/Season 02/NewEarthS02E01.mkv",
+            ],
+            plan.Select(p => p.TargetPath));
+        Assert.Null(plan[0].Sidecars);
+        var nfo = Assert.Single(plan[1].Sidecars!).Value;
+        Assert.Equal("/s/Dr Who [imdbid-tt0436992]/Season 00/TheChristmasInvasionS00E02.nfo", nfo.Path);
+    }
+
+    [Fact]
+    public async Task Queue_saves_the_special_nfo_beside_it()
+    {
+        await using var queue = new RipQueue(new StubRipper(), new RipQueueOptions { StartGap = TimeSpan.Zero, FreeSpace = _ => null });
+        var target = Path.Combine(_root, "Show", "Season 00", "SpecialS00E01.mkv");
+        var nfo = Path.ChangeExtension(target, ".nfo");
+        var title = new TitleInfo(0, null, Min(60), 100, 6, null, null, []);
+        var job = new RipJob("/dev/sr0", "DISC", _root,
+            [new PlannedTitle(title, target) { Sidecars = new Dictionary<string, Sidecar> { [target] = new(nfo, "<episodedetails/>") } }]);
+        var done = new TaskCompletionSource();
+        queue.JobChanged += j => { if (j.State is RipJobState.Done or RipJobState.Failed) done.TrySetResult(); };
+
+        queue.Enqueue(job);
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(RipJobState.Done, job.State);
+        Assert.Equal("<episodedetails/>", await File.ReadAllTextAsync(nfo, TestContext.Current.CancellationToken));
+    }
+
+    private sealed class StubRipper : IDiscRipper
+    {
+        public Task<string?> GetVersionAsync(CancellationToken cancellationToken = default) => Task.FromResult<string?>("stub");
+
+        public Task<DiscInfo> ScanAsync(string device, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<string> RipTitleAsync(string device, int titleId, string outputDirectory, IProgress<RipProgress>? progress = null, CancellationToken cancellationToken = default)
+        {
+            Directory.CreateDirectory(outputDirectory);
+            var file = Path.Combine(outputDirectory, "title.mkv");
+            File.WriteAllText(file, "mkv");
+            return Task.FromResult(file);
+        }
+    }
+}

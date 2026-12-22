@@ -121,7 +121,7 @@
               </StackPanel>
               <Grid Grid.Row="2" Grid.Column="0" ColumnDefinitions="*,8,*">
                 <StackPanel Grid.Column="0" Spacing="4">
-                  <TextBlock Classes="muted small" Text="Season" />
+                  <TextBlock Classes="muted small" Text="First season" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                   <TextBox Text="{Binding Season}" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Spacing="4">
@@ -147,13 +147,25 @@
               </WrapPanel>
               <TextBlock Classes="muted small" Text="{Binding EpisodeNote}" TextWrapping="Wrap"
                          IsVisible="{Binding EpisodeNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+<Grid ColumnDefinitions="52,6,52,8,*,8,Auto" IsVisible="{Binding Episodes.Count}">
+                <TextBlock Grid.Column="0" Classes="muted small" Text="Season" />
+                <TextBlock Grid.Column="2" Classes="muted small" Text="Episode" />
+                <TextBlock Grid.Column="4" Classes="muted small" Text="Title (0 in Season = special)" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="6" Classes="muted small" Text="Length" />
+              </Grid>
               <ItemsControl ItemsSource="{Binding Episodes}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:EpisodeRowViewModel">
-                    <DockPanel Margin="0,2">
-                      <TextBlock DockPanel.Dock="Left" Classes="mono" Text="{Binding Code}" Width="72" VerticalAlignment="Center" />
-                      <TextBox Text="{Binding Name}" PlaceholderText="Episode title (optional)" />
-                    </DockPanel>
+                    <StackPanel Margin="0,2" Spacing="2">
+                      <Grid ColumnDefinitions="52,6,52,8,*,8,Auto">
+                        <TextBox Grid.Column="0" Text="{Binding Season}" />
+                        <TextBox Grid.Column="2" Text="{Binding Episode}" />
+                        <TextBox Grid.Column="4" Text="{Binding Name}" PlaceholderText="Episode title (optional)" />
+                        <TextBlock Grid.Column="6" Classes="mono small muted" Text="{Binding Length}" VerticalAlignment="Center" />
+                      </Grid>
+                      <TextBlock Classes="small warn" Text="{Binding Warning}" IsVisible="{Binding HasWarning}" Margin="118,0,0,0" TextWrapping="Wrap" />
+                      <TextBlock Classes="muted small" Text="Special: saved in Season 00 with an NFO that says where it aired" IsVisible="{Binding IsSpecial}" Margin="118,0,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>

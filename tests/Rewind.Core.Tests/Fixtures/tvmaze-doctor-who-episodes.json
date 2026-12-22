@@ -1,0 +1,308 @@
+[
+ {
+  "id": 13857,
+  "name": "Rose",
+  "season": 1,
+  "number": 1,
+  "type": "regular",
+  "airdate": "2005-03-26",
+  "runtime": 45
+ },
+ {
+  "id": 13858,
+  "name": "The End of the World",
+  "season": 1,
+  "number": 2,
+  "type": "regular",
+  "airdate": "2005-04-02",
+  "runtime": 45
+ },
+ {
+  "id": 13859,
+  "name": "The Unquiet Dead",
+  "season": 1,
+  "number": 3,
+  "type": "regular",
+  "airdate": "2005-04-09",
+  "runtime": 45
+ },
+ {
+  "id": 13860,
+  "name": "Aliens of London",
+  "season": 1,
+  "number": 4,
+  "type": "regular",
+  "airdate": "2005-04-16",
+  "runtime": 45
+ },
+ {
+  "id": 13861,
+  "name": "World War Three",
+  "season": 1,
+  "number": 5,
+  "type": "regular",
+  "airdate": "2005-04-23",
+  "runtime": 45
+ },
+ {
+  "id": 13862,
+  "name": "Dalek",
+  "season": 1,
+  "number": 6,
+  "type": "regular",
+  "airdate": "2005-04-30",
+  "runtime": 45
+ },
+ {
+  "id": 13863,
+  "name": "The Long Game",
+  "season": 1,
+  "number": 7,
+  "type": "regular",
+  "airdate": "2005-05-07",
+  "runtime": 45
+ },
+ {
+  "id": 13864,
+  "name": "Father's Day",
+  "season": 1,
+  "number": 8,
+  "type": "regular",
+  "airdate": "2005-05-14",
+  "runtime": 45
+ },
+ {
+  "id": 13865,
+  "name": "The Empty Child",
+  "season": 1,
+  "number": 9,
+  "type": "regular",
+  "airdate": "2005-05-21",
+  "runtime": 45
+ },
+ {
+  "id": 13866,
+  "name": "The Doctor Dances",
+  "season": 1,
+  "number": 10,
+  "type": "regular",
+  "airdate": "2005-05-28",
+  "runtime": 45
+ },
+ {
+  "id": 13867,
+  "name": "Boom Town",
+  "season": 1,
+  "number": 11,
+  "type": "regular",
+  "airdate": "2005-06-04",
+  "runtime": 45
+ },
+ {
+  "id": 13868,
+  "name": "Bad Wolf",
+  "season": 1,
+  "number": 12,
+  "type": "regular",
+  "airdate": "2005-06-11",
+  "runtime": 45
+ },
+ {
+  "id": 13869,
+  "name": "The Parting of the Ways",
+  "season": 1,
+  "number": 13,
+  "type": "regular",
+  "airdate": "2005-06-18",
+  "runtime": 45
+ },
+ {
+  "id": 13960,
+  "name": "Born Again",
+  "season": 1,
+  "number": null,
+  "type": "significant_special",
+  "airdate": "2005-11-18",
+  "runtime": 7
+ },
+ {
+  "id": 13961,
+  "name": "The Christmas Invasion",
+  "season": 1,
+  "number": null,
+  "type": "significant_special",
+  "airdate": "2005-12-25",
+  "runtime": 60
+ },
+ {
+  "id": 13870,
+  "name": "New Earth",
+  "season": 2,
+  "number": 1,
+  "type": "regular",
+  "airdate": "2006-04-15",
+  "runtime": 45
+ },
+ {
+  "id": 13871,
+  "name": "Tooth and Claw",
+  "season": 2,
+  "number": 2,
+  "type": "regular",
+  "airdate": "2006-04-22",
+  "runtime": 45
+ },
+ {
+  "id": 13872,
+  "name": "School Reunion",
+  "season": 2,
+  "number": 3,
+  "type": "regular",
+  "airdate": "2006-04-29",
+  "runtime": 45
+ },
+ {
+  "id": 13873,
+  "name": "The Girl in the Fireplace",
+  "season": 2,
+  "number": 4,
+  "type": "regular",
+  "airdate": "2006-05-06",
+  "runtime": 45
+ },
+ {
+  "id": 13874,
+  "name": "Rise of the Cybermen",
+  "season": 2,
+  "number": 5,
+  "type": "regular",
+  "airdate": "2006-05-13",
+  "runtime": 45
+ },
+ {
+  "id": 13875,
+  "name": "The Age of Steel",
+  "season": 2,
+  "number": 6,
+  "type": "regular",
+  "airdate": "2006-05-20",
+  "runtime": 45
+ },
+ {
+  "id": 13876,
+  "name": "The Idiot's Lantern",
+  "season": 2,
+  "number": 7,
+  "type": "regular",
+  "airdate": "2006-05-27",
+  "runtime": 45
+ },
+ {
+  "id": 13877,
+  "name": "The Impossible Planet",
+  "season": 2,
+  "number": 8,
+  "type": "regular",
+  "airdate": "2006-06-03",
+  "runtime": 45
+ },
+ {
+  "id": 13878,
+  "name": "The Satan Pit",
+  "season": 2,
+  "number": 9,
+  "type": "regular",
+  "airdate": "2006-06-10",
+  "runtime": 45
+ },
+ {
+  "id": 13879,
+  "name": "Love & Monsters",
+  "season": 2,
+  "number": 10,
+  "type": "regular",
+  "airdate": "2006-06-17",
+  "runtime": 45
+ },
+ {
+  "id": 13880,
+  "name": "Fear Her",
+  "season": 2,
+  "number": 11,
+  "type": "regular",
+  "airdate": "2006-06-24",
+  "runtime": 45
+ },
+ {
+  "id": 13881,
+  "name": "Army of Ghosts",
+  "season": 2,
+  "number": 12,
+  "type": "regular",
+  "airdate": "2006-07-01",
+  "runtime": 45
+ },
+ {
+  "id": 13882,
+  "name": "Doomsday",
+  "season": 2,
+  "number": 13,
+  "type": "regular",
+  "airdate": "2006-07-08",
+  "runtime": 45
+ },
+ {
+  "id": 13963,
+  "name": "The Runaway Bride",
+  "season": 2,
+  "number": null,
+  "type": "significant_special",
+  "airdate": "2006-12-25",
+  "runtime": 60
+ },
+ {
+  "id": 13883,
+  "name": "Smith and Jones",
+  "season": 3,
+  "number": 1,
+  "type": "regular",
+  "airdate": "2007-03-31",
+  "runtime": 45
+ },
+ {
+  "id": 13884,
+  "name": "The Shakespeare Code",
+  "season": 3,
+  "number": 2,
+  "type": "regular",
+  "airdate": "2007-04-07",
+  "runtime": 45
+ },
+ {
+  "id": 13885,
+  "name": "Gridlock",
+  "season": 3,
+  "number": 3,
+  "type": "regular",
+  "airdate": "2007-04-14",
+  "runtime": 45
+ },
+ {
+  "id": 13886,
+  "name": "Daleks in Manhattan",
+  "season": 3,
+  "number": 4,
+  "type": "regular",
+  "airdate": "2007-04-21",
+  "runtime": 45
+ },
+ {
+  "id": 13887,
+  "name": "Evolution of the Daleks",
+  "season": 3,
+  "number": 5,
+  "type": "regular",
+  "airdate": "2007-04-28",
+  "runtime": 45
+ }
+]
