@@ -52,6 +52,9 @@ public sealed class AppSettings
     /// </summary>
     public bool GpuRendering { get; set; }
 
+    /// <summary>Show a desktop notification when auto-rip ejects a disc, so you know to insert the next one.</summary>
+    public bool NotifyOnEject { get; set; } = true;
+
     /// <summary>Titles shorter than this are hidden on the Drives and Rip screens.</summary>
     public int MinTitleMinutes { get; set; } = 10;
 
