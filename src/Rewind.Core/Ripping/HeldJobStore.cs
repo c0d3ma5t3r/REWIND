@@ -15,13 +15,14 @@ internal static class HeldJobStore
 
     private sealed record Manifest(
         string Id, string Device, string DiscName, string Root, DateTimeOffset? DiscDoneAt,
-        IReadOnlyList<TitleInfo> Titles, Dictionary<int, string> Files, string? ReviewData);
+        IReadOnlyList<TitleInfo> Titles, Dictionary<int, string> Files, string? ReviewData,
+        IReadOnlyList<string>? Placed = null);
 
     public static void Save(RipJob job)
     {
         if (job.HeldFolder is not { } dir) return;
         var manifest = new Manifest(job.Id, job.Device, job.DiscName, job.Root, job.DiscDoneAt ?? DateTimeOffset.UtcNow,
-            job.Titles.Select(t => t.Title).ToList(), job.HeldFiles.ToDictionary(), job.ReviewData);
+            job.Titles.Select(t => t.Title).ToList(), job.HeldFiles.ToDictionary(), job.ReviewData, job.Placed);
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, FileName);
         File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(manifest, Json));
@@ -42,7 +43,7 @@ internal static class HeldJobStore
             if (m is null || m.Files.Count == 0 || !m.Files.Values.All(File.Exists)) continue;
 
             var titles = m.Titles.Where(t => m.Files.ContainsKey(t.Id)).Select(t => new PlannedTitle(t, string.Empty)).ToList();
-            yield return new RipJob(m.Device, m.DiscName, m.Root, titles)
+            var job = new RipJob(m.Device, m.DiscName, m.Root, titles)
             {
                 Id = m.Id,
                 HoldForReview = true,
@@ -53,6 +54,9 @@ internal static class HeldJobStore
                 DiscDoneAt = m.DiscDoneAt,
                 Step = "Waiting for you to check the names",
             };
+            // Files saved before an interruption, when the names were approved: not made again.
+            foreach (var placed in m.Placed ?? []) job.MarkPlaced(placed);
+            yield return job;
         }
     }
 

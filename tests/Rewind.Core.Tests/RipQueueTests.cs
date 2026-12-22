@@ -254,13 +254,70 @@ public class RipQueueTests : IDisposable
         Assert.False(Directory.Exists(job.HeldFolder));
     }
 
+    [Fact]
+    public async Task Closing_during_the_encodes_carries_on_from_the_first_unsaved_episode_next_time()
+    {
+        var targets = Enumerable.Range(1, 3).Select(n => Path.Combine(_root, "Show", "Season 01", $"Show S01E0{n}.mkv")).ToList();
+        var stuck = new StuckEncoder(encodeBeforeStuck: 1);
+        var job = new RipJob("/dev/sr0", "DISC", _root, [new PlannedTitle(T(0), targets[0])
+        {
+            SplitTargets = targets, Output = new OutputPlan(Transcode.RipOutput.Smaller, _root),
+        }]);
+        await using (var first = new RipQueue(new FakeRipper(), new RipQueueOptions
+        {
+            StartGap = TimeSpan.Zero, FreeSpace = _ => null, Splitter = new FakeSplitter(), Encoder = stuck,
+        }))
+        {
+            first.Enqueue(job);
+            await stuck.Stuck.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        } // REWIND closes in the middle of episode 2's encode.
+
+        Assert.Equal("smaller of part 1", File.ReadAllText(targets[0]));
+        Assert.False(File.Exists(targets[1]));
+
+        var encoder = new FakeEncoder();
+        await using var second = new RipQueue(new FakeRipper(), new RipQueueOptions
+        {
+            StartGap = TimeSpan.Zero, FreeSpace = _ => null, Splitter = new FakeSplitter(), Encoder = encoder,
+        });
+        var done = new TaskCompletionSource();
+        second.JobChanged += j => { if (j.State is RipJobState.Done or RipJobState.Failed) done.TrySetResult(); };
+        var resumed = Assert.Single(second.ResumeInterrupted([_root]));
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(RipJobState.Done, resumed.State);
+        Assert.Equal(["smaller of part 1", "smaller of part 2", "smaller of part 3"], targets.Select(File.ReadAllText));
+        Assert.Equal(2, encoder.Count);
+        Assert.Equal(3, resumed.SavedFiles.Count);
+        Assert.False(Directory.Exists(Path.Combine(_root, RipQueue.PartialFolderName)));
+    }
+
+    /// <summary>Encodes the first few files, then hangs until cancelled (REWIND being closed).</summary>
+    private sealed class StuckEncoder(int encodeBeforeStuck) : Transcode.IVideoEncoder
+    {
+        private int _count;
+        public TaskCompletionSource Stuck { get; } = new();
+
+        public async Task EncodeAsync(string input, string output, DiscType source, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _count) > encodeBeforeStuck)
+            {
+                Stuck.TrySetResult();
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            await File.WriteAllTextAsync(output, "smaller of " + await File.ReadAllTextAsync(input, cancellationToken), cancellationToken);
+        }
+    }
+
     private sealed class FakeEncoder : Transcode.IVideoEncoder
     {
+        public int Count;
         public DiscType? LastSource { get; private set; }
 
         public async Task EncodeAsync(string input, string output, DiscType source, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
             LastSource = source;
+            Interlocked.Increment(ref Count);
             progress?.Report(0.5);
             await File.WriteAllTextAsync(output, "smaller of " + await File.ReadAllTextAsync(input, cancellationToken), cancellationToken);
         }

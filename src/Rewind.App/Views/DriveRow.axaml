@@ -17,7 +17,10 @@
         <TextBlock Classes="muted small" Text="{Binding Place}" HorizontalAlignment="Right" />
       </StackPanel>
     </Grid>
-    <TextBlock Classes="small" Text="{Binding QueueStatus}" IsVisible="{Binding HasQueueStatus}" TextWrapping="Wrap" />
+    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasQueueStatus}">
+      <TextBlock Classes="small" Text="{Binding QueueStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Margin="10,0,0,0" Content="Rip again" Command="{Binding DoRipAgainCommand}" IsVisible="{Binding CanRipAgain}" />
+    </Grid>
     <ProgressBar Minimum="0" Maximum="100" Value="{Binding QueuePercent}" IsVisible="{Binding IsRipping}" />
   </StackPanel>
 </UserControl>

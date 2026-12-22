@@ -37,6 +37,16 @@ public sealed partial class DriveCardViewModel : ObservableObject
 
     public bool HasQueueStatus => QueueStatus is not null;
 
+    /// <summary>Set when auto-rip skipped this disc as already ripped: rips it anyway.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRipAgain))]
+    public partial Action? RipAgain { get; set; }
+
+    public bool CanRipAgain => RipAgain is not null;
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void DoRipAgain() => RipAgain?.Invoke();
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRipping))]
     public partial double QueuePercent { get; set; }

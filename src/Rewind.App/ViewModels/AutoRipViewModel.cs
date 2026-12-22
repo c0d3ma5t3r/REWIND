@@ -66,6 +66,9 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         // Discs read but not yet saved when REWIND last closed.
         foreach (var job in services.RipQueue.RestoreHeld([s.MoviesRoot, s.ShowsRoot]))
             OnJobChanged(job);
+        // Discs read whose files were still being encoded or copied: carry on where they stopped.
+        foreach (var job in services.RipQueue.ResumeInterrupted([s.MoviesRoot, s.ShowsRoot]))
+            AddLog($"Carrying on with {job.DiscName} after an interruption ({job.Placed.Count} file(s) were already saved).");
     }
 
     public DiscSession Session { get; }
@@ -348,6 +351,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         {
             _handled.Remove(d.Device);
             var card = Session.Drives.FirstOrDefault(c => c.Device == d.Device);
+            if (card is not null) card.RipAgain = null;
             if (card is { QueueStatus: not null } && !_services.RipQueue.IsDriveBusy(d.Device) && IsOn)
                 card.QueueStatus = d.Media.Kind == MediaKind.None ? "Ready for the next disc" : null;
         }
@@ -367,15 +371,30 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     /// Plans a disc (a TV disc from where the last one ended), queues it, and moves the next episode on.
     /// Discs are numbered in the order their scans finish, so insert them in order.
     /// </summary>
-    private async Task QueueDiscAsync(DriveCardViewModel card, DiscInfo disc)
+    private async Task QueueDiscAsync(DriveCardViewModel card, DiscInfo disc, bool force = false)
     {
         await _planning.WaitAsync();
         try
         {
-            if (_history.Find(disc) is { } before)
+            if (!force)
             {
-                Skip(card, disc.DisplayName, $"already ripped on {before.At.LocalDateTime:MMM d, HH:mm}. To rip it again, turn auto-rip off and rip it below");
-                return;
+                var check = _history.Check(disc, id => Inbox.Any(i => i.Job.Id == id));
+                var when = check.Entry?.At.LocalDateTime.ToString("MMM d, HH:mm", CultureInfo.CurrentCulture);
+                switch (check.Status)
+                {
+                    case RipHistoryStatus.StillSaved:
+                        Skip(card, disc, $"already ripped on {when}, and its files are still there");
+                        return;
+                    case RipHistoryStatus.WaitingForReview:
+                        Skip(card, disc, "already read; it is waiting on the review list", offerRipAgain: false);
+                        return;
+                    case RipHistoryStatus.LibraryUnreachable:
+                        Skip(card, disc, $"ripped on {when}, but its library folder can't be reached to check its files (is the NAS mounted?)");
+                        return;
+                    case RipHistoryStatus.Rip when check.Missing > 0:
+                        AddLog($"{card.Device}: {disc.DisplayName} was ripped on {when}, but {check.Missing} of its files are gone; ripping it again.");
+                        break;
+                }
             }
 
             var s = _services.Settings;
@@ -469,6 +488,28 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         if (EjectWhenDone) _ = EjectAsync(card.Device);
     }
 
+    /// <summary>A disc read before: it stays in the drive with a Rip again button, unless it waits for review.</summary>
+    private void Skip(DriveCardViewModel card, DiscInfo disc, string why, bool offerRipAgain = true)
+    {
+        Skipped++;
+        AddLog($"{card.Device}: skipped {disc.DisplayName}: {why}.");
+        card.QueueStatus = $"Skipped: {why}";
+        if (!offerRipAgain)
+        {
+            if (EjectWhenDone) _ = EjectAsync(card.Device);
+            return;
+        }
+        card.RipAgain = () =>
+        {
+            card.RipAgain = null;
+            card.QueueStatus = null;
+            _ = QueueDiscAsync(card, disc, force: true);
+        };
+    }
+
+    /// <summary>A held rip was discarded: its disc is ripped again when it is next inserted.</summary>
+    internal void Forget(RipJob job) => _history.Forget(job.Id);
+
     private void OnJobChanged(RipJob job)
     {
         UpdateInbox(job);
@@ -478,6 +519,8 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             if (job.State == RipJobState.Done)
             {
                 Saved++;
+                _history.Saved(job.Id, job.SavedFiles,
+                    job.Titles.Select(t => t.Output.LosslessRoot).OfType<string>().Prepend(job.Root).Distinct(StringComparer.Ordinal).ToList());
                 AddLog($"Saved {job.DiscName} as {RipQueue.DescribeOutput(job.Titles.Select(t => t.Output.Mode))}: {string.Join(", ", job.SavedFiles.Select(Path.GetFileName))}.");
             }
             else
@@ -540,7 +583,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         if (ok)
         {
             AddLog($"{job.Device}: finished reading {job.DiscName}" + (job.IsHeld ? "; its names are waiting for review." : "."));
-            if (_discs.TryRemove(job, out var disc)) _history.Add(disc);
+            if (_discs.TryRemove(job, out var disc)) _history.Add(disc, job.Id);
         }
 
         if (card is not null)
