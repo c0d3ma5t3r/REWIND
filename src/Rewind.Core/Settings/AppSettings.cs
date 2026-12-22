@@ -15,6 +15,14 @@ public sealed class AppSettings
     /// </summary>
     public Naming.EpisodeFileStyle EpisodeStyle { get; set; } = Naming.EpisodeFileStyle.TitleThenCode;
 
+    /// <summary>
+    /// Draw the window with the graphics card (OpenGL) instead of the CPU. Off by default: with some
+    /// drivers (NVIDIA on X11 seen) the window's OpenGL surface is lost while the screen is locked and
+    /// the window stays blank. The CPU draws REWIND's screens easily; video plays in mpv either way.
+    /// Takes effect at the next start.
+    /// </summary>
+    public bool GpuRendering { get; set; }
+
     /// <summary>Titles shorter than this are hidden on the Drives and Rip screens.</summary>
     public int MinTitleMinutes { get; set; } = 10;
 

@@ -180,6 +180,14 @@ One run undoes `install-appimage.sh`, in three steps that can also be run alone
 - **A downloaded AppImage** is one file: run it with `--uninstall` if you added a menu entry, then
   delete it.
 
+### Blank window
+
+If REWIND's window goes blank (only the title bar shows) after the screen was locked, the graphics
+driver lost the window's OpenGL surface; NVIDIA on X11 does this. REWIND draws with the CPU by default
+to avoid it. **Settings › Display and log** can switch to the graphics card, and `REWIND_RENDERING=gpu`
+or `software` overrides that setting for one run. Each run logs to `~/.local/state/rewind/rewind.log`
+(the run before in `rewind.log.1`), including any error that left no window to read it in.
+
 ### Drive access
 
 - **sg kernel module:** MakeMKV reaches drives through the Linux SCSI generic driver, so the `sg`
