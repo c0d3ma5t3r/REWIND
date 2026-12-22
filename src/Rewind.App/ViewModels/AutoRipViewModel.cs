@@ -26,6 +26,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
 {
     private readonly AppServices _services;
     private readonly RipHistory _history = RipHistory.Default();
+    private readonly SessionProgress _progress = SessionProgress.Default();
 
     /// <summary>The disc each drive was last queued for, so one disc is ripped once; cleared when the tray empties.</summary>
     private readonly Dictionary<string, DiscMedia> _handled = new(StringComparer.Ordinal);
@@ -63,6 +64,9 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         services.RipQueue.JobChanged += job => Dispatcher.UIThread.Post(() => OnJobChanged(job));
         services.RipQueue.DiscFinished += job => Dispatcher.UIThread.Post(() => _ = OnDiscFinishedAsync(job));
 
+        _progress.Changed += () => Dispatcher.UIThread.Post(RefreshProgress);
+        RefreshProgress();
+
         // Discs read but not yet saved when REWIND last closed.
         foreach (var job in services.RipQueue.RestoreHeld([s.MoviesRoot, s.ShowsRoot]))
             OnJobChanged(job);
@@ -72,6 +76,27 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     }
 
     public DiscSession Session { get; }
+
+    /// <summary>Each disc of the session (a box set, say) by show, and where it is up to. Kept across restarts.</summary>
+    public ObservableCollection<ProgressGroupViewModel> Progress { get; } = new();
+
+    public bool HasProgress => Progress.Count > 0;
+
+    private void RefreshProgress()
+    {
+        var groups = _progress.All.GroupBy(d => d.Group).OrderByDescending(g => g.Max(d => d.At)).ToList();
+        Progress.Clear();
+        foreach (var g in groups)
+        {
+            var next = IsTv && SeriesTitle.Length > 0 && g.Key.StartsWith(SeriesTitle, StringComparison.OrdinalIgnoreCase)
+                ? $"Next disc starts at S{NextSeasonValue:00}E{NextEpisodeValue:00}" : null;
+            Progress.Add(new ProgressGroupViewModel(g.Key, next, g.Select(d => new ProgressDiscRow(d)).ToList()));
+        }
+        OnPropertyChanged(nameof(HasProgress));
+    }
+
+    [RelayCommand]
+    private void ClearProgress() => _progress.Clear();
 
     /// <summary>What happened, newest first.</summary>
     public ObservableCollection<string> Log { get; } = new();
@@ -220,6 +245,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     private void ShowEdited()
     {
         if (!_loaded) return;
+        RefreshProgress();
         var s = _services.Settings;
         s.BatchSeriesTitle = SeriesTitle.Trim();
         s.BatchSeriesYear = ParseInt(SeriesYear);
@@ -315,7 +341,11 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     }
 
     /// <summary>A rip started by hand on the Rip screen: noted so the same disc is recognised later.</summary>
-    public void Track(RipJob job, DiscInfo disc) => _discs[job] = disc;
+    public void Track(RipJob job, DiscInfo disc)
+    {
+        _discs[job] = disc;
+        _progress.Update(job);
+    }
 
     [RelayCommand]
     private void ClearLog()
@@ -430,6 +460,10 @@ public sealed partial class AutoRipViewModel : ViewModelBase
 
             _discs[job] = disc;
             _services.RipQueue.Enqueue(job);
+            _progress.Update(job, notes.Kind == LibraryKind.TvShow ? notes.SeriesTitle : "Movies",
+                notes.Kind == LibraryKind.TvShow && notes.Episodes.Count > 0
+                    ? notes.Episodes.Count == 1 ? notes.Episodes[0].Code : $"{notes.Episodes[0].Code}–{notes.Episodes[^1].Code}"
+                    : notes.MovieTitle);
             var what = notes.Kind == LibraryKind.TvShow && notes.Episodes.Count > 0
                 ? $"{notes.SeriesTitle} {notes.Episodes[0].Code}–{notes.Episodes[^1].Code}"
                 : notes.MovieTitle;
@@ -513,6 +547,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     private void OnJobChanged(RipJob job)
     {
         UpdateInbox(job);
+        _progress.UpdateIfListed(job);
 
         if (job.State is RipJobState.Done or RipJobState.Failed && _counted.Add(job))
         {
