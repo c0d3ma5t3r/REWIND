@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Rewind.App.Controls;
 using Rewind.App.Services;
 using Rewind.Core.Drives;
 using Rewind.Core.Keys;
@@ -32,29 +33,33 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
         NavItems =
         [
-            new NavItem("drives", "Drives", drives),
-            new NavItem("rip", "Rip", rip),
-            new NavItem("player", "Player", player),
-            new NavItem("library", "Library", library),
-            new NavItem("burn", "Burn", new PlaceholderViewModel("Burn to disc",
-                "Writes files to a blank DVD or BD as a data disc, a video DVD or a video Blu-ray, checking that they fit first.",
-                "Milestone 7")),
-            new NavItem("updates", "Updates", updates),
-            new NavItem("settings", "Settings", settings),
+            new NavItem("drives", "Drives", Icons.Drives, drives),
+            new NavItem("rip", "Rip", Icons.Rip, rip),
+            new NavItem("library", "Library", Icons.Library, library),
+            new NavItem("player", "Player", Icons.Play, player),
+            new NavItem("burn", "Burn", Icons.Burn, new PlaceholderViewModel("Burn", "Burn files to a new disc",
+                "As a data disc, a video DVD or a video Blu-ray.")),
+            // The rail puts the last two at the bottom (RailPanel.BottomCount in MainWindow.axaml).
+            new NavItem("updates", "Updates", Icons.Refresh, updates),
+            new NavItem("settings", "Settings", Icons.Settings, settings),
         ];
         SelectedNav = NavItems[0];
-        var updatesNav = NavItems.First(n => n.Key == "updates");
-        void Badge(int n) => updatesNav.Badge = n > 0 ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
-        Badge(updates.UpdateCount);
-        updates.UpdateCountChanged += Badge;
+        SetBadge("updates", updates.UpdateCount);
+        updates.UpdateCountChanged += n => SetBadge("updates", n);
+        SetBadge("rip", autoRip.Inbox.Count);
+        autoRip.Inbox.CollectionChanged += (_, _) => SetBadge("rip", autoRip.Inbox.Count);
 
         Session.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(DiscSession.DrivesSummary)) OnPropertyChanged(nameof(DrivesSummary));
         };
         Session.Drives.CollectionChanged += (_, _) => _ = CheckAccessAsync();
-        services.DriveMonitor.ScanFailed += ex => Dispatcher.UIThread.Post(() => ToolsSummary = $"Drive scan failed: {ex.Message}");
+        services.DriveMonitor.ScanFailed += ex => Dispatcher.UIThread.Post(() => DriveScanProblem = $"Drive scan failed: {ex.Message}");
+        services.DriveMonitor.DrivesChanged += _ => Dispatcher.UIThread.Post(() => DriveScanProblem = null);
     }
+
+    private void SetBadge(string key, int count) =>
+        NavItems.First(n => n.Key == key).Badge = count > 0 ? count.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
 
     private readonly SettingsViewModel _settingsPage;
     private readonly UpdatesViewModel _updatesPage;
@@ -79,8 +84,33 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty] public partial string ToolsSummary { get; set; } = "Checking tools…";
     [ObservableProperty] public partial string ToolsHealth { get; set; } = string.Empty;
+    [ObservableProperty] public partial string? DriveScanProblem { get; set; }
+
+    /// <summary>Null until the tools have been looked for.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsAttention), nameof(StatusLabel))]
+    public partial bool? ToolsMissing { get; set; }
     [ObservableProperty] public partial string MakeMkvKeyText { get; set; } = string.Empty;
-    [ObservableProperty] public partial bool MakeMkvKeyFound { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsAttention), nameof(StatusLabel))]
+    public partial bool MakeMkvKeyFound { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsAttention), nameof(StatusLabel))]
+    public partial bool IsCheckingKeys { get; set; }
+
+    /// <summary>The dot at the foot of the rail: green while everything REWIND needs is there. Its details open on a click.</summary>
+    public bool NeedsAttention => DriveScanProblem is not null || ToolsMissing == true || (ToolsMissing is not null && !IsCheckingKeys && !MakeMkvKeyFound);
+
+    public string StatusLabel => NeedsAttention ? "Check" : ToolsMissing is null || (IsCheckingKeys && !MakeMkvKeyFound) ? "Starting" : "Ready";
+
+    partial void OnDriveScanProblemChanged(string? value)
+    {
+        OnPropertyChanged(nameof(NeedsAttention));
+        OnPropertyChanged(nameof(StatusLabel));
+    }
+
     [ObservableProperty] public partial string KeyDbText { get; set; } = string.Empty;
     [ObservableProperty] public partial string? KeyStatus { get; set; }
     [ObservableProperty] public partial string? AccessProblem { get; set; }
@@ -105,6 +135,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     /// </summary>
     private async Task UpdateKeysAsync(bool force)
     {
+        IsCheckingKeys = true;
         KeyStatus = "Checking keys…";
         var report = await Task.Run(() => new KeySetup(_services.Http, _services.Settings).RunAsync(force));
         try { _services.SaveSettings(); }
@@ -116,6 +147,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             ? string.Join(" ", report.Errors)
             : string.Join(". ", new[] { report.BetaKey, report.KeyDb }.OfType<string>()) is { Length: > 0 } ok ? ok : null;
         RefreshKeys();
+        IsCheckingKeys = false;
         _settingsPage.RefreshKeyDetails();
         _updatesPage.RefreshKeys();
         _settingsPage.Message = KeyStatus;
@@ -159,8 +191,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         // HandBrakeCLI only makes the smaller copies: while lossless rips are chosen, it is not "missing".
         var encodes = _services.Settings.RipOutput != Rewind.Core.Transcode.RipOutput.Lossless;
         all.AddRange(probes.Select(t => t.Name == "HandBrakeCLI" && !encodes ? t with { NotNeededYet = true } : t));
-        ToolsSummary = string.Join("   ", all.Select(t => t.Summary));
+        ToolsSummary = string.Join(Environment.NewLine, all.Select(t => t.Summary));
         var missing = all.Where(t => t.IsMissing).Select(t => t.Name).ToList();
+        ToolsMissing = missing.Count > 0;
         ToolsHealth = missing.Count == 0 ? "All tools found" : $"Missing: {string.Join(", ", missing)}";
     }
 

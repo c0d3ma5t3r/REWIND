@@ -1,47 +1,35 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Rewind.App.ViewModels"
+             xmlns:c="using:Rewind.App.Controls"
+             xmlns:views="using:Rewind.App.Views"
              x:Class="Rewind.App.Views.DrivesView"
              x:DataType="vm:DrivesViewModel">
-  <StackPanel Spacing="20">
+  <StackPanel Spacing="18">
     <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Rescan" Command="{Binding RescanCommand}" VerticalAlignment="Bottom" />
-      <StackPanel Spacing="4">
-        <TextBlock Classes="h1" Text="Drives" />
-        <TextBlock Classes="muted" Text="Plug in a drive or insert a disc and it appears here." />
-      </StackPanel>
+      <Button DockPanel.Dock="Right" Classes="sq" Command="{Binding RescanCommand}" ToolTip.Tip="Look for drives and read the disc again" AutomationProperties.Name="Rescan"><c:Icon Data="{x:Static c:Icons.Refresh}" /></Button>
+      <TextBlock Classes="h1" Text="Drives" />
     </DockPanel>
 
-    <TextBlock Classes="muted" IsVisible="{Binding !Session.Drives.Count}"
-               Text="No optical drives found. Connect a USB Blu-ray or DVD drive." />
+    <Border Classes="card" Padding="30" IsVisible="{Binding !Session.Drives.Count}">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="h2" Text="No optical drives" />
+        <TextBlock Classes="muted" Text="Connect a USB Blu-ray or DVD drive." />
+      </StackPanel>
+    </Border>
 
     <ItemsControl ItemsSource="{Binding Session.Drives}">
       <ItemsControl.ItemsPanel>
-        <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+        <ItemsPanelTemplate>
+          <UniformGrid Columns="{Binding Session.DriveColumns}" ColumnSpacing="14" RowSpacing="14" />
+        </ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:DriveCardViewModel">
-          <Button Classes="tile" Classes.selected="{Binding IsSelected}" Margin="0,0,16,16"
+          <Button Classes="tile" Classes.selected="{Binding IsSelected}"
                   Command="{Binding $parent[ItemsControl].((vm:DrivesViewModel)DataContext).SelectCommand}"
                   CommandParameter="{Binding}">
-            <StackPanel Spacing="10">
-              <DockPanel>
-                <Border DockPanel.Dock="Right" Classes="badge" Classes.blue="{Binding IsUsb}">
-                  <TextBlock Text="{Binding BusLabel}" />
-                </Border>
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
-              </DockPanel>
-              <TextBlock Classes="mono" Text="{Binding Device}" Foreground="{DynamicResource MutedBrush}" />
-              <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="{Binding MediaText}" FontWeight="SemiBold"
-                             Classes.warn="{Binding IsBlank}" />
-                  <TextBlock Classes="muted" Text="{Binding Detail}" />
-                  <TextBlock Text="{Binding QueueStatus}" IsVisible="{Binding HasQueueStatus}" TextTrimming="CharacterEllipsis" />
-                  <ProgressBar Minimum="0" Maximum="100" Value="{Binding QueuePercent}" IsVisible="{Binding IsRipping}" />
-                </StackPanel>
-              </Border>
-            </StackPanel>
+            <views:DriveRow />
           </Button>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
@@ -49,79 +37,72 @@
 
     <TextBlock Classes="error" Text="{Binding ActionMessage}" IsVisible="{Binding ActionMessage, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" />
 
-    <!-- Selected video disc -->
-    <Border Classes="card" Padding="20" IsVisible="{Binding Session.SelectedIsVideo}">
-      <StackPanel Spacing="14">
-        <DockPanel>
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-            <Button Content="Eject" Command="{Binding EjectCommand}" />
-            <Button Content="Rip…" Command="{Binding GoRipCommand}" IsEnabled="{Binding Session.HasDisc}" />
-            <Button Classes="pri" Content="Play main feature" Command="{Binding PlayMainCommand}" />
+    <!-- The selected drive's video disc -->
+    <Border Classes="card" Padding="30,28" IsVisible="{Binding Session.SelectedIsVideo}">
+      <StackPanel Spacing="22">
+        <Grid ColumnDefinitions="Auto,*">
+          <c:DiscArt />
+          <StackPanel Grid.Column="1" Margin="32,0,0,0" Spacing="6" VerticalAlignment="Center">
+            <TextBlock Classes="hero" Text="{Binding Session.DiscName}" />
+            <TextBlock Classes="muted" Text="{Binding Session.DiscSummary}" />
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,12,0,0">
+              <Button Classes="pri" Command="{Binding PlayMainCommand}" ToolTip.Tip="Play the main feature"><StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Play}" /><TextBlock Text="Play" VerticalAlignment="Center" /></StackPanel></Button>
+              <Button Command="{Binding GoRipCommand}" IsEnabled="{Binding Session.HasDisc}"><StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Rip}" /><TextBlock Text="Rip" VerticalAlignment="Center" /></StackPanel></Button>
+              <Button Classes="sq" Command="{Binding EjectCommand}" ToolTip.Tip="Eject the disc" AutomationProperties.Name="Eject the disc"><c:Icon Data="{x:Static c:Icons.Eject}" /></Button>
+            </StackPanel>
           </StackPanel>
-          <StackPanel Spacing="2">
-            <TextBlock Classes="lbl">
-              <Run Text="TITLES ON " /><Run Text="{Binding Session.DiscName}" />
-            </TextBlock>
-            <TextBlock Classes="muted" IsVisible="{Binding Session.HasDisc}">
-              <Run Text="Longest title = main feature. Short titles hidden: " /><Run Text="{Binding Session.HiddenCount}" />
-            </TextBlock>
-          </StackPanel>
-        </DockPanel>
+        </Grid>
 
-        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding Session.IsScanning}">
-          <ProgressBar IsIndeterminate="True" Width="160" />
-          <TextBlock Classes="muted" Text="Reading the disc with makemkvcon…" />
+        <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding Session.IsScanning}">
+          <ProgressBar IsIndeterminate="True" Width="160" VerticalAlignment="Center" />
+          <TextBlock Classes="muted" Text="Reading the disc…" />
         </StackPanel>
-        <TextBlock Classes="error" Text="{Binding Session.ScanError}" TextWrapping="Wrap"
-                   IsVisible="{Binding Session.ScanError, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        <SelectableTextBlock Classes="muted mono" Text="{Binding Session.ScanDetails}" TextWrapping="Wrap"
-                             IsVisible="{Binding Session.ScanDetails, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <TextBlock Classes="error" Text="{Binding Session.ScanError}" TextWrapping="Wrap" IsVisible="{Binding Session.ScanError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <SelectableTextBlock Classes="muted mono" Text="{Binding Session.ScanDetails}" TextWrapping="Wrap" IsVisible="{Binding Session.ScanDetails, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-        <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True"
-                IsVisible="{Binding Session.HasDisc}">
-          <StackPanel>
-            <Grid ColumnDefinitions="80,*,120,120,100" Background="{DynamicResource HeaderRowBrush}">
-              <TextBlock Grid.Column="0" Classes="lbl" Text="TITLE" Margin="14,10" />
-              <TextBlock Grid.Column="1" Classes="lbl" Text="SOURCE" Margin="14,10" />
-              <TextBlock Grid.Column="2" Classes="lbl" Text="LENGTH" Margin="14,10" />
-              <TextBlock Grid.Column="3" Classes="lbl" Text="SIZE" Margin="14,10" />
-              <TextBlock Grid.Column="4" Classes="lbl" Text="CHAPTERS" Margin="14,10" />
-            </Grid>
-            <ItemsControl ItemsSource="{Binding Session.VisibleTitles}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:TitleRowViewModel">
-                  <Border BorderBrush="{DynamicResource RowBorderBrush}" BorderThickness="0,1,0,0">
-                    <Grid ColumnDefinitions="80,*,120,120,100">
-                      <TextBlock Grid.Column="0" Classes="mono" Text="{Binding Number}" Margin="14,12" VerticalAlignment="Center" />
-                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="14,10" VerticalAlignment="Center">
-                        <Border Classes="badge blue" IsVisible="{Binding IsMain}"><TextBlock Text="Main feature" /></Border>
-                        <TextBlock Classes="muted mono" Text="{Binding Source}" VerticalAlignment="Center" />
-                      </StackPanel>
-                      <TextBlock Grid.Column="2" Text="{Binding Length}" Margin="14,12" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="3" Text="{Binding Size}" Margin="14,12" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="4" Text="{Binding Chapters}" Margin="14,12" VerticalAlignment="Center" />
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+        <StackPanel IsVisible="{Binding Session.HasDisc}">
+          <Grid ColumnDefinitions="2*,*,*,*" Margin="0,0,0,8">
+            <TextBlock Grid.Column="0" Classes="lbl" Text="Title" Margin="12,0" />
+            <TextBlock Grid.Column="1" Classes="lbl" Text="Length" />
+            <TextBlock Grid.Column="2" Classes="lbl" Text="Size" />
+            <TextBlock Grid.Column="3" Classes="lbl" Text="Chapters" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Session.VisibleTitles}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TitleRowViewModel">
+                <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Background="Transparent" ToolTip.Tip="{Binding Source}">
+                  <Grid ColumnDefinitions="2*,*,*,*" MinHeight="42">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" Margin="12,0">
+                      <TextBlock Text="{Binding Number}" FontWeight="Medium" VerticalAlignment="Center" />
+                      <Border Classes="badge" IsVisible="{Binding IsMain}" ToolTip.Tip="The longest title is taken as the main feature"><TextBlock Text="Main" /></Border>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Length}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding Size}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Text="{Binding Chapters}" VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0" IsVisible="{Binding Session.HiddenCount}">
+            <CheckBox IsChecked="{Binding Session.ShowShortTitles}">
+              <TextBlock><Run Text="Show short titles (" /><Run Text="{Binding Session.HiddenCount, Mode=OneWay}" /><Run Text=")" /></TextBlock>
+            </CheckBox>
+            <c:InfoTip Text="Set what counts as short in Settings, Tracks." />
           </StackPanel>
-        </Border>
-        <CheckBox Content="Show short titles" IsChecked="{Binding Session.ShowShortTitles}" IsVisible="{Binding Session.HasDisc}" />
+        </StackPanel>
       </StackPanel>
     </Border>
 
     <!-- Blank media -->
-    <Border Classes="card" Padding="20" IsVisible="{Binding Session.SelectedIsBlank}">
-      <DockPanel>
-        <Button DockPanel.Dock="Right" Classes="pri" Content="Burn to this disc…" Command="{Binding GoBurnCommand}" />
-        <StackPanel Spacing="4">
-          <TextBlock FontWeight="SemiBold">
-            <Run Text="{Binding Session.Selected.MediaText}" /><Run Text=" in " /><Run Text="{Binding Session.Selected.Device}" />
-          </TextBlock>
-          <TextBlock Classes="muted" Text="Burning arrives in a later milestone." />
+    <Border Classes="card" Padding="30,28" IsVisible="{Binding Session.SelectedIsBlank}">
+      <Grid ColumnDefinitions="Auto,*">
+        <c:DiscArt IsBlank="True" />
+        <StackPanel Grid.Column="1" Margin="32,0,0,0" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Classes="hero" Text="{Binding Session.Selected.MediaText}" />
+          <Border Classes="badge"><TextBlock Text="Burning comes later" /></Border>
         </StackPanel>
-      </DockPanel>
+      </Grid>
     </Border>
   </StackPanel>
 </UserControl>

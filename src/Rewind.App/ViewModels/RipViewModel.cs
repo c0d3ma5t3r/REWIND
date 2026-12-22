@@ -94,7 +94,7 @@ public sealed partial class RipViewModel : ViewModelBase
 
     /// <summary>Lossless, a smaller HEVC copy, or both; starts at the Settings choice.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OutputLossless), nameof(OutputSmaller), nameof(OutputBoth), nameof(BothNote))]
+    [NotifyPropertyChangedFor(nameof(OutputLossless), nameof(OutputSmaller), nameof(OutputBoth), nameof(OutputNote))]
     public partial RipOutput Output { get; set; }
 
     public bool OutputLossless
@@ -115,11 +115,19 @@ public sealed partial class RipViewModel : ViewModelBase
         set { if (value) Output = RipOutput.Both; else OnPropertyChanged(); }
     }
 
-    public string SmallerNote => Session.Disc?.Type == DiscType.Dvd
+    /// <summary>What the chosen output means for this disc.</summary>
+    public string OutputNote => Output switch
+    {
+        RipOutput.Lossless => FormatNote,
+        RipOutput.Smaller => SmallerNote,
+        _ => $"{BothNote}. {SmallerNote}",
+    };
+
+    private string SmallerNote => Session.Disc?.Type == DiscType.Dvd
         ? "HEVC 10-bit, deinterlaced · about half the size · often under an hour"
         : "HEVC 10-bit · about a quarter to a third of the size · takes hours per movie";
 
-    public string BothNote => $"Smaller copy in {Path.GetFileName(Path.TrimEndingDirectorySeparator(Root))}, lossless in {Path.GetFileName(LosslessRoot)}";
+    private string BothNote => $"Smaller copy in {Path.GetFileName(Path.TrimEndingDirectorySeparator(Root))}, lossless in {Path.GetFileName(LosslessRoot)}";
 
     /// <summary>Where lossless copies go when ripping both: the Settings folder, or "(lossless)" beside a folder picked here.</summary>
     private string LosslessRoot
@@ -133,7 +141,7 @@ public sealed partial class RipViewModel : ViewModelBase
         }
     }
 
-    public string FormatNote => Session.Disc?.Type == DiscType.Dvd
+    private string FormatNote => Session.Disc?.Type == DiscType.Dvd
         ? "MPEG-2 kept, all chosen tracks"
         : "No quality loss, all chosen tracks";
 
@@ -164,7 +172,7 @@ public sealed partial class RipViewModel : ViewModelBase
                 UpdatePreview();
                 break;
             case nameof(Root):
-                OnPropertyChanged(nameof(BothNote));
+                OnPropertyChanged(nameof(OutputNote));
                 UpdatePreview();
                 UpdateFreeSpace();
                 break;
@@ -197,7 +205,7 @@ public sealed partial class RipViewModel : ViewModelBase
         var s = _services.Settings;
         Root = IsTv ? s.ShowsRoot : s.MoviesRoot;
         Output = s.RipOutput;
-        OnPropertyChanged(nameof(BothNote));
+        OnPropertyChanged(nameof(OutputNote));
         UpdatePreview();
     }
 
@@ -326,7 +334,7 @@ public sealed partial class RipViewModel : ViewModelBase
             t.PropertyChanged += OnTitleChecked;
         }
         OnPropertyChanged(nameof(FormatName));
-        OnPropertyChanged(nameof(FormatNote));
+        OnPropertyChanged(nameof(OutputNote));
         UpdateTracks();
         UpdatePreview();
         UpdateFreeSpace();

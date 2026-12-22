@@ -39,9 +39,6 @@ public sealed partial class DrivesViewModel : ViewModelBase
     private void GoRip() => _navigate("rip");
 
     [RelayCommand]
-    private void GoBurn() => _navigate("burn");
-
-    [RelayCommand]
     private async Task Eject()
     {
         if (Session.Selected is not { } card) return;

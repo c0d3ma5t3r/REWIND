@@ -13,16 +13,18 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
 {
     public LibraryItem Item { get; } = item;
     public string Name => Item.DisplayName;
-    public string Group => Item.Group;
-    public string KindLabel => Item.Kind switch
+
+    /// <summary>The file within its movie or series: "S01E02", "Movie", or an extra's name.</summary>
+    public string ShortName => Item switch
     {
-        LibraryItemKind.Movie => "Movie",
-        LibraryItemKind.Episode => "Episode",
-        _ => "Extra",
+        { Kind: LibraryItemKind.Episode, Season: { } s, Episode: { } e } => string.Create(CultureInfo.InvariantCulture, $"S{s:00}E{e:00}"),
+        { Kind: LibraryItemKind.Movie } => "Movie",
+        _ => Item.Title,
     };
+
+    public string FileName => Path.GetFileName(Item.Path);
     public string SizeText => FormatSize(Item.SizeBytes);
     public string Folder => Path.GetDirectoryName(Item.Path) ?? string.Empty;
-    public string Added => Item.ModifiedUtc.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.CurrentCulture);
 
     [ObservableProperty] public partial string? Details { get; set; }
 
@@ -37,8 +39,9 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
 }
 
 /// <summary>
-/// The Library screen: the files in the Movies and Shows folders, recognised from their Jellyfin
-/// names, with ffprobe's details for the selected one, and Play (in the Player) and Open folder.
+/// The Library screen: a cover for each movie and series in the Movies and Shows folders, recognised
+/// from their Jellyfin names. The chosen one lists its files, with ffprobe's details for the selected
+/// file, Play (in the Player) and Open folder.
 /// </summary>
 public sealed partial class LibraryViewModel : ViewModelBase
 {
@@ -46,6 +49,8 @@ public sealed partial class LibraryViewModel : ViewModelBase
     private readonly PlayerViewModel _player;
     private readonly Action<string> _navigate;
     private List<LibraryItemViewModel> _all = [];
+    private List<LibraryTitleViewModel> _titles = [];
+    private int _columns = 4;
     private CancellationTokenSource? _scan;
 
     public LibraryViewModel(AppServices services, PlayerViewModel player, Action<string> navigate)
@@ -55,7 +60,9 @@ public sealed partial class LibraryViewModel : ViewModelBase
         _navigate = navigate;
     }
 
-    public ObservableCollection<LibraryItemViewModel> Items { get; } = [];
+    public ObservableCollection<LibraryRow> Rows { get; } = [];
+
+    [ObservableProperty] public partial LibraryTitleViewModel? SelectedTitle { get; set; }
 
     [ObservableProperty] public partial LibraryItemViewModel? Selected { get; set; }
     [ObservableProperty] public partial string Filter { get; set; } = string.Empty;
@@ -63,17 +70,77 @@ public sealed partial class LibraryViewModel : ViewModelBase
     [ObservableProperty] public partial bool IsScanning { get; set; }
     [ObservableProperty] public partial string? Message { get; set; }
 
-    public bool HasSelection => Selected is not null;
+    /// <summary>The chosen title's files, for the list beside the covers.</summary>
+    [ObservableProperty] public partial IReadOnlyList<LibraryItemViewModel> SelectedFiles { get; set; } = [];
+
+    /// <summary>The list's selection. A list clears it whenever its files are swapped, which must not clear <see cref="Selected"/>.</summary>
+    public LibraryItemViewModel? ListSelection
+    {
+        get => Selected;
+        set { if (value is not null) Selected = value; }
+    }
+
+    public bool HasSelection => SelectedTitle is not null;
     public bool IsEmpty => !IsScanning && _all.Count == 0;
-    public string Roots => $"{_services.Settings.MoviesRoot}  ·  {_services.Settings.ShowsRoot}";
+    public string Roots => $"From {_services.Settings.MoviesRoot} and {_services.Settings.ShowsRoot}. Change the folders in Settings.";
+
+    /// <summary>All, movies or shows.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAll), nameof(ShowMovies), nameof(ShowShows))]
+    public partial bool? OnlyShows { get; set; }
+
+    public bool ShowAll
+    {
+        get => OnlyShows is null;
+        set { if (value) OnlyShows = null; }
+    }
+
+    public bool ShowMovies
+    {
+        get => OnlyShows == false;
+        set { if (value) OnlyShows = false; }
+    }
+
+    public bool ShowShows
+    {
+        get => OnlyShows == true;
+        set { if (value) OnlyShows = true; }
+    }
+
+    /// <summary>Covers side by side; the view sets it from its width.</summary>
+    public int Columns
+    {
+        get => _columns;
+        set
+        {
+            if (value < 1 || !SetProperty(ref _columns, value)) return;
+            ApplyFilter();
+        }
+    }
 
     partial void OnFilterChanged(string value) => ApplyFilter();
 
+    partial void OnOnlyShowsChanged(bool? value) => ApplyFilter();
+
+    partial void OnSelectedTitleChanged(LibraryTitleViewModel? oldValue, LibraryTitleViewModel? newValue)
+    {
+        if (oldValue is not null) oldValue.IsSelected = false;
+        if (newValue is not null) newValue.IsSelected = true;
+        OnPropertyChanged(nameof(HasSelection));
+        SelectedFiles = newValue?.Files ?? [];
+        // Refreshing keeps the chosen episode when it is still there.
+        if (newValue is null || Selected is null || !newValue.Files.Contains(Selected)) Selected = newValue?.Files[0];
+        OnPropertyChanged(nameof(ListSelection));
+    }
+
     partial void OnSelectedChanged(LibraryItemViewModel? value)
     {
-        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(ListSelection));
         if (value is { Probed: false }) _ = ProbeAsync(value);
     }
+
+    [RelayCommand]
+    private void Choose(LibraryTitleViewModel title) => SelectedTitle = title;
 
     /// <summary>Scans the library folders again (each time the screen is opened, and on Refresh).</summary>
     [RelayCommand]
@@ -91,6 +158,8 @@ public sealed partial class LibraryViewModel : ViewModelBase
             // Keep details already read for files that did not change.
             var old = _all.ToDictionary(i => i.Item.Path);
             _all = items.Select(i => old.TryGetValue(i.Path, out var o) && o.Item == i ? o : new LibraryItemViewModel(i)).ToList();
+            var byPath = _all.ToDictionary(i => i.Item.Path);
+            _titles = LibraryTitle.Group(items).Select(t => new LibraryTitleViewModel(t, t.Files.Select(f => byPath[f.Path]).ToList())).ToList();
             var movies = items.Count(i => i.Kind == LibraryItemKind.Movie);
             var episodes = items.Count(i => i.Kind == LibraryItemKind.Episode);
             var extras = items.Count(i => i.Kind == LibraryItemKind.Extra);
@@ -113,12 +182,15 @@ public sealed partial class LibraryViewModel : ViewModelBase
 
     private void ApplyFilter()
     {
-        var keep = Selected;
         var words = Filter.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        Items.Clear();
-        foreach (var i in _all.Where(i => words.All(w => i.Name.Contains(w, StringComparison.OrdinalIgnoreCase))))
-            Items.Add(i);
-        Selected = keep is not null && Items.Contains(keep) ? keep : null;
+        var shown = _titles
+            .Where(t => (OnlyShows is null || t.Title.IsShow == OnlyShows) && words.All(w => t.Heading.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        Rows.Clear();
+        foreach (var row in shown.Chunk(Columns)) Rows.Add(new LibraryRow(row, Columns));
+        // A refresh makes new covers: find the chosen one again by what it is.
+        var keep = SelectedTitle?.Title;
+        SelectedTitle = keep is null ? null : shown.FirstOrDefault(t => t.Title.IsShow == keep.IsShow && t.Heading == SelectedTitle!.Heading);
     }
 
     private async Task ProbeAsync(LibraryItemViewModel item)

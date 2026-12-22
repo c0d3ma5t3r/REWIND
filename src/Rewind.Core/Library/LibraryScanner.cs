@@ -149,7 +149,8 @@ public static partial class LibraryScanner
             : (clean, null);
     }
 
-    [GeneratedRegex(@"\bS(?<s>\d{1,2})E(?<e>\d{1,3})", RegexOptions.IgnoreCase)]
+    // "Firefly S01E02" in any case, and REWIND's own "RoseS01E01", where the code follows the title directly.
+    [GeneratedRegex(@"\b[Ss](?<s>\d{1,2})[Ee](?<e>\d{1,3})|S(?<s>\d{2})E(?<e>\d{2,3})")]
     private static partial Regex EpisodeRegex();
 
     [GeneratedRegex(@"\s*\((\d{4})\)")]

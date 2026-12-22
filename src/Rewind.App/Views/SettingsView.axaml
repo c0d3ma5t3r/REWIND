@@ -1,172 +1,174 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Rewind.App.ViewModels"
+             xmlns:c="using:Rewind.App.Controls"
              x:Class="Rewind.App.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
-  <StackPanel Spacing="20" MaxWidth="820" HorizontalAlignment="Left">
-    <StackPanel Spacing="4">
-      <TextBlock Classes="h1" Text="Settings" />
-      <TextBlock Classes="muted"><Run Text="Saved to " /><Run Text="{Binding SettingsPath}" /></TextBlock>
-    </StackPanel>
-
-    <Border Classes="card" Padding="18">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="lbl" Text="LIBRARY FOLDERS" />
-        <TextBlock Classes="muted small" Text="Local folders or a mounted NAS share." ToolTip.Tip="Rips are named for Jellyfin; Plex reads the same layout." />
-        <TextBlock Classes="muted small" Text="Movies" />
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickMoviesRootCommand}" Margin="8,0,0,0" />
-          <TextBox Text="{Binding MoviesRoot}" />
-        </DockPanel>
-        <TextBlock Classes="muted small" Text="Shows" />
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickShowsRootCommand}" Margin="8,0,0,0" />
-          <TextBox Text="{Binding ShowsRoot}" />
-        </DockPanel>
-        <TextBlock Classes="muted small" Text="Episode file names" Margin="0,4,0,0" />
-        <RadioButton GroupName="episodeStyle" IsChecked="{Binding EpisodeTitleFirst}">
-          <TextBlock><Run Text="Episode title, then code: " /><Run Classes="mono" Text="Season 01/RoseS01E01.mkv" /></TextBlock>
-        </RadioButton>
-        <RadioButton GroupName="episodeStyle" IsChecked="{Binding !EpisodeTitleFirst}">
-          <TextBlock><Run Text="Jellyfin's documented style: " /><Run Classes="mono" Text="Season 01/Doctor Who S01E01 Rose.mkv" /></TextBlock>
-        </RadioButton>
-      </StackPanel>
-    </Border>
-
-    <Border Classes="card" Padding="18">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="lbl" Text="WHAT A RIP SAVES" />
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Used by auto-rip and as the Rip screen's default." ToolTip.Tip="Smaller copies are HEVC (x265, 10-bit) made by HandBrakeCLI after the disc is read, one at a time; the drive is free for the next disc meanwhile." />
-        <RadioButton GroupName="saves" IsChecked="{Binding SaveLossless}" Content="Lossless (biggest)" />
-        <RadioButton GroupName="saves" IsChecked="{Binding SaveSmaller}" Content="Smaller copy (HEVC)" ToolTip.Tip="Looks the same at a quarter to a half of the size." />
-        <RadioButton GroupName="saves" IsChecked="{Binding SaveBoth}" Content="Both" ToolTip.Tip="The smaller copy in Movies and Shows, lossless in its own folder." />
-        <TextBlock Classes="muted small" Text="Movies (lossless)" Margin="0,4,0,0" />
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickMoviesLosslessRootCommand}" Margin="8,0,0,0" />
-          <TextBox Text="{Binding MoviesLosslessRoot}" PlaceholderText="{Binding MoviesLosslessHint}" />
-        </DockPanel>
-        <TextBlock Classes="muted small" Text="Shows (lossless)" />
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickShowsLosslessRootCommand}" Margin="8,0,0,0" />
-          <TextBox Text="{Binding ShowsLosslessRoot}" PlaceholderText="{Binding ShowsLosslessHint}" />
-        </DockPanel>
-        <TextBlock Classes="muted small" TextWrapping="Wrap" Margin="0,4,0,0"
-                   Text="Add each lossless folder to Jellyfin as its own library." ToolTip.Tip="Or leave it out, so a movie or episode doesn't show twice." />
-        <Grid ColumnDefinitions="*,16,*,16,*">
-          <StackPanel Grid.Column="0" Spacing="4">
-            <TextBlock Classes="muted small" Text="Blu-ray quality (RF)" />
-            <TextBox Text="{Binding BlurayQuality}" />
-          </StackPanel>
-          <StackPanel Grid.Column="2" Spacing="4">
-            <TextBlock Classes="muted small" Text="DVD quality (RF)" />
-            <TextBox Text="{Binding DvdQuality}" />
-          </StackPanel>
-          <StackPanel Grid.Column="4" Spacing="4">
-            <TextBlock Classes="muted small" Text="Speed (x265 preset)" />
-            <ComboBox ItemsSource="{Binding EncodePresets}" SelectedItem="{Binding EncodePreset}" HorizontalAlignment="Stretch" />
-          </StackPanel>
-        </Grid>
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Lower RF: better and bigger. Slower preset: smaller." ToolTip.Tip="Each step of 2 in RF is roughly 20–30% bigger or smaller. Slower presets make smaller files at the same quality, but take longer." />
-      </StackPanel>
-    </Border>
-
-    <Border Classes="card" Padding="18">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="lbl" Text="TITLES AND TRACKS" />
-        <Grid ColumnDefinitions="*,16,*">
-          <StackPanel Grid.Column="0" Spacing="4">
-            <TextBlock Classes="muted small" Text="Hide titles shorter than (minutes)" />
-            <TextBox Text="{Binding MinTitleMinutes}" />
-          </StackPanel>
-          <StackPanel Grid.Column="2" Spacing="4">
-            <TextBlock Classes="muted small" Text="makemkvcon --minlength (seconds)" />
-            <TextBox Text="{Binding MakeMkvMinLengthSeconds}" />
-          </StackPanel>
-        </Grid>
-        <TextBlock Classes="muted small" Text="Preferred languages" ToolTip.Tip="ISO 639-2 codes, most wanted first." />
-        <TextBox Text="{Binding PreferredLanguages}" PlaceholderText="eng, jpn" />
-        <CheckBox Content="Keep commentary tracks" IsChecked="{Binding IncludeCommentary}" />
-        <TextBlock Classes="muted small" Text="Matching MakeMKV selection rule:" ToolTip.Tip="MakeMKV › Preferences › Advanced › Default selection rule." />
-        <SelectableTextBlock Classes="mono" Text="{Binding SelectionRule}" TextWrapping="Wrap" />
-      </StackPanel>
-    </Border>
-
-    <Border Classes="card" Padding="18">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="lbl" Text="SEVERAL DRIVES AT ONCE" />
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Each drive reads one disc at a time; drives work in parallel." ToolTip.Tip="Two USB 2 drives can fill a USB 2 port; use USB 3 ports, or a powered hub, for three or more." />
-        <Grid ColumnDefinitions="*,16,*">
-          <StackPanel Grid.Column="0" Spacing="4">
-            <TextBlock Classes="muted small" Text="Discs ripped at once (0 = one per drive)" />
-            <TextBox Text="{Binding MaxParallelRips}" />
-          </StackPanel>
-          <StackPanel Grid.Column="2" Spacing="4">
-            <TextBlock Classes="muted small" Text="makemkvcon read buffer, MB (0 = MakeMKV default)" />
-            <TextBox Text="{Binding MakeMkvCacheMegabytes}" />
-          </StackPanel>
-        </Grid>
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Scratch folder (optional, fast local SSD)" ToolTip.Tip="Rips are written here first and copied to the library in the background, so a slow NAS never holds up a drive. Leave empty to write straight to the library." />
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickScratchFolderCommand}" Margin="8,0,0,0" />
-          <TextBox Text="{Binding ScratchFolder}" PlaceholderText="None: write straight to the library" />
-        </DockPanel>
-        <CheckBox Content="Eject the disc when its drive is done" IsChecked="{Binding EjectWhenDone}" />
-        <CheckBox Content="Keep parallel rips apart" ToolTip.Tip="makemkvcon --noscan, so each process opens only its own drive." IsChecked="{Binding MakeMkvNoScan}" />
-      </StackPanel>
-    </Border>
-
-    <Border Classes="card" Padding="18">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="lbl" Text="KEYS" />
-        <TextBlock Classes="muted small" Text="Keys are for playing and ripping discs you own." />
-        <CheckBox Content="Keep the MakeMKV beta key current" ToolTip.Tip="From the MakeMKV forum, checked daily." IsChecked="{Binding AutoUpdateBetaKey}" />
-        <CheckBox Content="Keep KEYDB.cfg current" ToolTip.Tip="English file from the FindVUK Online Database, checked daily, replaced only when its SHA-256 changes." IsChecked="{Binding AutoUpdateKeyDb}" />
-        <SelectableTextBlock Classes="mono" Text="{Binding KeyDbDetails}" TextWrapping="Wrap" />
-        <Button Content="Update keys now" Command="{Binding UpdateKeysNowCommand}" HorizontalAlignment="Left" />
-      </StackPanel>
-    </Border>
-
-    <Border Classes="card" Padding="18" IsVisible="{Binding CanAddToMenu}">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="lbl" Text="APP MENU" />
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Adds REWIND to your app menu, pointing at this AppImage." ToolTip.Tip="Keep the AppImage where it is, or add it again after moving it. From a terminal: REWIND.AppImage --install, or --uninstall." />
-        <Button Content="{Binding MenuButtonText}" Command="{Binding ToggleMenuEntryCommand}" HorizontalAlignment="Left" />
-      </StackPanel>
-    </Border>
-
-    <Border Classes="card" Padding="18">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="lbl" Text="TOOL PATHS" />
-        <TextBlock Classes="muted small" Text="Empty: use the makemkvcon that ships with REWIND." />
-        <TextBlock Classes="muted small" Text="makemkvcon" />
-        <TextBox Text="{Binding MakeMkvConPath}" PlaceholderText="makemkvcon" />
-        <TextBlock Classes="muted small" Text="mpv" />
-        <TextBox Text="{Binding MpvPath}" PlaceholderText="mpv" />
-      </StackPanel>
-    </Border>
-
-    <Border Classes="card" Padding="18">
-      <StackPanel Spacing="10">
-        <TextBlock Classes="lbl" Text="DISPLAY AND LOG" />
-        <CheckBox Content="Draw the window with the graphics card (OpenGL)" IsChecked="{Binding GpuRendering}" />
-        <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Off by default: some drivers (NVIDIA on X11) blank the window after a screen lock. Takes effect after a restart." ToolTip.Tip="The CPU draws these screens easily, and videos play in mpv either way." />
-        <TextBlock Classes="muted small" Text="REWIND's log, for reporting a problem:" />
-        <SelectableTextBlock Classes="mono" Text="{Binding LogPath}" TextWrapping="Wrap" />
-      </StackPanel>
-    </Border>
-
+  <StackPanel Spacing="18">
     <DockPanel>
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
         <Button Content="Revert" Command="{Binding RevertCommand}" />
         <Button Classes="pri" Content="Save" Command="{Binding SaveCommand}" />
       </StackPanel>
-      <TextBlock Classes="muted" Text="{Binding Message}" VerticalAlignment="Center" />
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Classes="h1" Text="Settings" />
+        <c:InfoTip Text="{Binding SettingsPath, StringFormat='Saved to {0}'}" />
+      </StackPanel>
     </DockPanel>
+    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <TabControl Classes="sections">
+      <TabItem Header="Folders">
+        <Border Classes="card" VerticalAlignment="Top">
+          <StackPanel Spacing="16">
+            <TextBlock Classes="h2" Text="Folders" HorizontalAlignment="Left" />
+            <Grid ColumnDefinitions="*,16,*" RowDefinitions="Auto,14,Auto">
+              <StackPanel Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7" MinHeight="19"><TextBlock Classes="lbl" Text="Movies" /><c:InfoTip Text="A local folder or a mounted NAS share. Files are named for Jellyfin; Plex reads the same layout." /></StackPanel>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="sq" Margin="8,0,0,0" Command="{Binding PickMoviesRootCommand}" ToolTip.Tip="Choose a folder" AutomationProperties.Name="Choose the movies folder"><c:Icon Data="{x:Static c:Icons.Folder}" /></Button>
+                  <TextBox Text="{Binding MoviesRoot}" />
+                </DockPanel>
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7" MinHeight="19"><TextBlock Classes="lbl" Text="Shows" /></StackPanel>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="sq" Margin="8,0,0,0" Command="{Binding PickShowsRootCommand}" ToolTip.Tip="Choose a folder" AutomationProperties.Name="Choose the shows folder"><c:Icon Data="{x:Static c:Icons.Folder}" /></Button>
+                  <TextBox Text="{Binding ShowsRoot}" />
+                </DockPanel>
+              </StackPanel>
+              <StackPanel Grid.Row="2" Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7" MinHeight="19"><TextBlock Classes="lbl" Text="Lossless movies" /><c:InfoTip Text="Used when a rip saves both copies. Add it to Jellyfin as its own library, or leave it out so nothing shows twice." /></StackPanel>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="sq" Margin="8,0,0,0" Command="{Binding PickMoviesLosslessRootCommand}" ToolTip.Tip="Choose a folder" AutomationProperties.Name="Choose the lossless movies folder"><c:Icon Data="{x:Static c:Icons.Folder}" /></Button>
+                  <TextBox Text="{Binding MoviesLosslessRoot}" PlaceholderText="{Binding MoviesLosslessHint}" />
+                </DockPanel>
+              </StackPanel>
+              <StackPanel Grid.Row="2" Grid.Column="2" Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7" MinHeight="19"><TextBlock Classes="lbl" Text="Lossless shows" /></StackPanel>
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="sq" Margin="8,0,0,0" Command="{Binding PickShowsLosslessRootCommand}" ToolTip.Tip="Choose a folder" AutomationProperties.Name="Choose the lossless shows folder"><c:Icon Data="{x:Static c:Icons.Folder}" /></Button>
+                  <TextBox Text="{Binding ShowsLosslessRoot}" PlaceholderText="{Binding ShowsLosslessHint}" />
+                </DockPanel>
+              </StackPanel>
+            </Grid>
+            <TextBlock Classes="h3" Text="Episode file names" />
+            <Border Classes="seg"><StackPanel Orientation="Horizontal" Spacing="2"><RadioButton GroupName="episodeStyle" Content="RoseS01E01.mkv" IsChecked="{Binding EpisodeTitleFirst}" /><RadioButton GroupName="episodeStyle" Content="Doctor Who S01E01 Rose.mkv" IsChecked="{Binding !EpisodeTitleFirst}" /></StackPanel></Border>
+          </StackPanel>
+        </Border>
+      </TabItem>
+      <TabItem Header="Quality">
+        <Border Classes="card" VerticalAlignment="Top">
+          <StackPanel Spacing="16">
+            <TextBlock Classes="h2" Text="Quality" HorizontalAlignment="Left" />
+            <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="h3" Text="A rip saves" /><c:InfoTip Text="Used by auto-rip, and as the starting choice on the Rip page." /></StackPanel>
+            <Border Classes="seg"><StackPanel Orientation="Horizontal" Spacing="2"><RadioButton GroupName="saves" Content="Lossless" IsChecked="{Binding SaveLossless}" ToolTip.Tip="An exact copy, the biggest" /><RadioButton GroupName="saves" Content="Smaller" IsChecked="{Binding SaveSmaller}" ToolTip.Tip="Looks the same at a quarter to a half of the size" /><RadioButton GroupName="saves" Content="Both" IsChecked="{Binding SaveBoth}" ToolTip.Tip="The smaller copy in Movies and Shows, lossless in its own folder" /></StackPanel></Border>
+            <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="h3" Text="Smaller copy" /><c:InfoTip Text="HEVC (x265, 10-bit), made by HandBrake after the disc is read, one at a time. The drive is free for the next disc meanwhile." /></StackPanel>
+            <Grid ColumnDefinitions="*,16,*,16,*">
+              <StackPanel Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="Blu-ray quality" /> <c:InfoTip Text="RF value, 10 to 35. Lower is better and bigger: each step of 2 is roughly 20 to 30% in size." /></StackPanel>
+                <TextBox Text="{Binding BlurayQuality}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="DVD quality" /> <c:InfoTip Text="RF value, 10 to 35." /></StackPanel>
+                <TextBox Text="{Binding DvdQuality}" />
+              </StackPanel>
+              <StackPanel Grid.Column="4" Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="Speed" /><c:InfoTip Text="The x265 preset. Slower makes smaller files at the same quality, but takes longer." /></StackPanel>
+                <ComboBox ItemsSource="{Binding EncodePresets}" SelectedItem="{Binding EncodePreset}" AutomationProperties.Name="Speed" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+      </TabItem>
+      <TabItem Header="Tracks">
+        <Border Classes="card" VerticalAlignment="Top">
+          <StackPanel Spacing="16">
+            <TextBlock Classes="h2" Text="Tracks" HorizontalAlignment="Left" />
+            <Grid ColumnDefinitions="*,16,*,16,*">
+              <StackPanel Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="Languages" /> <c:InfoTip Text="ISO 639-2 codes, most wanted first." /></StackPanel>
+                <TextBox Text="{Binding PreferredLanguages}" PlaceholderText="eng, jpn" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="Hide titles under (min)" /> <c:InfoTip Text="Shorter titles are tucked away on the Drives and Rip pages." /></StackPanel>
+                <TextBox Text="{Binding MinTitleMinutes}" />
+              </StackPanel>
+              <StackPanel Grid.Column="4" Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="Skip titles under (sec)" /> <c:InfoTip Text="makemkvcon --minlength: shorter titles are not read from the disc at all." /></StackPanel>
+                <TextBox Text="{Binding MakeMkvMinLengthSeconds}" />
+              </StackPanel>
+            </Grid>
+            <CheckBox IsChecked="{Binding IncludeCommentary}" Content="Keep commentary tracks" />
+            <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="h3" Text="MakeMKV rule" /><c:InfoTip Text="Matches the choices above. Paste it into MakeMKV: Preferences, Advanced, Default selection rule." /></StackPanel>
+            <Border Classes="well"><SelectableTextBlock Classes="mono" Text="{Binding SelectionRule}" TextWrapping="Wrap" /></Border>
+          </StackPanel>
+        </Border>
+      </TabItem>
+      <TabItem Header="Drives">
+        <Border Classes="card" VerticalAlignment="Top">
+          <StackPanel Spacing="16">
+            <TextBlock Classes="h2" Text="Drives" HorizontalAlignment="Left" />
+            <Grid ColumnDefinitions="*,16,*">
+              <StackPanel Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="Discs at once" /> <c:InfoTip Text="0 means one per drive. Two USB 2 drives can fill a USB 2 port: use USB 3 ports, or a powered hub, for three or more." /></StackPanel>
+                <TextBox Text="{Binding MaxParallelRips}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="Read buffer (MB)" /> <c:InfoTip Text="0 uses the MakeMKV default." /></StackPanel>
+                <TextBox Text="{Binding MakeMkvCacheMegabytes}" />
+              </StackPanel>
+            </Grid>
+            <StackPanel Spacing="5">
+              <StackPanel Orientation="Horizontal" Spacing="7" MinHeight="19"><TextBlock Classes="lbl" Text="Scratch" /><c:InfoTip Text="Best on a fast local SSD. Rips land here first and copy to the library in the background, so a slow NAS never holds up a drive." /></StackPanel>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="sq" Margin="8,0,0,0" Command="{Binding PickScratchFolderCommand}" ToolTip.Tip="Choose a folder" AutomationProperties.Name="Choose the scratch folder"><c:Icon Data="{x:Static c:Icons.Folder}" /></Button>
+                <TextBox Text="{Binding ScratchFolder}" PlaceholderText="None: write straight to the library" />
+              </DockPanel>
+            </StackPanel>
+            <CheckBox IsChecked="{Binding EjectWhenDone}" Content="Eject when done" />
+            <StackPanel Orientation="Horizontal" Spacing="8"><CheckBox IsChecked="{Binding MakeMkvNoScan}" Content="Keep parallel rips apart" /><c:InfoTip Text="makemkvcon --noscan: each process opens only its own drive." /></StackPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
+      <TabItem Header="Keys">
+        <Border Classes="card" VerticalAlignment="Top">
+          <StackPanel Spacing="16">
+            <TextBlock Classes="h2" Text="Keys" HorizontalAlignment="Left" />
+            <StackPanel Orientation="Horizontal" Spacing="8"><CheckBox IsChecked="{Binding AutoUpdateBetaKey}" Content="Keep the MakeMKV beta key current" /><c:InfoTip Text="From the MakeMKV forum, checked daily." /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8"><CheckBox IsChecked="{Binding AutoUpdateKeyDb}" Content="Keep KEYDB.cfg current" /><c:InfoTip Text="English file from the FindVUK Online Database, checked daily, replaced only when its SHA-256 changes." /></StackPanel>
+            <SelectableTextBlock Classes="muted" FontSize="13" Text="{Binding KeyDbDetails}" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Content="Update keys" Command="{Binding UpdateKeysNowCommand}" />
+              <c:InfoTip Text="Keys are for playing and ripping discs you own." />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
+      <TabItem Header="Advanced">
+        <Border Classes="card" VerticalAlignment="Top">
+          <StackPanel Spacing="16">
+            <TextBlock Classes="h2" Text="Advanced" HorizontalAlignment="Left" />
+            <Grid ColumnDefinitions="*,16,*">
+              <StackPanel Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="makemkvcon path" /> <c:InfoTip Text="Leave empty to use the one that ships with REWIND." /></StackPanel>
+                <TextBox Text="{Binding MakeMkvConPath}" PlaceholderText="Built in" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="mpv path" /> <c:InfoTip Text="Leave empty to use the one that ships with REWIND." /></StackPanel>
+                <TextBox Text="{Binding MpvPath}" PlaceholderText="Built in" />
+              </StackPanel>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8"><CheckBox IsChecked="{Binding GpuRendering}" Content="Draw with the graphics card" /><c:InfoTip Text="OpenGL. Off by default: some drivers (NVIDIA on X11) blank the window after a screen lock. Takes effect after a restart. Videos play in mpv either way." /></StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding CanAddToMenu}">
+              <Button Content="{Binding MenuButtonText}" Command="{Binding ToggleMenuEntryCommand}" />
+              <c:InfoTip Text="The entry points at this AppImage: keep it where it is, or add it again after moving it. From a terminal: REWIND.AppImage --install, or --uninstall." />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="h3" Text="Log" /><c:InfoTip Text="Attach this file when reporting a problem." /></StackPanel>
+            <Border Classes="well"><SelectableTextBlock Classes="mono" Text="{Binding LogPath}" TextWrapping="Wrap" /></Border>
+          </StackPanel>
+        </Border>
+      </TabItem>
+    </TabControl>
   </StackPanel>
 </UserControl>
