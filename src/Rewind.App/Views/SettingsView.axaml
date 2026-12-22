@@ -159,6 +159,7 @@
                 <TextBox Text="{Binding MpvPath}" PlaceholderText="Built in" />
               </StackPanel>
             </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8"><CheckBox IsChecked="{Binding NotifyOnEject}" Content="Notify when a disc is ejected" /><c:InfoTip Text="A desktop notification when auto-rip ejects a disc, so you know to insert the next one, even with REWIND in the background." /></StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8"><CheckBox IsChecked="{Binding GpuRendering}" Content="Draw with the graphics card" /><c:InfoTip Text="OpenGL. Off by default: some drivers (NVIDIA on X11) blank the window after a screen lock. Takes effect after a restart. Videos play in mpv either way." /></StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding CanAddToMenu}">
               <Button Content="{Binding MenuButtonText}" Command="{Binding ToggleMenuEntryCommand}" />

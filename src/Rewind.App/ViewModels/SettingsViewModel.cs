@@ -69,6 +69,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     [ObservableProperty] public partial bool GpuRendering { get; set; }
+    [ObservableProperty] public partial bool NotifyOnEject { get; set; } = true;
 
     public string LogPath => Rewind.App.Services.LogFile.Path;
     [ObservableProperty] public partial string MakeMkvConPath { get; set; } = string.Empty;
@@ -166,6 +167,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         s.PreferredLanguages = ParseLanguages(PreferredLanguages);
         s.IncludeCommentary = IncludeCommentary;
         s.GpuRendering = GpuRendering;
+        s.NotifyOnEject = NotifyOnEject;
         s.EpisodeStyle = EpisodeTitleFirst ? Rewind.Core.Naming.EpisodeFileStyle.TitleThenCode : Rewind.Core.Naming.EpisodeFileStyle.SeriesCodeTitle;
         s.RipOutput = SaveBoth ? Rewind.Core.Transcode.RipOutput.Both
             : SaveSmaller ? Rewind.Core.Transcode.RipOutput.Smaller : Rewind.Core.Transcode.RipOutput.Lossless;
@@ -252,6 +254,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         PreferredLanguages = string.Join(", ", s.PreferredLanguages);
         IncludeCommentary = s.IncludeCommentary;
         GpuRendering = s.GpuRendering;
+        NotifyOnEject = s.NotifyOnEject;
         EpisodeTitleFirst = s.EpisodeStyle == Rewind.Core.Naming.EpisodeFileStyle.TitleThenCode;
         SaveLossless = s.RipOutput == Rewind.Core.Transcode.RipOutput.Lossless;
         SaveSmaller = s.RipOutput == Rewind.Core.Transcode.RipOutput.Smaller;

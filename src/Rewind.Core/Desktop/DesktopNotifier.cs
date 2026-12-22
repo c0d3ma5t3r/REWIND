@@ -1,0 +1,39 @@
+using Rewind.Core.Processes;
+
+namespace Rewind.Core.Desktop;
+
+/// <summary>
+/// Shows a desktop notification (the freedesktop Notifications service that Cinnamon, GNOME, KDE and
+/// others provide), so it shows even when REWIND is minimised: with <c>notify-send</c>, or with
+/// <c>gdbus</c> where libnotify's tool isn't installed.
+/// </summary>
+public static class DesktopNotifier
+{
+    /// <summary>Returns null when it was shown, otherwise why not. Never throws.</summary>
+    public static async Task<string?> NotifyAsync(IProcessRunner runner, string title, string body, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (runner.Resolve("notify-send") is { } notifySend)
+            {
+                var r = await runner.RunAsync(new ProcessSpec(notifySend, "--app-name=REWIND", "--icon=media-optical", title, body),
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                if (r.Succeeded) return null;
+            }
+            if (runner.Resolve("gdbus") is { } gdbus)
+            {
+                var r = await runner.RunAsync(new ProcessSpec(gdbus, "call", "--session",
+                    "--dest=org.freedesktop.Notifications", "--object-path=/org/freedesktop/Notifications",
+                    "--method=org.freedesktop.Notifications.Notify",
+                    "REWIND", "0", "media-optical", title, body, "[]", "{}", "-1"), cancellationToken: cancellationToken).ConfigureAwait(false);
+                if (r.Succeeded) return null;
+                return $"Could not show a desktop notification: {string.Join(' ', r.StdErr)}".TrimEnd();
+            }
+            return "Could not show a desktop notification: neither notify-send (package libnotify-bin) nor gdbus was found.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return $"Could not show a desktop notification: {ex.Message}";
+        }
+    }
+}

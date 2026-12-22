@@ -1,3 +1,4 @@
+using Rewind.Core.Desktop;
 using Rewind.Core.Transcode;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
@@ -521,7 +522,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         Skipped++;
         AddLog($"{card.Device}: skipped {disc}: {why}.");
         card.QueueStatus = $"Skipped: {why}";
-        if (EjectWhenDone) _ = EjectAsync(card.Device);
+        if (EjectWhenDone) _ = EjectAsync(card.Device, $"{disc} skipped", why);
     }
 
     /// <summary>A disc read before: it stays in the drive with a Rip again button, unless it waits for review.</summary>
@@ -532,7 +533,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         card.QueueStatus = $"Skipped: {why}";
         if (!offerRipAgain)
         {
-            if (EjectWhenDone) _ = EjectAsync(card.Device);
+            if (EjectWhenDone) _ = EjectAsync(card.Device, $"{disc.DisplayName} skipped", why);
             return;
         }
         card.RipAgain = () =>
@@ -630,17 +631,31 @@ public sealed partial class AutoRipViewModel : ViewModelBase
                 ? (EjectWhenDone ? "Done: insert the next disc" : "Done")
                 : $"Failed: {job.Error}";
         }
-        if (EjectWhenDone) await EjectAsync(job.Device);
+        if (EjectWhenDone)
+            await EjectAsync(job.Device,
+                ok ? $"{job.DiscName} is read" : $"{job.DiscName} failed",
+                ok ? (job.IsHeld ? "Its names are waiting for review. " : "") + NextDiscHint() : job.Error);
     }
 
-    private async Task EjectAsync(string device)
+    private async Task EjectAsync(string device, string? title = null, string? body = null)
     {
         // Wait until no makemkvcon is using the drive, then open the tray.
         if (_services.RipQueue.IsDriveBusy(device)) return;
         var problem = await DiscEjector.EjectAsync(_services.Runner, device);
         if (problem is not null) AddLog(problem);
         _services.DriveMonitor.RescanNow();
+        // A desktop notification, so a long session can go on with REWIND in the background.
+        if (problem is null && title is not null && _services.Settings.NotifyOnEject)
+        {
+            var notifyProblem = await DesktopNotifier.NotifyAsync(_services.Runner, title, body ?? string.Empty);
+            if (notifyProblem is not null) AddLog(notifyProblem);
+        }
     }
+
+    /// <summary>"Insert the next disc (S01E07 next)." for the show auto-rip is numbering.</summary>
+    private string NextDiscHint() => IsTv && SeriesTitle.Length > 0
+        ? $"Insert the next disc: it starts at S{NextSeasonValue:00}E{NextEpisodeValue:00}."
+        : "Insert the next disc.";
 
     internal void AddLog(string line)
     {
