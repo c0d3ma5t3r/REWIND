@@ -6,7 +6,8 @@ namespace Rewind.Core.Metadata;
 
 public sealed record TvShow(int Id, string Name, int? Year, string? ImdbId, string Url);
 
-public sealed record TvEpisode(int Season, int? Number, string Name);
+/// <summary>An episode as TVmaze lists it. Specials have no number and keep the season they aired in.</summary>
+public sealed record TvEpisode(int Season, int? Number, string Name, int? Runtime = null, bool IsSpecial = false);
 
 /// <summary>
 /// Episode titles from TVmaze (https://www.tvmaze.com/api): free, no account or key, and its data is
@@ -50,7 +51,11 @@ public sealed partial class TvMazeClient(HttpClient http, Uri? baseUri = null)
         var special = 0;
         foreach (var e in episodes)
         {
-            if (season == 0 && e.Number is null) titles[++special] = e.Name;
+            if (e.IsSpecial || e.Number is null)
+            {
+                special++;
+                if (season == 0) titles[special] = e.Name;
+            }
             else if (e.Season == season && e.Number is { } n) titles.TryAdd(n, e.Name);
         }
         return titles;
@@ -90,8 +95,10 @@ public sealed partial class TvMazeClient(HttpClient http, Uri? baseUri = null)
             int? number = e.TryGetProperty("number", out var n) && n.ValueKind == JsonValueKind.Number ? n.GetInt32() : null;
             var type = e.TryGetProperty("type", out var t) ? t.GetString() : "regular";
             var name = e.TryGetProperty("name", out var nm) ? nm.GetString() ?? "" : "";
-            // Specials keep their season on TVmaze; Jellyfin puts them in season 0.
-            list.Add(type is "regular" || number is not null ? new TvEpisode(season, number, name) : new TvEpisode(0, null, name));
+            int? runtime = e.TryGetProperty("runtime", out var rt) && rt.ValueKind == JsonValueKind.Number ? rt.GetInt32() : null;
+            // Specials keep the season they aired in; EpisodeGuide moves them to season 0.
+            var special = type is not "regular" && number is null;
+            list.Add(new TvEpisode(season, special ? null : number, name, runtime, special));
         }
         return list;
     }

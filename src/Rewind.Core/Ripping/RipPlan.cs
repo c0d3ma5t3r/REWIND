@@ -17,6 +17,9 @@ public sealed record PlannedTitle(TitleInfo Title, string TargetPath)
 {
     public IReadOnlyList<string>? SplitTargets { get; init; }
 
+    /// <summary>Small files written next to a target once it is saved, such as a special's NFO, by target path.</summary>
+    public IReadOnlyDictionary<string, Sidecar>? Sidecars { get; init; }
+
     /// <summary>Every file this title becomes.</summary>
     public IReadOnlyList<string> AllTargets => SplitTargets ?? [TargetPath];
 }
@@ -45,7 +48,17 @@ public sealed record RipRequest
 
     /// <summary>For one checked title that holds several episodes: how many to split it into.</summary>
     public int? SplitInto { get; init; }
+
+    /// <summary>
+    /// The season and episode of each episode file, in order, when they don't simply count up in one
+    /// season: a disc that runs from S01E13 through a special to S02E03. Overrides Season, FirstEpisode
+    /// and EpisodeTitles. Specials (season 0) also get an NFO that says where they aired.
+    /// </summary>
+    public IReadOnlyList<Metadata.EpisodeSlot>? Episodes { get; init; }
 }
+
+/// <summary>A small text file saved beside an episode, such as <c>Name.nfo</c>.</summary>
+public sealed record Sidecar(string Path, string Content);
 
 public static class RipPlanner
 {
@@ -72,6 +85,32 @@ public static class RipPlanner
         var series = request.Series ?? new SeriesName("Untitled");
         string Episode(int number) => JellyfinNamer.EpisodePath(request.Root, series, request.Season, number,
             episodeTitle: request.EpisodeTitles?.GetValueOrDefault(number), style: request.EpisodeStyle);
+
+        if (request.Episodes is { Count: > 0 } slots)
+        {
+            string SlotPath(Metadata.EpisodeSlot e) => JellyfinNamer.EpisodePath(request.Root, series, e.Season, e.Episode,
+                episodeTitle: e.Title, style: request.EpisodeStyle);
+            Dictionary<string, Sidecar>? Sidecars(IEnumerable<Metadata.EpisodeSlot> es)
+            {
+                var specials = es.Where(e => e.IsSpecial).ToList();
+                return specials.Count == 0 ? null : specials.ToDictionary(SlotPath, e =>
+                    new Sidecar(Path.ChangeExtension(SlotPath(e), ".nfo"), e.SpecialNfo()));
+            }
+
+            if (request.SplitInto is >= 2 and var parts && titles.Count == 1)
+            {
+                var used = slots.Take(parts).ToList();
+                if (used.Count == parts)
+                {
+                    var targets = used.Select(SlotPath).ToList();
+                    return [new PlannedTitle(titles[0], targets[0]) { SplitTargets = targets, Sidecars = Sidecars(used) }];
+                }
+            }
+            else if (slots.Count >= titles.Count)
+            {
+                return titles.Select((t, i) => new PlannedTitle(t, SlotPath(slots[i])) { Sidecars = Sidecars([slots[i]]) }).ToList();
+            }
+        }
 
         if (request.SplitInto is >= 2 and var n && titles.Count == 1)
         {

@@ -1,0 +1,136 @@
+using System.Globalization;
+using System.Text;
+using System.Security;
+
+namespace Rewind.Core.Metadata;
+
+/// <summary>
+/// One episode as Jellyfin files it. A special is in season 0; <see cref="AirsBeforeSeason"/> and
+/// <see cref="AirsBeforeEpisode"/> say where it aired, so Jellyfin can play it in place.
+/// </summary>
+public sealed record EpisodeSlot(int Season, int Episode, string? Title = null, TimeSpan? Runtime = null,
+    int? AirsBeforeSeason = null, int? AirsBeforeEpisode = null, int? AirsAfterSeason = null)
+{
+    public bool IsSpecial => Season == 0;
+
+    public string Code => string.Create(CultureInfo.InvariantCulture, $"S{Season:00}E{Episode:00}");
+
+    /// <summary>
+    /// A Jellyfin episode NFO for a special: its title, number and where it aired. With "Display
+    /// specials within their series they aired in" (Dashboard › Libraries › Display), Jellyfin plays it there.
+    /// </summary>
+    public string SpecialNfo()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("""<?xml version="1.0" encoding="utf-8" standalone="yes"?>""");
+        sb.AppendLine("<episodedetails>");
+        if (!string.IsNullOrWhiteSpace(Title)) sb.AppendLine($"  <title>{SecurityElement.Escape(Title)}</title>");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  <season>{Season}</season>");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"  <episode>{Episode}</episode>");
+        if (AirsAfterSeason is { } after) sb.AppendLine(CultureInfo.InvariantCulture, $"  <airsafter_season>{after}</airsafter_season>");
+        if (AirsBeforeSeason is { } s) sb.AppendLine(CultureInfo.InvariantCulture, $"  <airsbefore_season>{s}</airsbefore_season>");
+        // Before episode 1 the season alone is enough: Jellyfin puts the special at the season's start.
+        if (AirsBeforeEpisode is > 1 and var e) sb.AppendLine(CultureInfo.InvariantCulture, $"  <airsbefore_episode>{e}</airsbefore_episode>");
+        sb.AppendLine("</episodedetails>");
+        return sb.ToString();
+    }
+}
+
+/// <summary>
+/// A show's episodes in airing order, regular episodes and specials together, as a disc that runs from
+/// the end of one season into the next holds them. Built from TVmaze, which lists specials without a
+/// number in the season they aired after; here they are numbered in season 0 in airing order and
+/// placed before the next regular episode.
+/// </summary>
+public sealed class EpisodeGuide
+{
+    public EpisodeGuide(IReadOnlyList<TvEpisode> episodes)
+    {
+        var slots = new List<EpisodeSlot>();
+        var special = 0;
+        for (var i = 0; i < episodes.Count; i++)
+        {
+            var e = episodes[i];
+            TimeSpan? runtime = e.Runtime is > 0 and var m ? TimeSpan.FromMinutes(m) : null;
+            if (e.Number is { } n && e.Season > 0)
+            {
+                slots.Add(new EpisodeSlot(e.Season, n, e.Name, runtime));
+                continue;
+            }
+            special++;
+            var next = episodes.Skip(i + 1).FirstOrDefault(x => x.Number is not null && x.Season > 0);
+            var previous = episodes.Take(i).LastOrDefault(x => x.Number is not null && x.Season > 0);
+            slots.Add(next is not null
+                ? new EpisodeSlot(0, special, e.Name, runtime, next.Season, next.Number)
+                : new EpisodeSlot(0, special, e.Name, runtime, AirsAfterSeason: previous?.Season));
+        }
+        Slots = slots;
+    }
+
+    /// <summary>Every episode in airing order.</summary>
+    public IReadOnlyList<EpisodeSlot> Slots { get; }
+
+    public int IndexOf(int season, int episode) =>
+        Slots.ToList().FindIndex(s => s.Season == season && s.Episode == episode);
+
+    /// <summary>
+    /// Gives each title on the disc an episode, in disc order, starting at <paramref name="season"/> ×
+    /// <paramref name="episode"/> and following airing order into later seasons. A special is taken only
+    /// when the title is about its length (a short special, such as a 7-minute mini-episode, is usually an
+    /// extra rather than a title of its own), so a disc moves from S01E13 past it to S02E01.
+    /// Past the guide's end, numbering goes on in the last season.
+    /// </summary>
+    public IReadOnlyList<EpisodeMatch> Assign(int season, int episode, IReadOnlyList<TimeSpan> lengths)
+    {
+        var result = new List<EpisodeMatch>();
+        var i = IndexOf(season, episode);
+        if (i < 0) return Sequential(season, episode, lengths, this);
+        foreach (var length in lengths)
+        {
+            while (i < Slots.Count && Slots[i].IsSpecial && !FitsSpecial(Slots[i].Runtime, length)) i++;
+            if (i >= Slots.Count)
+            {
+                var last = result.LastOrDefault()?.Slot ?? Slots[^1];
+                var s = last.IsSpecial ? Slots.Where(x => !x.IsSpecial).Select(x => x.Season).DefaultIfEmpty(1).Last() : last.Season;
+                var nextNumber = result.Where(r => r.Slot.Season == s).Select(r => r.Slot.Episode).DefaultIfEmpty(
+                    Slots.Where(x => x.Season == s).Select(x => x.Episode).DefaultIfEmpty(0).Max()).Max() + 1;
+                result.Add(new EpisodeMatch(new EpisodeSlot(s, nextNumber), length, LengthMatches: null));
+                continue;
+            }
+            var slot = Slots[i++];
+            result.Add(new EpisodeMatch(slot, length, slot.Runtime is null ? null : Fits(slot.Runtime, length)));
+        }
+        return result;
+    }
+
+    /// <summary>Numbers titles one after another in one season, with titles from the guide when it has them.</summary>
+    public static IReadOnlyList<EpisodeMatch> Sequential(int season, int episode, IReadOnlyList<TimeSpan> lengths, EpisodeGuide? guide = null) =>
+        lengths.Select((length, k) =>
+        {
+            var known = guide?.Slots.FirstOrDefault(s => s.Season == season && s.Episode == episode + k);
+            return new EpisodeMatch(known ?? new EpisodeSlot(season, episode + k), length,
+                known?.Runtime is null ? null : Fits(known.Runtime, length));
+        }).ToList();
+
+    /// <summary>
+    /// A special is taken for a title only on a close match (15%, at least 5 minutes either way), since
+    /// a regular episode may come next instead: a 45-minute title is not the 60-minute special.
+    /// A special without a runtime on TVmaze is never guessed; type it in.
+    /// </summary>
+    public static bool FitsSpecial(TimeSpan? runtime, TimeSpan length) =>
+        runtime is { } r && Math.Abs((r - length).TotalMinutes) <= Math.Max(5, r.TotalMinutes * 0.15);
+
+    /// <summary>
+    /// TVmaze runtimes are the broadcast slot in minutes (45 for a 42-minute episode), so a title within
+    /// 30% of it, or 8 minutes, counts as the same length.
+    /// </summary>
+    public static bool Fits(TimeSpan? runtime, TimeSpan length)
+    {
+        if (runtime is not { } r) return true;
+        var diff = Math.Abs((r - length).TotalMinutes);
+        return diff <= Math.Max(8, r.TotalMinutes * 0.3);
+    }
+}
+
+/// <summary>An episode given to one title, and whether the title's length agrees with TVmaze (null: unknown).</summary>
+public sealed record EpisodeMatch(EpisodeSlot Slot, TimeSpan Length, bool? LengthMatches);

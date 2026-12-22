@@ -86,6 +86,18 @@ Shows/Dr Who [imdbid-tt12345]/Season 01/TheEndoftheWorldS01E02.mkv
 - **Episode titles:** **Look up episode titles** fills them in for the season from
   [TVmaze](https://www.tvmaze.com/) (no account or key; data CC BY-SA), and also the year and IMDb id
   if they are empty. Every title can be edited, or left empty for `Dr Who S01E03.mkv`.
+- **Discs that cross seasons:** every episode has its own season and episode number. Set the first
+  one (say season 1, episode 13) and, after **Look up episode titles**, the rest follow TVmaze's
+  airing order: into the next season, and through a special when a title is the special's length.
+  A title whose length is far from TVmaze's runtime is flagged. Every number and title can be edited.
+
+  ![A disc that runs from series 1 into series 2](docs/screenshots/tv-span.png)
+
+- **Specials** (season 0) are saved in `Season 00`, numbered in airing order, with an `.nfo` beside
+  them that says where they aired (`<airsbefore_season>2</airsbefore_season>`). With "Display specials
+  within their series they aired in" on (Jellyfin Dashboard › Libraries › Display), Jellyfin plays
+  The Christmas Invasion between S01E13 and S02E01. Specials' numbers differ between metadata sources,
+  so check one against Jellyfin's if it matches the wrong special.
 - **IMDb id:** adds `[imdbid-tt…]` to the series folder, so Jellyfin matches the right show.
 - **File names:** `RoseS01E01.mkv` by default. Settings can switch to Jellyfin's documented style,
   `Dr Who S01E01 Rose.mkv`. Jellyfin reads the season and episode from either.
@@ -246,7 +258,8 @@ src/Rewind.Core          services, no UI
   Ripping/               IDiscRipper, RipPlanner (titles -> Jellyfin paths), RipQueue,
                          EpisodeDetector, MkvSplitter (mkvmerge --split chapters:…)
   Naming/                JellyfinNamer: movies, editions, IMDb ids, extras, episodes, Season 00
-  Metadata/              TvMazeClient: episode titles by series name or IMDb id
+  Metadata/              TvMazeClient (episodes by series name or IMDb id), EpisodeGuide (airing
+                         order with specials; matches disc titles by length)
   Playback/              MpvIpcClient (JSON IPC over a Unix socket), MpvPlayer (start, observe, control)
   Library/               LibraryScanner (Jellyfin layout), MediaProbe (ffprobe JSON)
   Updates/               PinnedVersions, release sources and parsers, UpdateChecker

@@ -406,6 +406,12 @@ public sealed partial class RipQueue : IAsyncDisposable
         }
 
         var partWeight = Math.Max(1, weight / outputs.Count);
+        async Task CopyAsync(string output, string target, string tempName)
+        {
+            await WriteAsync(job, output, target, tempName, partWeight, libraryPartial, ct).ConfigureAwait(false);
+            WriteSidecar(planned, target);
+        }
+
         var copies = new List<Task>();
         for (var p = 0; p < outputs.Count; p++)
         {
@@ -413,6 +419,7 @@ public sealed partial class RipQueue : IAsyncDisposable
             if (!fromScratch)
             {
                 MoveIntoPlace(output, target);
+                WriteSidecar(planned, target);
                 job.AddSaved(target);
                 job.AddWritten(partWeight);
                 job.WriteFraction = (double)job.WrittenWeight / job.TotalWeight;
@@ -421,10 +428,17 @@ public sealed partial class RipQueue : IAsyncDisposable
             else
             {
                 var tempName = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{planned.Title.Id}-{p}.mkv");
-                copies.Add(WriteAsync(job, output, target, tempName, partWeight, libraryPartial, ct));
+                copies.Add(CopyAsync(output, target, tempName));
             }
         }
         await Task.WhenAll(copies).ConfigureAwait(false);
+    }
+
+    /// <summary>Writes the target's NFO, if it has one, once the video is in place (replacing an older one).</summary>
+    private static void WriteSidecar(PlannedTitle planned, string target)
+    {
+        if (planned.Sidecars?.GetValueOrDefault(target) is { } sidecar)
+            File.WriteAllText(sidecar.Path, sidecar.Content);
     }
 
     /// <summary>Copies one finished title from the scratch folder to the library, then renames it into place.</summary>
