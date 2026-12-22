@@ -34,6 +34,39 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Episode files named "RoseS01E01.mkv" (true) or Jellyfin's "Doctor Who S01E01 Rose.mkv" (false).</summary>
     [ObservableProperty] public partial bool EpisodeTitleFirst { get; set; } = true;
+    [ObservableProperty] public partial bool SaveLossless { get; set; } = true;
+    [ObservableProperty] public partial bool SaveSmaller { get; set; }
+    [ObservableProperty] public partial bool SaveBoth { get; set; }
+    [ObservableProperty] public partial string MoviesLosslessRoot { get; set; } = string.Empty;
+    [ObservableProperty] public partial string ShowsLosslessRoot { get; set; } = string.Empty;
+    [ObservableProperty] public partial string BlurayQuality { get; set; } = string.Empty;
+    [ObservableProperty] public partial string DvdQuality { get; set; } = string.Empty;
+    [ObservableProperty] public partial string EncodePreset { get; set; } = "slow";
+
+    public IReadOnlyList<string> EncodePresets { get; } = ["medium", "slow", "slower"];
+
+    /// <summary>Shown greyed in an empty lossless folder box: where the copies go if it stays empty.</summary>
+    public string MoviesLosslessHint => Rewind.Core.Ripping.OutputPlan.DefaultLosslessRoot(MoviesRoot);
+
+    public string ShowsLosslessHint => Rewind.Core.Ripping.OutputPlan.DefaultLosslessRoot(ShowsRoot);
+
+    partial void OnMoviesRootChanged(string value) => OnPropertyChanged(nameof(MoviesLosslessHint));
+
+    partial void OnShowsRootChanged(string value) => OnPropertyChanged(nameof(ShowsLosslessHint));
+
+    [RelayCommand]
+    private async Task PickMoviesLosslessRoot()
+    {
+        var p = await _dialogs.PickFolderAsync("Movies (lossless) folder", string.IsNullOrWhiteSpace(MoviesLosslessRoot) ? MoviesLosslessHint : MoviesLosslessRoot);
+        if (p is not null) MoviesLosslessRoot = p;
+    }
+
+    [RelayCommand]
+    private async Task PickShowsLosslessRoot()
+    {
+        var p = await _dialogs.PickFolderAsync("Shows (lossless) folder", string.IsNullOrWhiteSpace(ShowsLosslessRoot) ? ShowsLosslessHint : ShowsLosslessRoot);
+        if (p is not null) ShowsLosslessRoot = p;
+    }
 
     [ObservableProperty] public partial bool GpuRendering { get; set; }
 
@@ -114,6 +147,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
             Message = "The read buffer must be a whole number of MB from 0 (MakeMKV's default) to 8192.";
             return;
         }
+        if (!TryInt(BlurayQuality, 10, 35, out var bdQuality) || !TryInt(DvdQuality, 10, 35, out var dvdQuality))
+        {
+            Message = "Quality must be a whole number from 10 to 35 (lower is better and bigger; 20 to 22 is a good range).";
+            return;
+        }
         if (string.IsNullOrWhiteSpace(MoviesRoot) || string.IsNullOrWhiteSpace(ShowsRoot))
         {
             Message = "Choose a Movies folder and a Shows folder.";
@@ -129,6 +167,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
         s.IncludeCommentary = IncludeCommentary;
         s.GpuRendering = GpuRendering;
         s.EpisodeStyle = EpisodeTitleFirst ? Rewind.Core.Naming.EpisodeFileStyle.TitleThenCode : Rewind.Core.Naming.EpisodeFileStyle.SeriesCodeTitle;
+        s.RipOutput = SaveBoth ? Rewind.Core.Transcode.RipOutput.Both
+            : SaveSmaller ? Rewind.Core.Transcode.RipOutput.Smaller : Rewind.Core.Transcode.RipOutput.Lossless;
+        s.MoviesLosslessRoot = MoviesLosslessRoot.Trim();
+        s.ShowsLosslessRoot = ShowsLosslessRoot.Trim();
+        s.BlurayQuality = bdQuality;
+        s.DvdQuality = dvdQuality;
+        s.EncodePreset = EncodePresets.Contains(EncodePreset) ? EncodePreset : "slow";
         s.MakeMkvConPath = MakeMkvConPath.Trim();
         s.MpvPath = MpvPath.Trim();
         s.AutoUpdateBetaKey = AutoUpdateBetaKey;
@@ -192,6 +237,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
         IncludeCommentary = s.IncludeCommentary;
         GpuRendering = s.GpuRendering;
         EpisodeTitleFirst = s.EpisodeStyle == Rewind.Core.Naming.EpisodeFileStyle.TitleThenCode;
+        SaveLossless = s.RipOutput == Rewind.Core.Transcode.RipOutput.Lossless;
+        SaveSmaller = s.RipOutput == Rewind.Core.Transcode.RipOutput.Smaller;
+        SaveBoth = s.RipOutput == Rewind.Core.Transcode.RipOutput.Both;
+        MoviesLosslessRoot = s.MoviesLosslessRoot;
+        ShowsLosslessRoot = s.ShowsLosslessRoot;
+        BlurayQuality = s.BlurayQuality.ToString(CultureInfo.InvariantCulture);
+        DvdQuality = s.DvdQuality.ToString(CultureInfo.InvariantCulture);
+        EncodePreset = s.EncodePreset;
         MakeMkvConPath = s.MakeMkvConPath;
         MpvPath = s.MpvPath;
         AutoUpdateBetaKey = s.AutoUpdateBetaKey;

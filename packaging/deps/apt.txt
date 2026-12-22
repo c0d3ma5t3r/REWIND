@@ -1,5 +1,6 @@
 # Ubuntu/Debian packages that build the AppImage (MakeMKV, then mpv and its libraries, and MKVToolNix,
-# whose mkvmerge and mkvextract are copied in to split episodes, and ffmpeg for ffprobe), plus eject,
+# whose mkvmerge and mkvextract are copied in to split episodes, ffmpeg for ffprobe, and HandBrakeCLI's
+# build tools and libraries), plus eject,
 # which REWIND uses to open drive trays. install-build-deps.sh adds the .NET SDK.
 # Used by install-appimage.sh (through packaging/install-build-deps.sh) and by .github/workflows/release.yml.
 build-essential pkg-config curl git file
@@ -15,3 +16,6 @@ libshaderc-dev glslang-dev libunwind-dev libdisplay-info-dev
 eject
 mkvtoolnix
 ffmpeg
+autoconf automake libtool libtool-bin m4 patch cmake bzip2 python3
+libbz2-dev libfribidi-dev libharfbuzz-dev libjansson-dev liblzma-dev libmp3lame-dev libogg-dev libopus-dev
+libsamplerate0-dev libspeex-dev libtheora-dev libturbojpeg0-dev libvorbis-dev libx264-dev libvpx-dev

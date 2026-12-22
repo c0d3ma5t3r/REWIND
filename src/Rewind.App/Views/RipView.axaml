@@ -8,7 +8,7 @@
       <TextBlock Classes="h1">
         <Run Text="Rip " /><Run Text="{Binding Session.DiscName}" />
       </TextBlock>
-      <TextBlock Classes="muted" Text="Always saved as MKV: lossless first. An optional HandBrake re-encode comes with the Transcode milestone." />
+      <TextBlock Classes="muted" Text="Saved as MKV: lossless, a smaller HEVC copy made after the disc is read, or both." TextWrapping="Wrap" />
     </StackPanel>
 
     <Border Classes="card" Padding="20" IsVisible="{Binding !Session.HasDisc}">
@@ -71,14 +71,25 @@
       <StackPanel x:Name="RightColumn" Grid.Column="2" Spacing="16">
         <Border Classes="card" Padding="18">
           <StackPanel Spacing="10">
-            <TextBlock Classes="lbl"><Run Text="FORMAT FOR " /><Run Text="{Binding FormatName}" /></TextBlock>
-            <Border BorderBrush="{DynamicResource SelectedBorderBrush}" BorderThickness="2" CornerRadius="8"
-                    Background="{DynamicResource SelectedFillBrush}" Padding="12,10">
+            <TextBlock Classes="lbl"><Run Text="SAVE FROM THIS " /><Run Text="{Binding FormatName}" /></TextBlock>
+            <ToggleButton Classes="choice format" IsChecked="{Binding OutputLossless}">
               <StackPanel Spacing="2">
-                <TextBlock Text="MKV, lossless" FontWeight="SemiBold" />
-                <TextBlock Classes="muted small" Text="{Binding FormatNote}" />
+                <TextBlock Text="Lossless" FontWeight="SemiBold" />
+                <TextBlock Classes="muted small" Text="{Binding FormatNote}" TextWrapping="Wrap" />
               </StackPanel>
-            </Border>
+            </ToggleButton>
+            <ToggleButton Classes="choice format" IsChecked="{Binding OutputSmaller}">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Smaller copy" FontWeight="SemiBold" />
+                <TextBlock Classes="muted small" Text="{Binding SmallerNote}" TextWrapping="Wrap" />
+              </StackPanel>
+            </ToggleButton>
+            <ToggleButton Classes="choice format" IsChecked="{Binding OutputBoth}">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Both" FontWeight="SemiBold" />
+                <TextBlock Classes="muted small" Text="{Binding BothNote}" TextWrapping="Wrap" />
+              </StackPanel>
+            </ToggleButton>
           </StackPanel>
         </Border>
 

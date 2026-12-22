@@ -3,7 +3,8 @@
 # built by makemkv/build.sh. appimagetool is downloaded once into out/tools.
 # mpv (with libbluray, libdvdcss and libplacebo) is built by mpv/build.sh into usr/lib/mpv, with ffprobe beside it.
 # mkvmerge and mkvextract (MKVToolNix, from the build machine's packages) split one title into episodes.
-# Set REWIND_NO_MAKEMKV=1 or REWIND_NO_MPV=1 to leave one out (the app then uses the system's).
+# HandBrakeCLI is built by handbrake/build.sh into usr/lib/handbrake.
+# Set REWIND_NO_MAKEMKV=1, REWIND_NO_MPV=1 or REWIND_NO_HANDBRAKE=1 to leave one out (the app then uses the system's).
 set -euo pipefail
 # Files the AppImage carries must be world-readable, whatever the builder's umask (appimagetool
 # rewrites the .desktop file itself, so a chmod afterwards is not enough).
@@ -77,6 +78,18 @@ for t in mkvmerge mkvextract; do
 done
 cp /usr/share/doc/mkvtoolnix/copyright "$mk/licenses/"
 "$root/packaging/appimage/bundle-libs.sh" "$mk/lib" "$mk/bin/"*
+
+if [ "${REWIND_NO_HANDBRAKE:-}" != 1 ]; then
+  # HandBrakeCLI (the smaller copies) lives in usr/lib/handbrake with its libraries, behind a wrapper.
+  hb="$appdir/usr/lib/handbrake"
+  hbstage="$out/handbrake-stage"
+  [ -x "$hbstage/usr/bin/HandBrakeCLI" ] || "$root/packaging/handbrake/build.sh" "$hbstage"
+  mkdir -p "$hb/bin" "$hb/lib" "$hb/wrap" "$hb/licenses"
+  cp -a "$hbstage/usr/bin/HandBrakeCLI" "$hb/bin/"
+  cp "$hbstage/usr/share/licenses/handbrake/COPYING" "$hb/licenses/"
+  "$root/packaging/appimage/bundle-libs.sh" "$hb/lib" "$hb/bin/HandBrakeCLI"
+  install -m755 "$root/packaging/appimage/handbrake-wrapper" "$hb/wrap/HandBrakeCLI"
+fi
 
 if [ ! -x "$tool" ]; then
   mkdir -p "$(dirname "$tool")"

@@ -152,7 +152,8 @@ public sealed partial class BatchViewModel : ViewModelBase
         _handled[card.Device] = media;
 
         var s = _services.Settings;
-        var job = BatchPlanner.Plan(card.Device, disc, s.MoviesRoot, s.BatchTitles, TimeSpan.FromMinutes(s.MinTitleMinutes));
+        var job = BatchPlanner.Plan(card.Device, disc, s.MoviesRoot, s.BatchTitles, TimeSpan.FromMinutes(s.MinTitleMinutes),
+            s.RipOutput, s.EffectiveMoviesLosslessRoot);
         if (job is null)
         {
             Skip(card, disc.DisplayName, "no titles found");
@@ -162,7 +163,7 @@ public sealed partial class BatchViewModel : ViewModelBase
         var problems = _services.RipQueue.Check(job);
         if (problems.Count > 0)
         {
-            var already = job.Titles.All(t => File.Exists(t.TargetPath));
+            var already = job.Titles.SelectMany(t => t.AllTargets).All(File.Exists);
             Skip(card, disc.DisplayName, already ? "already in the library" : string.Join(" ", problems));
             return;
         }

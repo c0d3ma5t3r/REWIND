@@ -122,6 +122,7 @@ public class UpdateTests
         Assert.Equal(Env("mpv/versions.env", "MPV_VERSION"), PinnedVersions.Mpv);
         Assert.Equal(Env("mpv/versions.env", "LIBBLURAY_VERSION"), PinnedVersions.LibBluray);
         Assert.Equal(Env("makemkv/versions.env", "MAKEMKV_VERSION"), PinnedVersions.MakeMkv);
+        Assert.Equal(Env("handbrake/versions.env", "HANDBRAKE_VERSION"), PinnedVersions.HandBrake);
         var app = File.ReadAllText(Path.Combine(root, "src", "Rewind.App", "Rewind.App.csproj"));
         Assert.Contains($"<PackageReference Include=\"Avalonia\" Version=\"{PinnedVersions.Avalonia}\" />", app);
     }

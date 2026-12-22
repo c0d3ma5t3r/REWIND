@@ -8,10 +8,10 @@ public sealed record ToolStatus(string Name, string? Path, string? Version)
 {
     public bool Found => Path is not null;
 
-    /// <summary>A tool no feature uses yet (HandBrakeCLI until the Transcode milestone): never reported missing.</summary>
+    /// <summary>A tool the current settings don't use (HandBrakeCLI while rips are lossless only): never reported missing.</summary>
     public bool NotNeededYet { get; init; }
 
-    public string Summary => Found ? $"{Name} {Version ?? "found"}" : NotNeededYet ? $"{Name}: not needed yet" : $"{Name} missing";
+    public string Summary => Found ? $"{Name} {Version ?? "found"}" : NotNeededYet ? $"{Name}: not needed for lossless rips" : $"{Name} missing";
 
     /// <summary>Whether the status bar should list it as missing.</summary>
     public bool IsMissing => !Found && !NotNeededYet;

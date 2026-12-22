@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs the bundled HandBrakeCLI (for the smaller copies) with its bundled libraries.
+dir="$(dirname "$(readlink -f "$0")")/.."
+LD_LIBRARY_PATH="$dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "$dir/bin/HandBrakeCLI" "$@"

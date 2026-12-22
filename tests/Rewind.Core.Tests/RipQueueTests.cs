@@ -114,6 +114,92 @@ public class RipQueueTests : IDisposable
         Assert.Contains(RipQueue.Preflight(job, _ => null), p => p == $"{second} already exists.");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Ripping_both_saves_the_smaller_copy_and_the_lossless_one_in_its_own_folder(bool useScratch)
+    {
+        var ripper = new FakeRipper();
+        var encoder = new FakeEncoder();
+        var scratch = useScratch ? Path.Combine(_root, "scratch") : null;
+        await using var queue = new RipQueue(ripper, new RipQueueOptions
+        {
+            ScratchFolder = () => scratch, StartGap = TimeSpan.Zero, FreeSpace = _ => null, Encoder = encoder,
+        });
+        var movies = Path.Combine(_root, "Movies");
+        var lossless = Path.Combine(_root, "Movies (lossless)");
+        var target = Path.Combine(movies, "Movie (2010)", "Movie (2010).mkv");
+        var output = new OutputPlan(Transcode.RipOutput.Both, movies, lossless, DiscType.Dvd);
+        var job = new RipJob("/dev/sr0", "DISC", movies, [new PlannedTitle(T(0), target) { Output = output }]);
+        var done = new TaskCompletionSource();
+        queue.JobChanged += j => { if (j.State is RipJobState.Done or RipJobState.Failed) done.TrySetResult(); };
+
+        queue.Enqueue(job);
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(RipJobState.Done, job.State);
+        Assert.Equal("smaller of mkv", File.ReadAllText(target));
+        Assert.Equal("mkv", File.ReadAllText(Path.Combine(lossless, "Movie (2010)", "Movie (2010).mkv")));
+        Assert.Equal(DiscType.Dvd, encoder.LastSource);
+        Assert.Equal(2, job.SavedFiles.Count);
+        Assert.Null(job.BackgroundStep);
+        Assert.False(Directory.Exists(Path.Combine(movies, RipQueue.PartialFolderName)));
+    }
+
+    [Fact]
+    public async Task A_smaller_copy_alone_leaves_no_lossless_file_and_episodes_keep_their_nfo()
+    {
+        var ripper = new FakeRipper();
+        await using var queue = new RipQueue(ripper, new RipQueueOptions
+        {
+            StartGap = TimeSpan.Zero, FreeSpace = _ => null, Encoder = new FakeEncoder(),
+        });
+        var target = Path.Combine(_root, "Show", "Season 00", "Special S00E01.mkv");
+        var output = new OutputPlan(Transcode.RipOutput.Smaller, _root);
+        var job = new RipJob("/dev/sr0", "DISC", _root, [new PlannedTitle(T(0), target)
+        {
+            Output = output,
+            Sidecars = new Dictionary<string, Sidecar> { [target] = new(Path.ChangeExtension(target, ".nfo"), "<episodedetails/>") },
+        }]);
+        var done = new TaskCompletionSource();
+        queue.JobChanged += j => { if (j.State is RipJobState.Done or RipJobState.Failed) done.TrySetResult(); };
+
+        queue.Enqueue(job);
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(RipJobState.Done, job.State);
+        Assert.Equal("smaller of mkv", File.ReadAllText(target));
+        Assert.Equal("<episodedetails/>", File.ReadAllText(Path.ChangeExtension(target, ".nfo")));
+        Assert.Equal([target, Path.ChangeExtension(target, ".nfo")], Directory.GetFiles(Path.GetDirectoryName(target)!).Order());
+        Assert.False(Directory.Exists(Path.Combine(_root, RipQueue.PartialFolderName)));
+    }
+
+    [Fact]
+    public void Preflight_checks_space_in_the_lossless_folder()
+    {
+        var lossless = Path.Combine(_root, "Movies (lossless)");
+        var job = new RipJob("/dev/sr0", "DISC", _root, [new PlannedTitle(T(0, 1_000_000), Path.Combine(_root, "m.mkv"))
+        {
+            Output = new OutputPlan(Transcode.RipOutput.Both, _root, lossless),
+        }]);
+
+        var problems = RipQueue.Preflight(job, p => p == lossless ? 10 : null);
+
+        Assert.Contains(problems, p => p.StartsWith($"Not enough space in {lossless}", StringComparison.Ordinal));
+    }
+
+    private sealed class FakeEncoder : Transcode.IVideoEncoder
+    {
+        public DiscType? LastSource { get; private set; }
+
+        public async Task EncodeAsync(string input, string output, DiscType source, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+        {
+            LastSource = source;
+            progress?.Report(0.5);
+            await File.WriteAllTextAsync(output, "smaller of " + await File.ReadAllTextAsync(input, cancellationToken), cancellationToken);
+        }
+    }
+
     private sealed class FakeSplitter : IEpisodeSplitter
     {
         public Task WaitFor { get; init; } = Task.CompletedTask;

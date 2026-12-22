@@ -46,6 +46,7 @@ public sealed partial class RipJobViewModel : ObservableObject
             RipJobState.Queued => "Waiting for " + Job.Device,
             RipJobState.Ripping when current is not null =>
                 $"Saving title {current.Title.Id} ({Job.CurrentIndex + 1} of {Job.Titles.Count}) · makemkvcon",
+            RipJobState.Writing when Job.BackgroundStep is not null => "Disc done · making the smaller copy",
             RipJobState.Writing => "Disc done · copying to the library",
             RipJobState.Done => "Done",
             RipJobState.Failed => "Failed",
@@ -56,7 +57,9 @@ public sealed partial class RipJobViewModel : ObservableObject
         Detail = Job.State switch
         {
             RipJobState.Ripping => $"{Percent:0}%" + (Job.Remaining is { } r ? $" · ETA {r:h\\:mm\\:ss}" : string.Empty)
-                                   + (Job.Step is { } s ? $" · {s}" : string.Empty),
+                                   + (Job.Step is { } s ? $" · {s}" : string.Empty)
+                                   + (Job.BackgroundStep is { } b ? Environment.NewLine + b : string.Empty),
+            RipJobState.Writing when Job.BackgroundStep is { } b => b,
             RipJobState.Writing => $"{WritePercent:0}% copied",
             RipJobState.Failed => Job.Error ?? "Unknown error",
             RipJobState.Done => string.Join(Environment.NewLine, Job.SavedFiles),

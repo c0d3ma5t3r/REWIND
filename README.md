@@ -5,7 +5,8 @@ Blu-rays and DVDs from a USB or internal drive, written in C# with .NET 10 and A
 
 REWIND wraps existing tools rather than doing its own decryption: `makemkvcon` (robot mode) scans and
 rips, `mpv` with libbluray and libmmbd plays. Every tool runs as a child process whose output is parsed
-into progress and status. Rips are lossless MKV, named for Jellyfin (Plex reads the same layout).
+into progress and status. Rips are MKV, lossless or a smaller HEVC copy made with `HandBrakeCLI` (or
+both), named for Jellyfin (Plex reads the same layout).
 
 REWIND is for discs you own.
 
@@ -22,7 +23,8 @@ REWIND is for discs you own.
 | 4. Play: Player screen controlling mpv over IPC (discs and files), Library with ffprobe | Done |
 | 5. Updates and keys: version checks with changelogs, beta key countdown, KEYDB.cfg status | Done |
 | TV episodes: one MKV per episode, episode titles from TVmaze, split one long title at chapters | Done |
-| 6. Transcode, 7. Burn, 8. Embedded video, 9. 4K UHD | Planned |
+| 6. Transcode: save lossless, a smaller HEVC copy, or both | Done |
+| 7. Burn, 8. Embedded video, 9. 4K UHD | Planned |
 
 There is no self-update: REWIND is installed by hand from this repository's releases, and it never
 needs a GitHub token.
@@ -60,8 +62,7 @@ played until its rip is done.
 The **Library** lists the files in your Movies and Shows folders, recognised from their Jellyfin names
 (movies, extras, episodes), with a search box. Selecting a file reads its length, picture, audio and
 subtitle languages and chapters with `ffprobe`, which the AppImage includes (under `dotnet run`, install
-ffmpeg; without it the list still works, without those details). HandBrakeCLI shows as "not needed
-yet" in the status bar: it comes with the Transcode milestone. **Play** opens it in the Player and **Open folder** opens its folder in your file
+ffmpeg; without it the list still works, without those details). **Play** opens it in the Player and **Open folder** opens its folder in your file
 manager. Half-written rips are never listed.
 
 ## TV episodes
@@ -105,6 +106,35 @@ Shows/Dr Who [imdbid-tt12345]/Season 01/TheEndoftheWorldS01E02.mkv
   reads from the same drive at once, which would make it seek back and forth: slower, and harder on
   the drive. Splitting and saving each episode run in the background while the drive reads the next
   one, and several drives still rip in parallel.
+
+## Lossless, smaller, or both
+
+![Rip screen with the three save choices](docs/screenshots/rip-output.png)
+
+The Rip screen (and Settings, for Batch mode) chooses what a rip saves:
+
+- **Lossless:** the disc's video and audio as they are. Biggest: 20–40 GB for a Blu-ray movie.
+- **Smaller copy:** HEVC made by HandBrakeCLI, which the AppImage includes. Aimed at the smallest file
+  that still looks like the disc: a Blu-ray movie is often 4–10 GB, a DVD about half its rip.
+- **Both:** the smaller copy goes in Movies or Shows; the lossless one goes, under the same name, in
+  **Movies (lossless)** or **Shows (lossless)** beside them (Settings can pick other folders). Add
+  those as their own Jellyfin libraries, or leave them out: Jellyfin can group two versions of a movie
+  but not of an episode, so separate folders keep anything from showing twice.
+
+The settings, chosen for size first without visible loss:
+
+| | |
+| --- | --- |
+| Video | x265, 10-bit (smaller at the same quality, and no banding in dark scenes), preset `slow`, constant quality RF 21 for Blu-ray and RF 20 for DVD (Settings can change both, and the preset). Black bars are cropped. |
+| Audio | Every track. Dolby Digital, E-AC-3, DTS, AAC are copied as they are; lossless tracks (TrueHD, DTS-HD MA, PCM), often 3–5 GB, become Opus with the same channels. |
+| Subtitles, chapters | All kept, none burned in. |
+| DVD | Telecined film is restored to 24 frames a second and interlaced video deinterlaced, only where found. |
+
+x265 at `slow` uses every CPU core and takes time: a Blu-ray movie often takes 2–5 hours on a desktop CPU, a DVD well under an hour.
+The drive doesn't wait for it: the disc is read first, then the encode runs in the background while
+the next disc rips. One encode runs at a time, since two would each run half as fast. HEVC software
+encoding was chosen over NVENC (faster, but about 30% bigger at the same quality) and AV1 (a little
+smaller, but slower and not playable on some TVs).
 
 ## Updates and keys
 
@@ -255,8 +285,9 @@ src/Rewind.Core          services, no UI
   Drives/                /sys/class/block/sr* + udevadm info; DriveMonitor polls every 2 s and
                          rescans at once on `udevadm monitor` events (polling also works in a sandbox)
   Ripping/MakeMkv/       robot-mode parser (CINFO/TINFO/SINFO, PRGV/PRGT/PRGC, MSG), MakeMkvRipper
-  Ripping/               IDiscRipper, RipPlanner (titles -> Jellyfin paths), RipQueue,
+  Ripping/               IDiscRipper, RipPlanner (titles -> Jellyfin paths, OutputPlan), RipQueue,
                          EpisodeDetector, MkvSplitter (mkvmerge --split chapters:…)
+  Transcode/             HandBrakeEncoder (HandBrakeCLI: x265 10-bit, progress from its status line)
   Naming/                JellyfinNamer: movies, editions, IMDb ids, extras, episodes, Season 00
   Metadata/              TvMazeClient (episodes by series name or IMDb id), EpisodeGuide (airing
                          order with specials; matches disc titles by length)
