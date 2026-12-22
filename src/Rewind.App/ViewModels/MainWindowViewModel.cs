@@ -25,7 +25,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var settings = new SettingsViewModel(services, dialogs);
         var updates = new UpdatesViewModel(services, () => UpdateKeysAsync(force: true));
         _updatesPage = updates;
-        settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); autoRip.RefreshSettings(); };
+        settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); autoRip.RefreshSettings(); rip.RefreshSettings(); };
+        rip.SettingsChanged += settings.ReloadFolders;
         settings.KeysUpdateRequested += () => _ = UpdateKeysAsync(force: true);
         _settingsPage = settings;
 

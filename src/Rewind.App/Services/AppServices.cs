@@ -15,6 +15,7 @@ public sealed class AppServices : IAsyncDisposable
         Runner = new ProcessRunner(Log.Add);
         SettingsStore = new SettingsStore();
         Settings = SettingsStore.Load();
+        if (SettingsStore.LoadProblem is { } problem) Log.Add(problem);
         Ripper = new MakeMkvRipper(Runner, () => Settings.EffectiveMakeMkvCon, () => Settings.MakeMkvMinLengthSeconds,
             () => new MakeMkvRunOptions(Settings.MakeMkvNoScan, Settings.MakeMkvCacheMegabytes));
         // REWIND_SYSFS_BLOCK points the drive scan at a fake /sys/class/block, for testing without drives.
