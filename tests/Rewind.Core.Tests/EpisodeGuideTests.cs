@@ -56,6 +56,41 @@ public class EpisodeGuideTests : IDisposable
     }
 
     [Fact]
+    public void Batch_plans_a_tv_disc_and_the_next_disc_carries_on_after_its_last_episode()
+    {
+        var disc = Rewind.Core.Ripping.MakeMkv.MakeMkvInfoParser.Parse(FakeProcessRunner.Fixture("makemkv-info-dvd-tv-span.txt"));
+        var show = new BatchShow(new Rewind.Core.Naming.SeriesName("Doctor Who", 2005), 1, 13, DoctorWho());
+
+        var plan = BatchPlanner.PlanTv("/dev/sr0", disc, "/lib/Shows", show)!;
+
+        Assert.Equal("S01E13–S02E03", plan.Range);
+        Assert.Equal((2, 4), (plan.NextSeason, plan.NextEpisode));
+        Assert.Equal(5, plan.Job.Titles.Count);
+        Assert.True(plan.Job.Automatic);
+        Assert.Contains(plan.Job.Titles, t => t.TargetPath.EndsWith("Season 00/TheChristmasInvasionS00E02.mkv", StringComparison.Ordinal));
+        Assert.NotNull(plan.Job.Titles.Single(t => t.TargetPath.Contains("Season 00", StringComparison.Ordinal)).Sidecars);
+    }
+
+    [Fact]
+    public void Batch_without_a_guide_counts_up_in_the_season()
+    {
+        var disc = Rewind.Core.Ripping.MakeMkv.MakeMkvInfoParser.Parse(FakeProcessRunner.Fixture("makemkv-info-dvd-tv-span.txt"));
+        var show = new BatchShow(new Rewind.Core.Naming.SeriesName("Doctor Who"), 3, 6);
+
+        var plan = BatchPlanner.PlanTv("/dev/sr0", disc, "/lib/Shows", show)!;
+
+        Assert.Equal("S03E06–S03E10", plan.Range);
+        Assert.Equal((3, 11), (plan.NextSeason, plan.NextEpisode));
+    }
+
+    [Fact]
+    public void Batch_skips_a_tv_disc_with_no_episodes()
+    {
+        var disc = new DiscInfo(DiscType.Dvd, "EXTRAS", null, [new TitleInfo(0, null, TimeSpan.FromMinutes(5), 1, 0, null, null, [])]);
+        Assert.Null(BatchPlanner.PlanTv("/dev/sr0", disc, "/lib/Shows", new BatchShow(new Rewind.Core.Naming.SeriesName("X"), 1, 1)));
+    }
+
+    [Fact]
     public void A_special_that_does_not_fit_a_title_is_passed_over()
     {
         // No special on this disc: after S01E13 comes S02E01, not the 60-minute special.
