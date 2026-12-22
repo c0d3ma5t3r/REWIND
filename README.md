@@ -20,7 +20,7 @@ REWIND is for discs you own.
 | 3. Packaging: AppImage on GitHub releases, one-script install from a clone | Done |
 | Batch ripping: one worker per drive, auto-rip on insert, eject when done, scratch folder | Done |
 | 4. Play: Player screen controlling mpv over IPC (discs and files), Library with ffprobe | Done |
-| 5. Updates and keys: version checks with changelogs, beta key countdown, KEYDB.cfg download | Planned |
+| 5. Updates and keys: version checks with changelogs, beta key countdown, KEYDB.cfg status | Done |
 | 6. Transcode, 7. Burn, 8. Embedded video, 9. 4K UHD | Planned |
 
 There is no self-update: REWIND is installed by hand from this repository's releases, and it never
@@ -61,6 +61,21 @@ The **Library** lists the files in your Movies and Shows folders, recognised fro
 subtitle languages and chapters with `ffprobe` (from ffmpeg; without it the list still works, without
 those details). **Play** opens it in the Player and **Open folder** opens its folder in your file
 manager. Half-written rips are never listed.
+
+## Updates and keys
+
+![Updates screen](docs/screenshots/updates.png)
+
+The **Updates** screen compares what REWIND is built with (MakeMKV, mpv, libbluray, HandBrake and
+Avalonia, pinned in `packaging/*/versions.env`) with their latest releases, once a day or on
+**Check now**, and shows the release notes of every newer version. The menu shows how many are newer.
+It uses only public sources that need no account: GitHub's releases API, libbluray's ChangeLog on
+code.videolan.org and makemkv.com's download page. REWIND doesn't update itself (it has no GitHub
+token, by choice): newer libraries arrive with the next REWIND release.
+
+The same screen counts down the MakeMKV beta key (the forum post says until when it is valid, and
+REWIND fetches the next one by itself) and shows the installed KEYDB.cfg (disc count, date, SHA-256),
+with **Update keys now** to check both straight away.
 
 ## Install
 
@@ -192,6 +207,7 @@ src/Rewind.Core          services, no UI
   Naming/                JellyfinNamer: movies, editions, IMDb ids, extras, episodes, Season 00
   Playback/              MpvIpcClient (JSON IPC over a Unix socket), MpvPlayer (start, observe, control)
   Library/               LibraryScanner (Jellyfin layout), MediaProbe (ffprobe JSON)
+  Updates/               PinnedVersions, release sources and parsers, UpdateChecker
   Settings/, Keys/, Tools/
 src/Rewind.App           Avalonia UI, CommunityToolkit.Mvvm view models
 tests/Rewind.Core.Tests  xUnit v3, parsers tested against captured tool output in Fixtures/

@@ -10,6 +10,9 @@ public static class XdgPaths
     public static string DataHome =>
         NonEmpty(Environment.GetEnvironmentVariable("XDG_DATA_HOME")) ?? Path.Combine(Home, ".local", "share");
 
+    public static string CacheHome =>
+        NonEmpty(Environment.GetEnvironmentVariable("XDG_CACHE_HOME")) ?? Path.Combine(Home, ".cache");
+
     public static string RewindConfigDir => Path.Combine(ConfigHome, "rewind");
 
     /// <summary>The user's Videos folder from user-dirs.dirs, or ~/Videos.</summary>

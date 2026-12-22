@@ -27,6 +27,7 @@ public sealed class KeySetup(HttpClient http, AppSettings settings)
                 {
                     var r = await new BetaKeyUpdater(http).UpdateAsync(cancellationToken).ConfigureAwait(false);
                     settings.LastBetaKeyCheckUtc = now;
+                    if (r.ValidUntil is not null) settings.BetaKeyValidUntil = r.ValidUntil;
                     beta = r.Changed ? "Installed the current MakeMKV beta key" : "MakeMKV key is current";
                     if (r.ValidUntil is { } until) beta += $" (valid until {until})";
                 }

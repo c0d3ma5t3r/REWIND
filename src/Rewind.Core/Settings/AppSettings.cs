@@ -43,6 +43,12 @@ public sealed class AppSettings
 
     public DateTime? LastBetaKeyCheckUtc { get; set; }
 
+    /// <summary>The forum post's "valid until" text for the installed beta key, such as "end of February 2027".</summary>
+    public string? BetaKeyValidUntil { get; set; }
+
+    /// <summary>Check once a day whether MakeMKV, mpv, libbluray, HandBrake or Avalonia have newer releases.</summary>
+    public bool AutoCheckDependencyUpdates { get; set; } = true;
+
     /// <summary>Batch mode: rip each video disc as soon as it is inserted and scanned.</summary>
     public bool BatchRipOnInsert { get; set; }
 

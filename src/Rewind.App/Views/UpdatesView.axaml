@@ -1,0 +1,82 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Rewind.App.ViewModels"
+             x:Class="Rewind.App.Views.UpdatesView"
+             x:DataType="vm:UpdatesViewModel"
+             x:Name="Root">
+  <StackPanel Spacing="20">
+    <StackPanel Spacing="4">
+      <TextBlock Classes="h1" Text="Updates" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="What REWIND is built with, compared with the latest releases, and the keys MakeMKV needs. REWIND doesn't update itself: newer libraries come with the next REWIND release." />
+    </StackPanel>
+
+    <Border Classes="card" Padding="18">
+      <StackPanel Spacing="12">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="pri" Content="Check now" Command="{Binding CheckCommand}" IsEnabled="{Binding !IsChecking}" />
+          <StackPanel Spacing="2">
+            <TextBlock FontWeight="SemiBold" Text="{Binding RewindVersion}" />
+            <TextBlock Classes="muted small" Text="{Binding CheckedText}" />
+          </StackPanel>
+        </DockPanel>
+        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <CheckBox Content="Check once a day" IsChecked="{Binding AutoCheck}" />
+      </StackPanel>
+    </Border>
+
+    <StackPanel Spacing="10">
+      <TextBlock Classes="lbl" Text="BUILT WITH" />
+      <TextBlock Classes="muted" Text="Press Check now to compare with the latest releases." IsVisible="{Binding !Dependencies.Count}" />
+      <ItemsControl ItemsSource="{Binding Dependencies}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:DependencyRowViewModel">
+            <Border Classes="card" Padding="16" Margin="0,0,0,10">
+              <StackPanel Spacing="8">
+                <DockPanel>
+                  <Border DockPanel.Dock="Right" Classes="badge" Classes.blue="{Binding HasUpdate}" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding StateText}" />
+                  </Border>
+                  <StackPanel Spacing="2">
+                    <TextBlock FontWeight="SemiBold">
+                      <Run Text="{Binding Name}" /><Run Text="   " /><Run Text="{Binding Versions}" Foreground="{DynamicResource MutedBrush}" FontWeight="Normal" />
+                    </TextBlock>
+                    <TextBlock Classes="muted small" Text="{Binding Role}" />
+                  </StackPanel>
+                </DockPanel>
+                <TextBlock Classes="warn small" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
+                <Expander Header="{Binding ChangelogHeader}" IsVisible="{Binding HasUpdate}" HorizontalAlignment="Stretch">
+                  <ScrollViewer MaxHeight="320">
+                    <SelectableTextBlock Classes="mono small" Text="{Binding Changelog}" TextWrapping="Wrap" />
+                  </ScrollViewer>
+                </Expander>
+                <Button Content="Project site" HorizontalAlignment="Left"
+                        Command="{Binding #Root.((vm:UpdatesViewModel)DataContext).OpenLinkCommand}" CommandParameter="{Binding ProjectUrl}" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <StackPanel Spacing="10">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Update keys now" Command="{Binding UpdateKeysCommand}" IsEnabled="{Binding !IsUpdatingKeys}" />
+        <TextBlock Classes="lbl" Text="KEYS" VerticalAlignment="Center" />
+      </DockPanel>
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="4">
+          <TextBlock FontWeight="SemiBold" Text="MakeMKV beta key" />
+          <TextBlock Text="{Binding BetaKeyCountdown}" Classes.warn="{Binding BetaKeyWarning}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted small" Text="{Binding BetaKeyText}" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="4">
+          <TextBlock FontWeight="SemiBold" Text="KEYDB.cfg (FindVUK Online Database)" />
+          <SelectableTextBlock Classes="muted small" Text="{Binding KeyDbText}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </StackPanel>
+</UserControl>
