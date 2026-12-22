@@ -212,6 +212,7 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
     private void Discard()
     {
         _services.RipQueue.Discard(Job);
+        _owner.Forget(Job);
         _owner.AddLog($"Discarded {Job.DiscName}.");
     }
 

@@ -117,4 +117,38 @@ public class AutoRipTests
         }
         finally { File.Delete(path); }
     }
+
+    [Fact]
+    public void A_disc_is_skipped_only_while_its_saved_files_are_there()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "rewind-history-" + Guid.NewGuid().ToString("N"));
+        var lib = Path.Combine(dir, "Shows");
+        var path = Path.Combine(dir, "ripped-discs.json");
+        Directory.CreateDirectory(Path.Combine(lib, "Season 01"));
+        var files = new[] { Path.Combine(lib, "Season 01", "a.mkv"), Path.Combine(lib, "Season 01", "b.mkv") };
+        try
+        {
+            var history = new RipHistory(path);
+            history.Add(TvSpan(), "job1");
+            Assert.Equal(RipHistoryStatus.WaitingForReview, history.Check(TvSpan(), id => id == "job1").Status);
+            Assert.Equal(RipHistoryStatus.Rip, history.Check(TvSpan(), _ => false).Status);
+
+            foreach (var f in files) File.WriteAllText(f, "x");
+            history.Saved("job1", files, [lib]);
+            Assert.Equal(RipHistoryStatus.StillSaved, new RipHistory(path).Check(TvSpan(), _ => false).Status);
+
+            File.Delete(files[0]);
+            var check = history.Check(TvSpan(), _ => false);
+            Assert.Equal(RipHistoryStatus.Rip, check.Status);
+            Assert.Equal(1, check.Missing);
+
+            // An unmounted NAS: the library folder is gone (or empty), which isn't the files being deleted.
+            Directory.Delete(lib, true);
+            Assert.Equal(RipHistoryStatus.LibraryUnreachable, history.Check(TvSpan(), _ => false).Status);
+
+            history.Forget("job1");
+            Assert.Null(history.Find(TvSpan()));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }
