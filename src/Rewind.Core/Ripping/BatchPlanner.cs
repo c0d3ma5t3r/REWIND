@@ -19,7 +19,8 @@ public enum BatchTitles
 /// </summary>
 public static class BatchPlanner
 {
-    public static RipJob? Plan(string device, DiscInfo disc, string moviesRoot, BatchTitles titles, TimeSpan minLength)
+    public static RipJob? Plan(string device, DiscInfo disc, string moviesRoot, BatchTitles titles, TimeSpan minLength,
+        Transcode.RipOutput output = Transcode.RipOutput.Lossless, string? losslessRoot = null)
     {
         if (disc.MainFeature is not { } main) return null;
         var chosen = titles == BatchTitles.MainFeature
@@ -36,6 +37,9 @@ public static class BatchPlanner
             Root = moviesRoot,
             MainTitleId = main.Id,
             Movie = new MovieName(name),
+            Output = output,
+            LosslessRoot = losslessRoot,
+            Source = disc.Type,
         });
         return new RipJob(device, disc.DisplayName, moviesRoot, plan) { Automatic = true };
     }

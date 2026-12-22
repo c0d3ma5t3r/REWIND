@@ -88,8 +88,14 @@ jobs:
         with:
           name: publish
       - run: mkdir -p out && tar -C out -xzf publish.tar.gz
-      - name: Build dependencies (MakeMKV, mpv)
+      - name: Build dependencies (MakeMKV, mpv, HandBrakeCLI)
         run: sudo apt-get update && grep -hv '^#' packaging/deps/apt.txt | xargs sudo apt-get install -y
+      # HandBrakeCLI takes 15-30 minutes to build, so the built program is kept in the Actions cache
+      # (free up to 10 GB a repository; this is about 50 MB) until its version or build script changes.
+      - uses: actions/cache@v4
+        with:
+          path: out/handbrake-stage
+          key: handbrake-${{ runner.os }}-${{ hashFiles('packaging/handbrake/*', 'packaging/deps/apt.txt') }}
       - run: ./packaging/build-appimage.sh "${{ needs.build.outputs.version }}"
       - uses: actions/upload-artifact@v4
         with:

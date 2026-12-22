@@ -35,6 +35,45 @@
 
     <Border Classes="card" Padding="18">
       <StackPanel Spacing="10">
+        <TextBlock Classes="lbl" Text="WHAT A RIP SAVES" />
+        <TextBlock Classes="muted small" TextWrapping="Wrap"
+                   Text="The Rip screen starts at this choice, and Batch mode always uses it. Smaller copies are HEVC (x265, 10-bit) made by HandBrakeCLI after the disc is read, one at a time; the drive is free for the next disc meanwhile." />
+        <RadioButton GroupName="saves" IsChecked="{Binding SaveLossless}" Content="Lossless: the disc's video and audio as they are (biggest)" />
+        <RadioButton GroupName="saves" IsChecked="{Binding SaveSmaller}" Content="Smaller copy: HEVC, looks the same, a quarter to a half of the size" />
+        <RadioButton GroupName="saves" IsChecked="{Binding SaveBoth}" Content="Both: the smaller copy in Movies and Shows, lossless in its own library folder" />
+        <TextBlock Classes="muted small" Text="Movies (lossless), used when saving both" Margin="0,4,0,0" />
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickMoviesLosslessRootCommand}" Margin="8,0,0,0" />
+          <TextBox Text="{Binding MoviesLosslessRoot}" PlaceholderText="{Binding MoviesLosslessHint}" />
+        </DockPanel>
+        <TextBlock Classes="muted small" Text="Shows (lossless), used when saving both" />
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickShowsLosslessRootCommand}" Margin="8,0,0,0" />
+          <TextBox Text="{Binding ShowsLosslessRoot}" PlaceholderText="{Binding ShowsLosslessHint}" />
+        </DockPanel>
+        <TextBlock Classes="muted small" TextWrapping="Wrap" Margin="0,4,0,0"
+                   Text="Add each lossless folder to Jellyfin as its own library (or leave it out), so a movie or episode doesn't show twice." />
+        <Grid ColumnDefinitions="*,16,*,16,*">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Classes="muted small" Text="Blu-ray quality (RF)" />
+            <TextBox Text="{Binding BlurayQuality}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="4">
+            <TextBlock Classes="muted small" Text="DVD quality (RF)" />
+            <TextBox Text="{Binding DvdQuality}" />
+          </StackPanel>
+          <StackPanel Grid.Column="4" Spacing="4">
+            <TextBlock Classes="muted small" Text="Speed (x265 preset)" />
+            <ComboBox ItemsSource="{Binding EncodePresets}" SelectedItem="{Binding EncodePreset}" HorizontalAlignment="Stretch" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="muted small" TextWrapping="Wrap"
+                   Text="Lower RF is better and bigger; each step of 2 is roughly 20–30% bigger or smaller. Slower presets make smaller files at the same quality, but take longer." />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" Padding="18">
+      <StackPanel Spacing="10">
         <TextBlock Classes="lbl" Text="TITLES AND TRACKS" />
         <Grid ColumnDefinitions="*,16,*">
           <StackPanel Grid.Column="0" Spacing="4">

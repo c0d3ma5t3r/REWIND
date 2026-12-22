@@ -54,6 +54,9 @@ public sealed class RipJob
     public double WriteFraction { get; internal set; }
 
     public string? Step { get; internal set; }
+
+    /// <summary>What the background work (the smaller copy) is doing, while the drive reads on.</summary>
+    public string? BackgroundStep { get; internal set; }
     public string? Error { get; internal set; }
     public DateTimeOffset? StartedAt { get; internal set; }
 
@@ -118,6 +121,9 @@ public sealed class RipQueueOptions
 
     /// <summary>Splits a title that holds several episodes (see <see cref="PlannedTitle.SplitTargets"/>).</summary>
     public IEpisodeSplitter? Splitter { get; init; }
+
+    /// <summary>Makes the smaller copies (see <see cref="PlannedTitle.Output"/>).</summary>
+    public Transcode.IVideoEncoder? Encoder { get; init; }
 }
 
 /// <summary>
@@ -142,6 +148,9 @@ public sealed partial class RipQueue : IAsyncDisposable
 
     /// <summary>mkvmerge splits at once, across all drives: each reads and writes a whole title.</summary>
     private readonly SemaphoreSlim _splitSlots = new(2);
+
+    /// <summary>HandBrakeCLI encodes at once, across all drives.</summary>
+    private readonly SemaphoreSlim _encodeSlots = new(1);
     private readonly SemaphoreSlim _launchGate = new(1, 1);
     private readonly object _gate = new();
     private DateTimeOffset _lastLaunch = DateTimeOffset.MinValue;
@@ -189,6 +198,10 @@ public sealed partial class RipQueue : IAsyncDisposable
         freeSpace ??= FreeSpace.GetAvailableBytes;
         if (freeSpace(job.Root) is { } f && f < job.RequiredBytes)
             problems.Add($"Not enough space in {job.Root}: needs {FreeSpace.Format(job.RequiredBytes)}, {FreeSpace.Format(f)} free.");
+        // Ripping both: the lossless copies go to their own library folder, often on the same NAS share.
+        foreach (var lossless in job.Titles.Select(t => t.Output.LosslessRoot).OfType<string>().Distinct(StringComparer.Ordinal))
+            if (freeSpace(lossless) is { } l && l < job.RequiredBytes)
+                problems.Add($"Not enough space in {lossless}: needs {FreeSpace.Format(job.RequiredBytes)}, {FreeSpace.Format(l)} free.");
         if (!string.IsNullOrWhiteSpace(scratchFolder) && freeSpace(scratchFolder) is { } s && s < job.RequiredBytes)
             problems.Add($"Not enough space in the scratch folder {scratchFolder}: needs {FreeSpace.Format(job.RequiredBytes)}, {FreeSpace.Format(s)} free.");
         return problems;
@@ -406,39 +419,82 @@ public sealed partial class RipQueue : IAsyncDisposable
         }
 
         var partWeight = Math.Max(1, weight / outputs.Count);
-        async Task CopyAsync(string output, string target, string tempName)
-        {
-            await WriteAsync(job, output, target, tempName, partWeight, libraryPartial, ct).ConfigureAwait(false);
-            WriteSidecar(planned, target);
-        }
-
         var copies = new List<Task>();
         for (var p = 0; p < outputs.Count; p++)
         {
-            var (output, target) = outputs[p];
-            if (!fromScratch)
+            var (output, baseTarget) = outputs[p];
+            var files = planned.Output.Files(baseTarget);
+            var fileWeight = Math.Max(1, partWeight / files.Count);
+            var source = output;
+
+            if (files.FirstOrDefault(f => f.Encoded) is { } encoded)
             {
-                MoveIntoPlace(output, target);
-                WriteSidecar(planned, target);
-                job.AddSaved(target);
-                job.AddWritten(partWeight);
-                job.WriteFraction = (double)job.WrittenWeight / job.TotalWeight;
-                JobChanged?.Invoke(job);
+                var encodedTemp = Path.Combine(titleDir, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"smaller-{p}.mkv"));
+                await EncodeAsync(job, output, encodedTemp, planned.Output.Source, ct).ConfigureAwait(false);
+                copies.Add(PlaceAsync(encodedTemp, encoded.Path, $"{planned.Title.Id}-{p}-smaller.mkv"));
             }
+            if (files.FirstOrDefault(f => !f.Encoded) is { } lossless)
+                copies.Add(PlaceAsync(source, lossless.Path, $"{planned.Title.Id}-{p}.mkv"));
             else
+                File.Delete(source);
+
+            async Task PlaceAsync(string from, string target, string tempName)
             {
-                var tempName = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{planned.Title.Id}-{p}.mkv");
-                copies.Add(CopyAsync(output, target, tempName));
+                if (!fromScratch)
+                {
+                    MoveIntoPlace(from, target);
+                    job.AddSaved(target);
+                    job.AddWritten(fileWeight);
+                    job.WriteFraction = (double)job.WrittenWeight / job.TotalWeight;
+                }
+                else
+                {
+                    // Adds the file to the job's saved list and progress itself.
+                    await WriteAsync(job, from, target, tempName, fileWeight, libraryPartial, ct).ConfigureAwait(false);
+                }
+                WriteSidecar(planned, baseTarget, target);
+                JobChanged?.Invoke(job);
             }
         }
         await Task.WhenAll(copies).ConfigureAwait(false);
     }
 
-    /// <summary>Writes the target's NFO, if it has one, once the video is in place (replacing an older one).</summary>
-    private static void WriteSidecar(PlannedTitle planned, string target)
+    /// <summary>Writes the episode's NFO, if it has one, beside the saved file (replacing an older one).</summary>
+    private static void WriteSidecar(PlannedTitle planned, string baseTarget, string saved)
     {
-        if (planned.Sidecars?.GetValueOrDefault(target) is { } sidecar)
-            File.WriteAllText(sidecar.Path, sidecar.Content);
+        if (planned.Sidecars?.GetValueOrDefault(baseTarget) is { } sidecar)
+            File.WriteAllText(Path.ChangeExtension(saved, ".nfo"), sidecar.Content);
+    }
+
+    /// <summary>
+    /// Makes the smaller copy, one encode at a time across all drives: x265 uses every CPU core, so two at
+    /// once would each go half as fast. The drive keeps reading meanwhile.
+    /// </summary>
+    private async Task EncodeAsync(RipJob job, string input, string output, Discs.DiscType source, CancellationToken ct)
+    {
+        var encoder = _options.Encoder ?? throw new RipFailedException("A smaller copy was asked for, but no encoder is set up.");
+        var label = Path.GetFileNameWithoutExtension(input);
+        job.BackgroundStep = "Waiting to make the smaller copy";
+        JobChanged?.Invoke(job);
+        await _encodeSlots.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var lastReport = DateTimeOffset.MinValue;
+            var progress = new FractionProgress(f =>
+            {
+                if (DateTimeOffset.UtcNow - lastReport < TimeSpan.FromSeconds(1)) return;
+                lastReport = DateTimeOffset.UtcNow;
+                job.BackgroundStep = $"Making the smaller copy (HEVC) · {f * 100:0}%";
+                JobChanged?.Invoke(job);
+            });
+            await encoder.EncodeAsync(input, output, source, progress, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _encodeSlots.Release();
+            job.BackgroundStep = null;
+            JobChanged?.Invoke(job);
+        }
     }
 
     /// <summary>Copies one finished title from the scratch folder to the library, then renames it into place.</summary>
@@ -535,6 +591,11 @@ public sealed partial class RipQueue : IAsyncDisposable
         public void Report(RipProgress value) => report(value);
     }
 
+    private sealed class FractionProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
+
     private static void TryDelete(string dir)
     {
         try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
@@ -564,6 +625,7 @@ public sealed partial class RipQueue : IAsyncDisposable
         _stop.Dispose();
         _writeSlots.Dispose();
         _splitSlots.Dispose();
+        _encodeSlots.Dispose();
         _launchGate.Dispose();
     }
 }

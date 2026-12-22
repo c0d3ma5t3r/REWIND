@@ -10,6 +10,35 @@ public sealed class AppSettings
     public string ShowsRoot { get; set; } = Path.Combine(XdgPaths.Videos, "Shows");
 
     /// <summary>
+    /// What a rip saves: the lossless MKV, a smaller HEVC copy, or both. Both puts the lossless copy in
+    /// <see cref="MoviesLosslessRoot"/> or <see cref="ShowsLosslessRoot"/> under the same name.
+    /// </summary>
+    public Transcode.RipOutput RipOutput { get; set; } = Transcode.RipOutput.Lossless;
+
+    /// <summary>Where lossless movie copies go when ripping both; empty means "Movies (lossless)" beside <see cref="MoviesRoot"/>.</summary>
+    public string MoviesLosslessRoot { get; set; } = string.Empty;
+
+    /// <summary>Where lossless episode copies go when ripping both; empty means "Shows (lossless)" beside <see cref="ShowsRoot"/>.</summary>
+    public string ShowsLosslessRoot { get; set; } = string.Empty;
+
+    /// <summary>x265 constant quality (RF) for the smaller copy; lower is better and bigger.</summary>
+    public int BlurayQuality { get; set; } = 21;
+
+    /// <summary>RF for DVDs, a little lower than Blu-ray because the source has fewer pixels to spare.</summary>
+    public int DvdQuality { get; set; } = 20;
+
+    /// <summary>x265 preset: slower makes smaller files at the same quality.</summary>
+    public string EncodePreset { get; set; } = "slow";
+
+    public string EffectiveMoviesLosslessRoot => Blank(MoviesLosslessRoot) ?? Ripping.OutputPlan.DefaultLosslessRoot(MoviesRoot);
+
+    public string EffectiveShowsLosslessRoot => Blank(ShowsLosslessRoot) ?? Ripping.OutputPlan.DefaultLosslessRoot(ShowsRoot);
+
+    public Transcode.EncodeSettings Encode => new(Math.Clamp(BlurayQuality, 0, 51), Math.Clamp(DvdQuality, 0, 51), Blank(EncodePreset) ?? "slow");
+
+    private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>
     /// How episode files are named. TitleThenCode: "RoseS01E01.mkv". SeriesCodeTitle, Jellyfin's
     /// documented style: "Doctor Who S01E01 Rose.mkv". Both are found by Jellyfin.
     /// </summary>

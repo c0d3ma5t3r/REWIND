@@ -10,6 +10,7 @@ using Rewind.Core.Metadata;
 using Rewind.Core.Processes;
 using Rewind.Core.Naming;
 using Rewind.Core.Ripping;
+using Rewind.Core.Transcode;
 using Rewind.Core.Storage;
 
 namespace Rewind.App.ViewModels;
@@ -36,6 +37,7 @@ public sealed partial class RipViewModel : ViewModelBase
         _navigate = navigate;
         Session = session;
         Root = services.Settings.MoviesRoot;
+        Output = services.Settings.RipOutput;
 
         session.TitlesChanged += OnTitlesChanged;
         session.PropertyChanged += (_, e) =>
@@ -86,6 +88,47 @@ public sealed partial class RipViewModel : ViewModelBase
 
     public string FormatName => Session.Disc?.Type == DiscType.Dvd ? "DVD" : "Blu-ray";
 
+    /// <summary>Lossless, a smaller HEVC copy, or both; starts at the Settings choice.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputLossless), nameof(OutputSmaller), nameof(OutputBoth), nameof(BothNote))]
+    public partial RipOutput Output { get; set; }
+
+    public bool OutputLossless
+    {
+        get => Output == RipOutput.Lossless;
+        set { if (value) Output = RipOutput.Lossless; else OnPropertyChanged(); }
+    }
+
+    public bool OutputSmaller
+    {
+        get => Output == RipOutput.Smaller;
+        set { if (value) Output = RipOutput.Smaller; else OnPropertyChanged(); }
+    }
+
+    public bool OutputBoth
+    {
+        get => Output == RipOutput.Both;
+        set { if (value) Output = RipOutput.Both; else OnPropertyChanged(); }
+    }
+
+    public string SmallerNote => Session.Disc?.Type == DiscType.Dvd
+        ? "HEVC 10-bit, deinterlaced · about half the size · often under an hour"
+        : "HEVC 10-bit · about a quarter to a third of the size · takes hours per movie";
+
+    public string BothNote => $"Smaller copy in {Path.GetFileName(Path.TrimEndingDirectorySeparator(Root))}, lossless in {Path.GetFileName(LosslessRoot)}";
+
+    /// <summary>Where lossless copies go when ripping both: the Settings folder, or "(lossless)" beside a folder picked here.</summary>
+    private string LosslessRoot
+    {
+        get
+        {
+            var s = _services.Settings;
+            if (Root == s.MoviesRoot) return s.EffectiveMoviesLosslessRoot;
+            if (Root == s.ShowsRoot) return s.EffectiveShowsLosslessRoot;
+            return OutputPlan.DefaultLosslessRoot(Root);
+        }
+    }
+
     public string FormatNote => Session.Disc?.Type == DiscType.Dvd
         ? "MPEG-2 kept, all chosen tracks"
         : "No quality loss, all chosen tracks";
@@ -113,7 +156,11 @@ public sealed partial class RipViewModel : ViewModelBase
                 or nameof(SeriesTitle) or nameof(SeriesYear) or nameof(SeriesImdbId) or nameof(SplitInto):
                 UpdatePreview();
                 break;
+            case nameof(Output):
+                UpdatePreview();
+                break;
             case nameof(Root):
+                OnPropertyChanged(nameof(BothNote));
                 UpdatePreview();
                 UpdateFreeSpace();
                 break;
@@ -311,6 +358,9 @@ public sealed partial class RipViewModel : ViewModelBase
             FirstEpisode = Math.Max(1, ParseInt(FirstEpisode) ?? 1),
             EpisodeStyle = _services.Settings.EpisodeStyle,
             SplitInto = ParseInt(SplitInto) is >= 2 and <= 99 and var n ? n : null,
+            Output = Output,
+            LosslessRoot = LosslessRoot,
+            Source = Session.Disc?.Type ?? DiscType.BluRay,
         };
         CanSplit = IsTv && titles.Count == 1;
         if (!CanSplit) request = request with { SplitInto = null };
@@ -323,7 +373,9 @@ public sealed partial class RipViewModel : ViewModelBase
         _plan = RipPlanner.Plan(request);
 
         OutputPaths.Clear();
-        foreach (var p in _plan.SelectMany(p => p.AllTargets)) OutputPaths.Add(Path.GetRelativePath(Root, p));
+        // Ripping both: shown from the folder above, so "Movies/…" and "Movies (lossless)/…" read side by side.
+        var shownFrom = Output == RipOutput.Both ? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Root)) ?? Root : Root;
+        foreach (var p in _plan.SelectMany(p => p.AllTargets)) OutputPaths.Add(Path.GetRelativePath(shownFrom, p));
         if (OutputPaths.Count == 0) OutputPaths.Add("Check at least one title");
         UpdateFreeSpace();
     }
