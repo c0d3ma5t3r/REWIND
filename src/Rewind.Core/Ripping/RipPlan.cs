@@ -9,8 +9,17 @@ public enum LibraryKind
     TvShow,
 }
 
-/// <summary>One title to save, and where its finished file goes.</summary>
-public sealed record PlannedTitle(TitleInfo Title, string TargetPath);
+/// <summary>
+/// One title to save, and where its finished file goes. With <see cref="SplitTargets"/>, the title holds
+/// several episodes: it is ripped once, then split at chapters into one file per target, in order.
+/// </summary>
+public sealed record PlannedTitle(TitleInfo Title, string TargetPath)
+{
+    public IReadOnlyList<string>? SplitTargets { get; init; }
+
+    /// <summary>Every file this title becomes.</summary>
+    public IReadOnlyList<string> AllTargets => SplitTargets ?? [TargetPath];
+}
 
 /// <summary>What the user filled in on the Rip screen.</summary>
 public sealed record RipRequest
@@ -28,6 +37,14 @@ public sealed record RipRequest
     public SeriesName? Series { get; init; }
     public int Season { get; init; } = 1;
     public int FirstEpisode { get; init; } = 1;
+
+    /// <summary>Episode titles by episode number, from TVmaze or typed in. Missing ones are left out of the name.</summary>
+    public IReadOnlyDictionary<int, string>? EpisodeTitles { get; init; }
+
+    public EpisodeFileStyle EpisodeStyle { get; init; } = EpisodeFileStyle.TitleThenCode;
+
+    /// <summary>For one checked title that holds several episodes: how many to split it into.</summary>
+    public int? SplitInto { get; init; }
 }
 
 public static class RipPlanner
@@ -53,9 +70,16 @@ public static class RipPlanner
         }
 
         var series = request.Series ?? new SeriesName("Untitled");
-        return titles.Select((t, i) => new PlannedTitle(t,
-                JellyfinNamer.EpisodePath(request.Root, series, request.Season, request.FirstEpisode + i)))
-            .ToList();
+        string Episode(int number) => JellyfinNamer.EpisodePath(request.Root, series, request.Season, number,
+            episodeTitle: request.EpisodeTitles?.GetValueOrDefault(number), style: request.EpisodeStyle);
+
+        if (request.SplitInto is >= 2 and var n && titles.Count == 1)
+        {
+            var targets = Enumerable.Range(request.FirstEpisode, n).Select(Episode).ToList();
+            return [new PlannedTitle(titles[0], targets[0]) { SplitTargets = targets }];
+        }
+
+        return titles.Select((t, i) => new PlannedTitle(t, Episode(request.FirstEpisode + i))).ToList();
     }
 
     private static string ExtraName(TitleInfo t) =>

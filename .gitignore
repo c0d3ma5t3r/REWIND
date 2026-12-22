@@ -9,3 +9,4 @@ TestResults/
 publish/
 *.AppImage
 out/
+!tools/fake-drives/bin/

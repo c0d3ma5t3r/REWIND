@@ -1,0 +1,30 @@
+#!/bin/bash
+# Fake makemkvcon: replays a captured disc scan and "rips" by printing progress and writing a stub file.
+fixtures="$(dirname "$0")/../../../tests/Rewind.Core.Tests/Fixtures"
+for a in "$@"; do last="$a"; done
+case "$*" in
+  *disc:9999*) echo 'MSG:1005,0,1,"MakeMKV v1.18.2 linux(x64-release) started","%1 started","x"' ;;
+  *" info "*)
+    # Set REWIND_FAKE_LOG to a file to record when each scan starts and ends (to spot overlapping scans).
+    [ -n "${REWIND_FAKE_LOG:-}" ] && echo "start $$ $(date +%s.%N) $last" >> "$REWIND_FAKE_LOG"
+    sleep 1
+    # REWIND_FAKE_DISC=tv: a TV DVD with four episodes, a "play all" title, a menu and an extra.
+    if [ "${REWIND_FAKE_DISC:-}" = tv ]; then
+      cat "$fixtures/makemkv-info-dvd-tv.txt"
+    elif [ "$last" = dev:/dev/sr1 ]; then
+      sed -e 's/Sample Feature/Second Feature/g' -e 's/SAMPLE_FEATURE/SECOND_FEATURE/g' "$fixtures/makemkv-info-bluray.txt"
+    else
+      cat "$fixtures/makemkv-info-bluray.txt"
+    fi
+    [ -n "${REWIND_FAKE_LOG:-}" ] && echo "end $$ $(date +%s.%N) $last" >> "$REWIND_FAKE_LOG" ;;
+  *" mkv "*)
+    dev="$(printf '%s\n' "$@" | grep '^dev:')"
+    [ -n "${REWIND_FAKE_LOG:-}" ] && echo "rip-start $dev $(date +%s.%N)" >> "$REWIND_FAKE_LOG"
+    echo 'PRGT:5017,0,"Saving to MKV file"'
+    echo 'PRGC:5017,0,"Saving to MKV file"'
+    for i in $(seq 0 2048 65536); do echo "PRGV:$i,$i,65536"; sleep 0.2; done
+    echo "fake mkv" > "$last/title_t00.mkv"
+    [ -n "${REWIND_FAKE_LOG:-}" ] && echo "rip-end $dev $(date +%s.%N)" >> "$REWIND_FAKE_LOG"
+    echo 'MSG:5036,0,1,"Copy complete. 1 titles saved.","Copy complete. %1 titles saved.","1"' ;;
+esac
+exit 0

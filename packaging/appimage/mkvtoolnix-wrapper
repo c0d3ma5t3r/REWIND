@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs the bundled mkvmerge or mkvextract with its own libraries. wrap/mkvmerge and wrap/mkvextract
+# are links to this file, which sits beside bin/ and lib/; the link's name says which tool to run.
+dir="$(dirname "$(readlink -f "$0")")"
+LD_LIBRARY_PATH="$dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "$dir/bin/$(basename "$0")" "$@"

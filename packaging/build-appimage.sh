@@ -2,6 +2,7 @@
 # Builds out/REWIND-<version>-x86_64.AppImage from out/publish (run publish.sh first), with MakeMKV
 # built by makemkv/build.sh. appimagetool is downloaded once into out/tools.
 # mpv (with libbluray, libdvdcss and libplacebo) is built by mpv/build.sh into usr/lib/mpv.
+# mkvmerge and mkvextract (MKVToolNix, from the build machine's packages) split one title into episodes.
 # Set REWIND_NO_MAKEMKV=1 or REWIND_NO_MPV=1 to leave one out (the app then uses the system's).
 set -euo pipefail
 # Files the AppImage carries must be world-readable, whatever the builder's umask (appimagetool
@@ -60,6 +61,18 @@ if [ "${REWIND_NO_MPV:-}" != 1 ]; then
   "$root/packaging/appimage/bundle-libs.sh" "$mp/lib" "$mp/bin/mpv" "$mp/lib/"lib*.so*
   install -m755 "$root/packaging/appimage/mpv-wrapper" "$mp/wrap/mpv"
 fi
+
+# mkvmerge and mkvextract live in usr/lib/mkvtoolnix, with their libraries (Qt Core, Boost, libmatroska),
+# behind wrappers like mpv's. They come from the mkvtoolnix package (packaging/deps/apt.txt).
+mk="$appdir/usr/lib/mkvtoolnix"
+mkdir -p "$mk/bin" "$mk/lib" "$mk/wrap" "$mk/licenses"
+install -m755 "$root/packaging/appimage/mkvtoolnix-wrapper" "$mk/mkvtoolnix-wrapper"
+for t in mkvmerge mkvextract; do
+  cp -L "$(command -v "$t")" "$mk/bin/$t"
+  ln -s ../mkvtoolnix-wrapper "$mk/wrap/$t"
+done
+cp /usr/share/doc/mkvtoolnix/copyright "$mk/licenses/"
+"$root/packaging/appimage/bundle-libs.sh" "$mk/lib" "$mk/bin/"*
 
 if [ ! -x "$tool" ]; then
   mkdir -p "$(dirname "$tool")"

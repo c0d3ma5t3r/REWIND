@@ -23,6 +23,13 @@
           <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickShowsRootCommand}" Margin="8,0,0,0" />
           <TextBox Text="{Binding ShowsRoot}" />
         </DockPanel>
+        <TextBlock Classes="muted small" Text="Episode file names" Margin="0,4,0,0" />
+        <RadioButton GroupName="episodeStyle" IsChecked="{Binding EpisodeTitleFirst}">
+          <TextBlock><Run Text="Episode title, then code: " /><Run Classes="mono" Text="Season 01/RoseS01E01.mkv" /></TextBlock>
+        </RadioButton>
+        <RadioButton GroupName="episodeStyle" IsChecked="{Binding !EpisodeTitleFirst}">
+          <TextBlock><Run Text="Jellyfin's documented style: " /><Run Classes="mono" Text="Season 01/Doctor Who S01E01 Rose.mkv" /></TextBlock>
+        </RadioButton>
       </StackPanel>
     </Border>
 

@@ -4,7 +4,7 @@ namespace Rewind.Core.Settings;
 
 public sealed class SettingsStore
 {
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 
     public SettingsStore(string? path = null)
     {
