@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Rewind.App.ViewModels"
+             xmlns:c="using:Rewind.App.Controls"
+             x:Class="Rewind.App.Views.DriveRow"
+             x:DataType="vm:DriveCardViewModel">
+  <!-- A drive, its disc, and what the rip queue is doing with it. On the Drives and Rip pages. -->
+  <StackPanel Spacing="10">
+    <Grid ColumnDefinitions="Auto,*,Auto">
+      <c:DiscArt Width="38" Height="38" IsBlank="{Binding IsBlankOrEmpty}" />
+      <StackPanel Grid.Column="1" Margin="14,0" Spacing="1" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Headline}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+        <TextBlock Classes="muted small" Text="{Binding Subline}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+        <TextBlock Classes="muted small" Text="{Binding Name}" HorizontalAlignment="Right" />
+        <TextBlock Classes="muted small" Text="{Binding Place}" HorizontalAlignment="Right" />
+      </StackPanel>
+    </Grid>
+    <TextBlock Classes="small" Text="{Binding QueueStatus}" IsVisible="{Binding HasQueueStatus}" TextWrapping="Wrap" />
+    <ProgressBar Minimum="0" Maximum="100" Value="{Binding QueuePercent}" IsVisible="{Binding IsRipping}" />
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Rewind.App.Controls.DiscArt"
+             Width="190" Height="190" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+  <UserControl.Styles>
+    <!-- Class "blank": an empty disc, or none, in greys. -->
+    <Style Selector="Ellipse#Shine">
+      <Setter Property="Fill">
+        <ConicGradientBrush Angle="25">
+          <GradientStop Offset="0" Color="{DynamicResource SupportColor}" />
+          <GradientStop Offset="0.12" Color="{DynamicResource SoftColor}" />
+          <GradientStop Offset="0.24" Color="{DynamicResource AccentColor}" />
+          <GradientStop Offset="0.38" Color="{DynamicResource SoftColor}" />
+          <GradientStop Offset="0.5" Color="{DynamicResource SupportColor}" />
+          <GradientStop Offset="0.62" Color="{DynamicResource SoftColor}" />
+          <GradientStop Offset="0.74" Color="{DynamicResource AccentColor}" />
+          <GradientStop Offset="0.88" Color="{DynamicResource SoftColor}" />
+          <GradientStop Offset="1" Color="{DynamicResource SupportColor}" />
+        </ConicGradientBrush>
+      </Setter>
+    </Style>
+  </UserControl.Styles>
+  <Viewbox>
+    <Panel Width="100" Height="100">
+      <Ellipse x:Name="Shine" />
+      <Ellipse x:Name="Blank" Fill="{DynamicResource CardBorderBrush}" IsVisible="False" />
+      <Ellipse Width="36" Height="36" Fill="{DynamicResource SoftBrush}" />
+      <Ellipse Width="17" Height="17" Fill="{DynamicResource CardBrush}" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.2" />
+    </Panel>
+  </Viewbox>
+</UserControl>

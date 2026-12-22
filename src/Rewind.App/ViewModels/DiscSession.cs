@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Rewind.App.Services;
 using Rewind.Core.Discs;
 using Rewind.Core.Drives;
@@ -37,7 +38,7 @@ public sealed partial class DiscSession : ObservableObject
     public partial DriveCardViewModel? Selected { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasDisc), nameof(HiddenCount), nameof(DiscName))]
+    [NotifyPropertyChangedFor(nameof(HasDisc), nameof(HiddenCount), nameof(DiscName), nameof(DiscSummary))]
     public partial DiscInfo? Disc { get; set; }
 
     [ObservableProperty]
@@ -66,6 +67,16 @@ public sealed partial class DiscSession : ObservableObject
     public int HiddenCount => AllTitles.Count(t => t.IsShort);
     public string DiscName => Disc?.DisplayName ?? Selected?.Drive.Media.Label ?? "disc";
 
+    /// <summary>"Blu-ray, 1:53:08 main feature, 3 titles".</summary>
+    public string? DiscSummary => Disc is { } d
+        ? $"{Selected?.MediaText}, "
+          + (AllTitles.FirstOrDefault(t => t.IsMain) is { } main ? $"{main.Length} main feature, " : "")
+          + $"{d.Titles.Count} title{(d.Titles.Count == 1 ? "" : "s")}"
+        : Selected?.MediaText;
+
+    /// <summary>Drive cards side by side: one or two fill the width, more wrap three to a row.</summary>
+    public int DriveColumns => Math.Clamp(Drives.Count, 1, 3);
+
     public string DrivesSummary
     {
         get
@@ -91,7 +102,16 @@ public sealed partial class DiscSession : ObservableObject
         return ScanAsync(Selected);
     }
 
-    partial void OnShowShortTitlesChanged(bool value) => RebuildVisible();
+    public string ShortTitlesText => ShowShortTitles ? "Hide short titles" : $"Show {HiddenCount} short title{(HiddenCount == 1 ? "" : "s")}";
+
+    [RelayCommand]
+    private void ToggleShortTitles() => ShowShortTitles = !ShowShortTitles;
+
+    partial void OnShowShortTitlesChanged(bool value)
+    {
+        RebuildVisible();
+        OnPropertyChanged(nameof(ShortTitlesText));
+    }
 
     private void Apply(IReadOnlyList<OpticalDrive> drives)
     {
@@ -137,6 +157,7 @@ public sealed partial class DiscSession : ObservableObject
             Select(Drives.FirstOrDefault(d => d.Drive.Media.IsVideoDisc) ?? Drives[0]);
 
         OnPropertyChanged(nameof(DrivesSummary));
+        OnPropertyChanged(nameof(DriveColumns));
         OnPropertyChanged(nameof(SelectedIsVideo));
         OnPropertyChanged(nameof(SelectedIsBlank));
     }
@@ -243,6 +264,8 @@ public sealed partial class DiscSession : ObservableObject
                     ?? (IReadOnlyList<TitleRowViewModel>)Array.Empty<TitleRowViewModel>();
         RebuildVisible();
         OnPropertyChanged(nameof(HiddenCount));
+        OnPropertyChanged(nameof(DiscSummary));
+        OnPropertyChanged(nameof(ShortTitlesText));
     }
 
     private void RebuildVisible()

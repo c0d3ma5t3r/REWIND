@@ -17,10 +17,9 @@ public sealed class DependencyRowViewModel(DependencyStatus status)
     public string Name => Status.Name;
     public string Role => Status.Role;
     public string ProjectUrl => Status.ProjectUrl;
-    public string Versions => Status.Latest is { } latest
-        ? $"REWIND has {Status.Pinned} · latest {latest}"
-        : $"REWIND has {Status.Pinned}";
-    public string StateText => Status.Error is not null ? "Couldn't check" : Status.HasUpdate ? "Newer version" : "Up to date";
+    public string Included => Status.Pinned;
+    public string Latest => Status.Latest ?? "–";
+    public string StateText => Status.Error is not null ? "Not checked" : Status.HasUpdate ? "Update" : "Current";
     public bool HasUpdate => Status.HasUpdate;
     public bool HasError => Status.Error is not null;
     public string? Error => Status.Error;
@@ -45,8 +44,8 @@ public sealed class DependencyRowViewModel(DependencyStatus status)
     }
 
     public string ChangelogHeader => Status.Newer.Count == 1
-        ? $"What changed in {Status.Newer[0].Version}"
-        : $"What changed in {Status.Newer.Count} newer releases";
+        ? $"What changed in {Status.Name} {Status.Newer[0].Version}"
+        : $"What changed in {Status.Newer.Count} newer {Status.Name} releases";
 
     /// <summary>Release notes can be very long (mpv's are); keep the screen readable.</summary>
     private static string Trim(string notes)
@@ -85,9 +84,13 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     [ObservableProperty] public partial string CheckedText { get; set; } = "Not checked yet.";
     [ObservableProperty] public partial string? Summary { get; set; }
     [ObservableProperty] public partial bool IsChecking { get; set; }
+
+    /// <summary>The big text on the key's card, such as "39 days"; the line after it; and the tooltip.</summary>
+    [ObservableProperty] public partial string BetaKeyHeadline { get; set; } = string.Empty;
+    [ObservableProperty] public partial string BetaKeyLine { get; set; } = string.Empty;
     [ObservableProperty] public partial string BetaKeyText { get; set; } = string.Empty;
-    [ObservableProperty] public partial string BetaKeyCountdown { get; set; } = string.Empty;
     [ObservableProperty] public partial bool BetaKeyWarning { get; set; }
+    [ObservableProperty] public partial string KeyDbHeadline { get; set; } = string.Empty;
     [ObservableProperty] public partial string KeyDbText { get; set; } = string.Empty;
     [ObservableProperty] public partial bool IsUpdatingKeys { get; set; }
 
@@ -144,9 +147,9 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         var failed = report.Dependencies.Count(d => d.Error is not null);
         Summary = report.UpdateCount switch
         {
-            0 when failed == 0 => "Everything REWIND is built with is the latest release.",
-            0 => $"No newer releases found; {failed} couldn't be checked.",
-            var n => $"{n} newer release{(n == 1 ? "" : "s")} since this REWIND was built. They arrive with the next REWIND release: download the new AppImage, or git pull and run ./install-appimage.sh.",
+            0 when failed == 0 => "Everything is current",
+            0 => $"{failed} couldn't be checked",
+            var n => $"{n} newer release{(n == 1 ? "" : "s")}",
         };
         UpdateCount = report.UpdateCount;
         UpdateCountChanged?.Invoke(report.UpdateCount);
@@ -177,28 +180,32 @@ public sealed partial class UpdatesViewModel : ViewModelBase
         var s = _services.Settings;
         var key = KeyFiles.ReadMakeMkvKey();
         var checkedAt = s.LastBetaKeyCheckUtc is { } c ? $"checked {c.ToLocalTime():MMM d, h:mm tt}" : "not checked yet";
-        BetaKeyText = key.HasKey ? $"Installed in ~/.MakeMKV/settings.conf · {checkedAt}" : $"Not installed yet · {checkedAt}";
+        var where = key.HasKey ? $"Installed in ~/.MakeMKV/settings.conf · {checkedAt}" : $"Not installed yet · {checkedAt}";
+        const string auto = "REWIND fetches the next key by itself, as soon as the MakeMKV forum posts it.";
 
         var expiry = BetaKeyExpiry.Parse(s.BetaKeyValidUntil);
         if (key.HasKey && expiry is { } e)
         {
             var days = BetaKeyExpiry.DaysLeft(e, DateOnly.FromDateTime(DateTime.Now));
-            BetaKeyCountdown = days switch
+            (BetaKeyHeadline, BetaKeyLine) = days switch
             {
-                < 0 => $"Expired {e:MMM d, yyyy}. REWIND fetches the new key from the MakeMKV forum as soon as it's posted.",
-                0 => "Expires today. The forum usually posts the next key before then.",
-                _ => $"{days} day{(days == 1 ? "" : "s")} left (valid until {e:MMM d, yyyy}). REWIND fetches the next key by itself.",
+                < 0 => ("Expired", "MakeMKV beta key"),
+                0 => ("Last day", "of the MakeMKV beta key"),
+                _ => ($"{days} day{(days == 1 ? "" : "s")}", "left on the MakeMKV beta key"),
             };
+            BetaKeyText = $"{(days < 0 ? "Expired" : "Valid until")} {e:MMM d, yyyy}. {auto}\n{where}";
             BetaKeyWarning = days <= 14;
         }
         else
         {
-            BetaKeyCountdown = s.BetaKeyValidUntil is { } t ? $"Valid until {t}." : "Expiry not known yet.";
-            BetaKeyWarning = false;
+            (BetaKeyHeadline, BetaKeyLine) = (key.HasKey ? "Installed" : "Missing", "MakeMKV beta key");
+            BetaKeyText = $"{(s.BetaKeyValidUntil is { } t ? $"Valid until {t}." : "Expiry not known yet.")} {auto}\n{where}";
+            BetaKeyWarning = !key.HasKey;
         }
 
         var db = KeyFiles.ReadKeyDb(KeyFiles.MakeMkvKeyDb);
         var dbChecked = s.LastKeyDbCheckUtc is { } k ? $"checked {k.ToLocalTime():MMM d, h:mm tt}" : "not checked yet";
+        KeyDbHeadline = db.Exists ? "Installed" : "Missing";
         KeyDbText = db.Exists
             ? $"English · {db.Entries:N0} discs · changed {(s.KeyDbChangedUtc ?? db.LastWriteUtc)?.ToLocalTime():MMM d, yyyy} · {dbChecked}\nSHA-256 {s.KeyDbSha256 ?? KeyDbUpdater.Sha256OfFile(db.Path)}"
             : $"Not installed yet · {dbChecked}";

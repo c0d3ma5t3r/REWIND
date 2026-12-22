@@ -511,7 +511,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
 
         if (ok)
         {
-            AddLog($"{job.Device}: finished reading {job.DiscName}" + (job.IsHeld ? "; its names are waiting below." : "."));
+            AddLog($"{job.Device}: finished reading {job.DiscName}" + (job.IsHeld ? "; its names are waiting for review." : "."));
             if (_discs.TryRemove(job, out var disc)) _history.Add(disc);
         }
 

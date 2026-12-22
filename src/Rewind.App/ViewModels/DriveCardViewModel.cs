@@ -11,11 +11,11 @@ public sealed partial class DriveCardViewModel : ObservableObject
     public DriveCardViewModel(OpticalDrive drive) => Drive = drive;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Name), nameof(Device), nameof(BusLabel), nameof(IsUsb), nameof(MediaText), nameof(Detail), nameof(IsBlank))]
+    [NotifyPropertyChangedFor(nameof(Name), nameof(Device), nameof(BusLabel), nameof(IsUsb), nameof(MediaText), nameof(Headline), nameof(Subline), nameof(Place), nameof(IsBlank), nameof(IsBlankOrEmpty))]
     public partial OpticalDrive Drive { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Detail))]
+    [NotifyPropertyChangedFor(nameof(Headline), nameof(Subline))]
     public partial DiscInfo? Disc { get; set; }
 
     [ObservableProperty]
@@ -48,17 +48,26 @@ public sealed partial class DriveCardViewModel : ObservableObject
     public string BusLabel => Drive.BusLabel;
     public bool IsUsb => Drive.Bus == DriveBus.Usb;
     public bool IsBlank => Drive.Media.IsBlank;
+    public bool IsBlankOrEmpty => IsBlank || Drive.Media.Kind == MediaKind.None;
     public string MediaText => Drive.Media.Describe();
 
-    public string Detail
+    /// <summary>"/dev/sr0 · USB".</summary>
+    public string Place => $"{Device} · {BusLabel}";
+
+    /// <summary>The disc's name, or what is in the drive.</summary>
+    public string Headline => Drive.Media.IsBlank || Drive.Media.Kind == MediaKind.None
+        ? MediaText
+        : Disc?.DisplayName ?? Drive.Media.Label ?? MediaText;
+
+    public string Subline
     {
         get
         {
             if (Drive.Media.Kind == MediaKind.None) return "Insert a disc";
             if (Drive.Media.IsBlank) return "Ready to burn";
             if (Disc is { } d)
-                return $"{d.DisplayName} · {FreeSpace.Format(d.Titles.Sum(t => t.SizeBytes))} · {d.Titles.Count} titles";
-            return Drive.Media.Label ?? "Reading…";
+                return $"{MediaText} · {FreeSpace.Format(d.Titles.Sum(t => t.SizeBytes))}";
+            return MediaText;
         }
     }
 }

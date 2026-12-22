@@ -1,36 +1,72 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Palette from the UI demo (dark). -->
-  <Color x:Key="SystemAccentColor">#2563EB</Color>
-  <SolidColorBrush x:Key="WindowBrush" Color="#15171C" />
-  <SolidColorBrush x:Key="ChromeBrush" Color="#0F1115" />
-  <SolidColorBrush x:Key="ChromeBorderBrush" Color="#23262E" />
-  <SolidColorBrush x:Key="SidebarBrush" Color="#1A1D23" />
-  <SolidColorBrush x:Key="SidebarBorderBrush" Color="#262A33" />
-  <SolidColorBrush x:Key="CardBrush" Color="#1D2027" />
-  <SolidColorBrush x:Key="CardBorderBrush" Color="#2F343F" />
-  <SolidColorBrush x:Key="HeaderRowBrush" Color="#191C22" />
-  <SolidColorBrush x:Key="RowBorderBrush" Color="#2A2E37" />
-  <SolidColorBrush x:Key="InputBrush" Color="#14161B" />
-  <SolidColorBrush x:Key="InputBorderBrush" Color="#3A4050" />
-  <SolidColorBrush x:Key="TextBrush" Color="#EEF0F4" />
-  <SolidColorBrush x:Key="MutedBrush" Color="#A3A9B6" />
-  <SolidColorBrush x:Key="LabelBrush" Color="#939AA8" />
-  <SolidColorBrush x:Key="FaintBrush" Color="#8B92A0" />
-  <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
-  <SolidColorBrush x:Key="AccentHoverBrush" Color="#1D4ED8" />
-  <SolidColorBrush x:Key="AccentSoftBrush" Color="#7FB2FF" />
-  <SolidColorBrush x:Key="SelectedBorderBrush" Color="#5B9CFF" />
-  <SolidColorBrush x:Key="SelectedFillBrush" Color="#1C2A44" />
-  <SolidColorBrush x:Key="NavSelectedBrush" Color="#263247" />
-  <SolidColorBrush x:Key="BadgeBlueBrush" Color="#1E3A6B" />
-  <SolidColorBrush x:Key="BadgeBlueTextBrush" Color="#CFE0FF" />
-  <SolidColorBrush x:Key="BadgeGreyBrush" Color="#2F343F" />
-  <SolidColorBrush x:Key="BadgeGreyTextBrush" Color="#D5D9E1" />
-  <SolidColorBrush x:Key="OkBrush" Color="#4ADE80" />
-  <SolidColorBrush x:Key="WarnBrush" Color="#FBBF24" />
-  <SolidColorBrush x:Key="ErrorBrush" Color="#F87171" />
-  <SolidColorBrush x:Key="ProgressTrackBrush" Color="#2A2E37" />
-  <SolidColorBrush x:Key="ProgressFillBrush" Color="#5B9CFF" />
+  <!-- The teal and coral palette. To try other colors, change the values in this first block. -->
+  <Color x:Key="WindowColor">#0F1F21</Color>
+  <Color x:Key="RailColor">#16383B</Color>
+  <Color x:Key="CardColor">#182C2F</Color>
+  <Color x:Key="LineColor">#2D474B</Color>
+  <Color x:Key="SoftColor">#21464A</Color>
+  <Color x:Key="SoftHoverColor">#2A565B</Color>
+  <Color x:Key="TextColor">#EEF6F5</Color>
+  <Color x:Key="MutedColor">#A3BBBA</Color>
+  <Color x:Key="AccentColor">#FF8266</Color>
+  <Color x:Key="AccentHoverColor">#FF9A82</Color>
+  <Color x:Key="OnAccentColor">#2B0B03</Color>
+  <Color x:Key="SupportColor">#62D2C6</Color>
+  <Color x:Key="OkColor">#7BDCAE</Color>
+  <Color x:Key="WarnColor">#FFC46B</Color>
+  <Color x:Key="ErrorColor">#FF9DA6</Color>
+
+  <SolidColorBrush x:Key="WindowBrush" Color="{StaticResource WindowColor}" />
+  <SolidColorBrush x:Key="RailBrush" Color="{StaticResource RailColor}" />
+  <SolidColorBrush x:Key="CardBrush" Color="{StaticResource CardColor}" />
+  <SolidColorBrush x:Key="CardBorderBrush" Color="{StaticResource LineColor}" />
+  <SolidColorBrush x:Key="SoftBrush" Color="{StaticResource SoftColor}" />
+  <SolidColorBrush x:Key="SoftHoverBrush" Color="{StaticResource SoftHoverColor}" />
+  <SolidColorBrush x:Key="InputBrush" Color="{StaticResource WindowColor}" />
+  <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextColor}" />
+  <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource MutedColor}" />
+  <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}" />
+  <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource OnAccentColor}" />
+  <SolidColorBrush x:Key="SupportBrush" Color="{StaticResource SupportColor}" />
+  <SolidColorBrush x:Key="OkBrush" Color="{StaticResource OkColor}" />
+  <SolidColorBrush x:Key="WarnBrush" Color="{StaticResource WarnColor}" />
+  <SolidColorBrush x:Key="ErrorBrush" Color="{StaticResource ErrorColor}" />
+
+  <FontFamily x:Key="AppFont">avares://rewind/Assets/Fonts#Outfit, fonts:Inter#Inter</FontFamily>
   <FontFamily x:Key="MonoFont">monospace</FontFamily>
+
+  <!-- Fluent's own controls, in the same colors. -->
+  <Color x:Key="SystemAccentColor">#FF8266</Color>
+  <SolidColorBrush x:Key="ButtonBackground" Color="{StaticResource SoftColor}" />
+  <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{StaticResource SoftHoverColor}" />
+  <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{StaticResource LineColor}" />
+  <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="{StaticResource CardColor}" />
+  <SolidColorBrush x:Key="ButtonForeground" Color="{StaticResource TextColor}" />
+  <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="{StaticResource TextColor}" />
+  <SolidColorBrush x:Key="ButtonForegroundPressed" Color="{StaticResource TextColor}" />
+  <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="{StaticResource MutedColor}" />
+  <SolidColorBrush x:Key="ComboBoxBackground" Color="{StaticResource WindowColor}" />
+  <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="{StaticResource WindowColor}" />
+  <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{StaticResource LineColor}" />
+  <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="{StaticResource CardColor}" />
+  <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="{StaticResource LineColor}" />
+  <SolidColorBrush x:Key="TextControlForeground" Color="{StaticResource TextColor}" />
+  <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{StaticResource WindowColor}" />
+  <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="{StaticResource WindowColor}" />
+  <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="{StaticResource MutedColor}" />
+  <SolidColorBrush x:Key="ToolTipBackground" Color="{StaticResource TextColor}" />
+  <SolidColorBrush x:Key="ToolTipForeground" Color="{StaticResource WindowColor}" />
+  <SolidColorBrush x:Key="ToolTipBorderBrush" Color="{StaticResource TextColor}" />
+  <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="{StaticResource CardColor}" />
+  <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="{StaticResource LineColor}" />
+  <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="InputBrush" />
+  <StaticResource x:Key="ExpanderHeaderBackgroundPointerOver" ResourceKey="SoftBrush" />
+  <StaticResource x:Key="ExpanderHeaderBackgroundPressed" ResourceKey="SoftBrush" />
+  <StaticResource x:Key="ExpanderHeaderBorderBrush" ResourceKey="CardBorderBrush" />
+  <StaticResource x:Key="ExpanderHeaderBorderBrushPointerOver" ResourceKey="CardBorderBrush" />
+  <StaticResource x:Key="ExpanderHeaderBorderBrushPressed" ResourceKey="CardBorderBrush" />
+  <StaticResource x:Key="ExpanderContentBackground" ResourceKey="InputBrush" />
+  <StaticResource x:Key="ExpanderContentBorderBrush" ResourceKey="CardBorderBrush" />
 </ResourceDictionary>

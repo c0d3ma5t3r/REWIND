@@ -1,15 +1,23 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Rewind.App.ViewModels"
+             xmlns:c="using:Rewind.App.Controls"
              x:Class="Rewind.App.Views.PlaceholderView"
              x:DataType="vm:PlaceholderViewModel">
-  <StackPanel Spacing="16" MaxWidth="760" HorizontalAlignment="Left">
-    <TextBlock Classes="h1" Text="{Binding Title}" />
-    <Border Classes="card" Padding="20">
-      <StackPanel Spacing="8">
-        <Border Classes="badge blue"><TextBlock Text="{Binding Milestone}" /></Border>
-        <TextBlock Classes="muted" Text="{Binding Description}" />
-      </StackPanel>
+  <!-- A page that is planned for a later milestone. -->
+  <StackPanel Spacing="18">
+    <DockPanel>
+      <Border DockPanel.Dock="Right" Classes="badge"><TextBlock Text="Coming later" /></Border>
+      <TextBlock Classes="h1" Text="{Binding Title}" />
+    </DockPanel>
+    <Border Classes="card" Padding="30,28">
+      <Grid ColumnDefinitions="Auto,*">
+        <c:DiscArt IsBlank="True" />
+        <StackPanel Grid.Column="1" Margin="32,0,0,0" Spacing="6" VerticalAlignment="Center">
+          <TextBlock Classes="hero" Text="{Binding Headline}" />
+          <TextBlock Classes="muted" Text="{Binding Description}" />
+        </StackPanel>
+      </Grid>
     </Border>
   </StackPanel>
 </UserControl>

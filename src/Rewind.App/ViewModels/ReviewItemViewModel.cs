@@ -49,7 +49,7 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
 
     public string DiscName => Job.DiscName;
 
-    public string Header => $"{Job.DiscName} · {Job.Device}" + (Job.DiscDoneAt is { } at ? $" · read {at.LocalDateTime:MMM d, HH:mm}" : "");
+    public string ReadText => Job.Device + (Job.DiscDoneAt is { } at ? $" · read {at.LocalDateTime:MMM d, HH:mm}" : "");
 
     public IReadOnlyList<string> Flags => _notes.Flags;
 

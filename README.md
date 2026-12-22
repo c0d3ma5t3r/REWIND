@@ -35,9 +35,9 @@ needs a GitHub token.
 
 One drive reads one disc at a time, and its read speed is the limit, so the way to back up a pile of
 discs faster is more drives. The rip queue keeps one worker per drive: each drive rips its own disc and
-all drives run in parallel (Settings › Several drives at once can cap how many).
+all drives run in parallel (Settings › Drives can cap how many).
 
-**Auto-rip**, the switch at the top of the Rip screen, reads every video disc as soon as it is inserted
+**Auto-rip**, the switch at the top right of the Rip screen, reads every video disc as soon as it is inserted
 and ejects it when done, as **Movies** (named from the disc label) or as one **TV show**. For a TV show,
 type the series (and year or IMDb id), set the season and episode the first disc starts at, and insert
 the discs in order: each disc's episodes are found (play-all titles left out, one long title split at
@@ -95,8 +95,8 @@ played until its rip is done.
 
 ![Library screen](docs/screenshots/library.png)
 
-The **Library** lists the files in your Movies and Shows folders, recognised from their Jellyfin names
-(movies, extras, episodes), with a search box. Selecting a file reads its length, picture, audio and
+The **Library** shows your Movies and Shows folders as covers, one per movie or series, recognised from
+their Jellyfin names (movies, extras, episodes), with a search box. Choosing one lists its files and reads its length, picture, audio and
 subtitle languages and chapters with `ffprobe`, which the AppImage includes (under `dotnet run`, install
 ffmpeg; without it the list still works, without those details). **Play** opens it in the Player and **Open folder** opens its folder in your file
 manager. Half-written rips are never listed.
@@ -120,11 +120,11 @@ Shows/Dr Who [imdbid-tt12345]/Season 01/TheEndoftheWorldS01E02.mkv
   and REWIND rips it once, then splits it at the chapter marks nearest each equal share of the
   running time, with `mkvmerge` (MKVToolNix, inside the AppImage). Cuts fall on chapter marks, so
   nothing is re-encoded.
-- **Episode titles:** **Look up episode titles** fills them in for the season from
+- **Episode titles:** **Look up titles** fills them in for the season from
   [TVmaze](https://www.tvmaze.com/) (no account or key; data CC BY-SA), and also the year and IMDb id
   if they are empty. Every title can be edited, or left empty for `Dr Who S01E03.mkv`.
 - **Discs that cross seasons:** every episode has its own season and episode number. Set the first
-  one (say season 1, episode 13) and, after **Look up episode titles**, the rest follow TVmaze's
+  one (say season 1, episode 13) and, after **Look up titles**, the rest follow TVmaze's
   airing order: into the next season, and through a special when a title is the special's length.
   A title whose length is far from TVmaze's runtime is flagged. Every number and title can be edited.
 
@@ -203,7 +203,7 @@ chmod +x REWIND-<version>-x86_64.AppImage
 ./REWIND-<version>-x86_64.AppImage
 ```
 
-`--install` (or Settings › App menu) adds a menu entry that points at the AppImage where it is now, so
+`--install` (or Settings › Advanced) adds a menu entry that points at the AppImage where it is now, so
 move it to its final place first (for example `~/Applications`). `--uninstall` removes the entry. To
 update, download the newer release and do the same again.
 
@@ -262,7 +262,7 @@ One run undoes `install-appimage.sh`, in three steps that can also be run alone
 
 If REWIND's window goes blank (only the title bar shows) after the screen was locked, the graphics
 driver lost the window's OpenGL surface; NVIDIA on X11 does this. REWIND draws with the CPU by default
-to avoid it. **Settings › Display and log** can switch to the graphics card, and `REWIND_RENDERING=gpu`
+to avoid it. **Settings › Advanced** can switch to the graphics card, and `REWIND_RENDERING=gpu`
 or `software` overrides that setting for one run. Each run logs to `~/.local/state/rewind/rewind.log`
 (the run before in `rewind.log.1`), including any error that left no window to read it in.
 
@@ -358,3 +358,5 @@ tests/Rewind.Core.Tests  xUnit v3, parsers tested against captured tool output i
 - **Playback:** mpv starts once with `--idle --input-ipc-server=<socket>` and stays open between files.
   The socket is in `$XDG_RUNTIME_DIR/rewind/`.
 - **Settings:** `~/.config/rewind/settings.json`.
+- **Look:** every color is in `src/Rewind.App/Styles/Colors.axaml`. The font is
+  [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL Open Font License, `Assets/Fonts/OFL.txt`).

@@ -1,131 +1,287 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:Rewind.App.Controls">
 
   <Style Selector="Window">
     <Setter Property="Background" Value="{DynamicResource WindowBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontFamily" Value="{DynamicResource AppFont}" />
+    <Setter Property="FontSize" Value="14" />
   </Style>
 
+  <!-- Text -->
   <Style Selector="TextBlock.h1">
-    <Setter Property="FontSize" Value="22" />
+    <Setter Property="FontSize" Value="32" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.hero">
+    <Setter Property="FontSize" Value="32" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.h2">
+    <Setter Property="FontSize" Value="19" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.h3">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="TextBlock.muted">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
-  <Style Selector="TextBlock.small">
-    <Setter Property="FontSize" Value="12" />
-  </Style>
-  <Style Selector="TextBlock.mono">
-    <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
-    <Setter Property="FontSize" Value="12" />
-  </Style>
-  <Style Selector="SelectableTextBlock.mono">
-    <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
-    <Setter Property="FontSize" Value="12" />
-  </Style>
+  <Style Selector="TextBlock.small"><Setter Property="FontSize" Value="13" /></Style>
+  <!-- A field's name, above its box. -->
   <Style Selector="TextBlock.lbl">
-    <Setter Property="FontSize" Value="11" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="LetterSpacing" Value="0.6" />
-    <Setter Property="Foreground" Value="{DynamicResource LabelBrush}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
   </Style>
+  <Style Selector="TextBlock.mono, SelectableTextBlock.mono">
+    <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="SelectableTextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></Style>
   <Style Selector="TextBlock.ok"><Setter Property="Foreground" Value="{DynamicResource OkBrush}" /></Style>
   <Style Selector="TextBlock.warn"><Setter Property="Foreground" Value="{DynamicResource WarnBrush}" /></Style>
   <Style Selector="TextBlock.error"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" /></Style>
 
+  <!-- Boxes -->
   <Style Selector="Border.card">
     <Setter Property="Background" Value="{DynamicResource CardBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="Padding" Value="20" />
   </Style>
   <Style Selector="Border.banner">
-    <Setter Property="Background" Value="#3A2A10" />
-    <Setter Property="BorderBrush" Value="#7A5A1A" />
+    <Setter Property="Background" Value="#3D3016" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WarnBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="10" />
     <Setter Property="Padding" Value="14,10" />
   </Style>
+  <Style Selector="Border.well">
+    <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="12,10" />
+  </Style>
   <Style Selector="Border.badge">
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Padding" Value="8,3" />
-    <Setter Property="Background" Value="{DynamicResource BadgeGreyBrush}" />
+    <Setter Property="CornerRadius" Value="99" />
+    <Setter Property="Padding" Value="9,2" />
+    <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="HorizontalAlignment" Value="Left" />
   </Style>
-  <Style Selector="Border.badge TextBlock">
-    <Setter Property="FontSize" Value="11" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Foreground" Value="{DynamicResource BadgeGreyTextBrush}" />
+  <Style Selector="Border.badge > TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
   </Style>
-  <Style Selector="Border.badge.blue">
-    <Setter Property="Background" Value="{DynamicResource BadgeBlueBrush}" />
+  <Style Selector="Border.badge.hot"><Setter Property="Background" Value="{DynamicResource AccentBrush}" /></Style>
+  <Style Selector="Border.badge.hot > TextBlock"><Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" /></Style>
+  <Style Selector="Border.badge.off"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" /><Setter Property="BorderThickness" Value="1" /></Style>
+  <Style Selector="Border.badge.off > TextBlock"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /><Setter Property="TextDecorations" Value="Strikethrough" /></Style>
+  <Style Selector="Border.seg">
+    <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="11" />
+    <Setter Property="Padding" Value="3" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.badge.blue TextBlock">
-    <Setter Property="Foreground" Value="{DynamicResource BadgeBlueTextBrush}" />
+  <Style Selector="Border.seg ToggleButton, Border.seg RadioButton">
+    <Setter Property="Theme" Value="{StaticResource Segment}" />
   </Style>
 
-  <Style Selector="Button">
-    <Setter Property="MinHeight" Value="36" />
-    <Setter Property="Padding" Value="14,0" />
+  <Style Selector="c|InfoTip">
+    <Setter Property="Width" Value="19" />
+    <Setter Property="Height" Value="19" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="BorderThickness" Value="1.3" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MutedBrush}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
+  <Style Selector="c|InfoTip:pointerover, c|InfoTip:focus">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
+  <Style Selector="ToolTip">
+    <Setter Property="MaxWidth" Value="320" />
+    <Setter Property="Padding" Value="12,9" />
     <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="FontFamily" Value="{DynamicResource AppFont}" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+
+  <!-- Buttons -->
+  <Style Selector="Button">
+    <Setter Property="MinHeight" Value="40" />
+    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.sq">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Padding" Value="0" />
   </Style>
   <Style Selector="Button.pri">
     <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="Foreground" Value="White" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
   </Style>
   <Style Selector="Button.pri:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
-    <Setter Property="Foreground" Value="White" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+  </Style>
+  <Style Selector="Button.pri:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+  </Style>
+  <Style Selector="Button.plain">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
   </Style>
 
-  <!-- Drive cards and choice tiles: a button that shows a blue border when chosen. -->
+  <!-- Drive cards: a button with an accent border when chosen. -->
   <Style Selector="Button.tile">
     <Setter Property="Background" Value="{DynamicResource CardBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="12" />
-    <Setter Property="Padding" Value="16" />
-    <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="VerticalContentAlignment" Value="Top" />
-  </Style>
-  <Style Selector="Button.tile.selected">
-    <Setter Property="BorderBrush" Value="{DynamicResource SelectedBorderBrush}" />
-    <Setter Property="BorderThickness" Value="2" />
-  </Style>
-  <Style Selector="ToggleButton.choice">
-    <Setter Property="MinHeight" Value="40" />
-    <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="HorizontalContentAlignment" Value="Center" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-  </Style>
-  <!-- The Rip screen's three save choices: a card with a blue border when chosen, text left aligned. -->
-  <Style Selector="ToggleButton.format">
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="FontWeight" Value="Normal" />
-    <Setter Property="Padding" Value="12,10" />
-    <Setter Property="BorderThickness" Value="2" />
     <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="Padding" Value="16,13" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </Style>
-  <Style Selector="ToggleButton.format:checked /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SelectedFillBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource SelectedBorderBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+  <Style Selector="Button.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+    <Setter Property="Background" Value="{DynamicResource CardBrush}" />
   </Style>
-  <Style Selector="ToggleButton.format:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SelectedFillBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource SelectedBorderBrush}" />
+  <Style Selector="Button.tile.selected"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Style>
+  <Style Selector="Button.tile.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
   </Style>
 
-  <!-- Small number boxes (Season, Episode): fixed width set by their column; Fluent's 64 px MinWidth and
-       wide padding would push them past it. -->
+  <!-- Library covers. -->
+  <Style Selector="Button.cover">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="3" />
+    <Setter Property="BorderThickness" Value="3" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="13" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.cover:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+  </Style>
+  <Style Selector="Button.cover.selected /template/ ContentPresenter#PART_ContentPresenter, Button.cover.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <!-- The icon rail. -->
+  <Style Selector="ListBox.rail">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+  </Style>
+  <Style Selector="ListBox.rail ListBoxItem">
+    <Setter Property="Height" Value="58" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0,0,0,4" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Foreground" Value="#A9C8C7" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ListBox.rail ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="ListBox.rail ListBoxItem:selected"><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="ListBox.rail ListBoxItem:selected /template/ ContentPresenter, ListBox.rail ListBoxItem:selected:pointerover /template/ ContentPresenter, ListBox.rail ListBoxItem:selected:focus /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+  </Style>
+  <Style Selector="ListBox.rail Border.badge">
+    <Setter Property="Padding" Value="6,0" />
+    <Setter Property="Margin" Value="0,4,6,0" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="ListBox.rail ListBoxItem:selected Border.badge"><Setter Property="Background" Value="{DynamicResource OnAccentBrush}" /></Style>
+  <Style Selector="ListBox.rail ListBoxItem:selected Border.badge > TextBlock"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /></Style>
+
+  <!-- Settings sections, down the left side. -->
+  <Style Selector="TabControl.sections">
+    <Setter Property="TabStripPlacement" Value="Left" />
+    <Setter Property="Padding" Value="22,0,0,0" />
+  </Style>
+  <Style Selector="TabControl.sections > TabItem">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Width" Value="150" />
+    <Setter Property="MinHeight" Value="42" />
+    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="Margin" Value="0,0,0,4" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TabControl.sections > TabItem /template/ Border#PART_SelectedPipe"><Setter Property="Opacity" Value="0" /></Style>
+  <Style Selector="TabControl.sections > TabItem:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="TabControl.sections > TabItem:selected"><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="TabControl.sections > TabItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+
+  <!-- Lists inside cards (chapters, a show's episodes). -->
+  <Style Selector="ListBox.rows"><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="ListBox.rows ListBoxItem">
+    <Setter Property="Padding" Value="12,9" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="ListBox.rows ListBoxItem:selected /template/ ContentPresenter, ListBox.rows ListBoxItem:selected:pointerover /template/ ContentPresenter, ListBox.rows ListBoxItem:selected:focus /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+  </Style>
+
+  <Style Selector="ProgressBar">
+    <Setter Property="Height" Value="8" />
+    <Setter Property="MinHeight" Value="8" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SupportBrush}" />
+  </Style>
+
+  <!-- Inputs -->
+  <Style Selector="TextBox">
+    <Setter Property="MinHeight" Value="38" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+  </Style>
+  <Style Selector="ComboBox">
+    <Setter Property="MinHeight" Value="38" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+  <!-- Small number boxes (Season, Episode): Fluent's 64 px MinWidth and wide padding would push them
+       past their column. -->
   <Style Selector="TextBox.num">
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Width" Value="64" />
@@ -134,39 +290,8 @@
     <Setter Property="TextAlignment" Value="Center" />
   </Style>
 
-  <!-- Sidebar navigation. -->
-  <Style Selector="ListBox.nav">
-    <Setter Property="Background" Value="Transparent" />
-  </Style>
-  <Style Selector="ListBox.nav ListBoxItem">
-    <Setter Property="MinHeight" Value="40" />
-    <Setter Property="Padding" Value="12,0" />
-    <Setter Property="Margin" Value="0,0,0,4" />
-    <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Foreground" Value="#B8BCC8" />
-    <Setter Property="FontSize" Value="14" />
-  </Style>
-  <Style Selector="ListBox.nav ListBoxItem:selected /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource NavSelectedBrush}" />
-  </Style>
-  <Style Selector="ListBox.nav ListBoxItem:selected">
-    <Setter Property="Foreground" Value="White" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-  </Style>
-
-  <Style Selector="ProgressBar">
-    <Setter Property="Height" Value="8" />
-    <Setter Property="MinHeight" Value="8" />
-    <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="Background" Value="{DynamicResource ProgressTrackBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource ProgressFillBrush}" />
-  </Style>
-
-  <Style Selector="TextBox">
-    <Setter Property="MinHeight" Value="34" />
-    <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Background" Value="{DynamicResource InputBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+  <!-- Flyouts and drop-downs open outside the window, so they don't take its font. -->
+  <Style Selector="FlyoutPresenter, ComboBoxItem">
+    <Setter Property="FontFamily" Value="{DynamicResource AppFont}" />
   </Style>
 </Styles>

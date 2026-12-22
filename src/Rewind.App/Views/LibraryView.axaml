@@ -1,54 +1,98 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Rewind.App.ViewModels"
+             xmlns:c="using:Rewind.App.Controls"
              x:Class="Rewind.App.Views.LibraryView"
              x:DataType="vm:LibraryViewModel">
-  <StackPanel Spacing="20">
-    <StackPanel Spacing="4">
-      <TextBlock Classes="h1" Text="Library" />
-      <TextBlock Classes="muted" TextWrapping="Wrap">
-        <Run Text="Your ripped movies and shows, from " /><Run Text="{Binding Roots}" /><Run Text="." />
-      </TextBlock>
-    </StackPanel>
+  <StackPanel Spacing="18">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+        <TextBox Width="240" Text="{Binding Filter}" PlaceholderText="Search" AutomationProperties.Name="Search by name">
+          <TextBox.InnerLeftContent><c:Icon Width="16" Height="16" Margin="12,0,0,0" Data="{x:Static c:Icons.Search}" Foreground="{DynamicResource MutedBrush}" /></TextBox.InnerLeftContent>
+        </TextBox>
+        <Button Classes="sq" Command="{Binding RefreshCommand}" ToolTip.Tip="Read the folders again" AutomationProperties.Name="Read the folders again"><c:Icon Data="{x:Static c:Icons.Refresh}" /></Button>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Classes="h1" Text="Library" />
+        <c:InfoTip Text="{Binding Roots}" />
+      </StackPanel>
+    </DockPanel>
 
     <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshCommand}" Margin="10,0,0,0" />
-      <TextBox Text="{Binding Filter}" PlaceholderText="Search by name" />
+      <Border Classes="seg">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <RadioButton GroupName="libraryKind" Content="All" IsChecked="{Binding ShowAll}" />
+          <RadioButton GroupName="libraryKind" Content="Movies" IsChecked="{Binding ShowMovies}" />
+          <RadioButton GroupName="libraryKind" Content="Shows" IsChecked="{Binding ShowShows}" />
+        </StackPanel>
+      </Border>
+      <TextBlock Classes="muted small" Text="{Binding Summary}" HorizontalAlignment="Right" VerticalAlignment="Center" />
     </DockPanel>
-    <TextBlock Classes="muted small" Text="{Binding Summary}" />
     <TextBlock Classes="warn" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
-    <TextBlock Classes="muted" Text="Reading the library…" IsVisible="{Binding IsScanning}" />
-    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsEmpty}"
-               Text="Nothing here yet. Ripped discs show up here." />
-
-    <Border Classes="card" Padding="18" IsVisible="{Binding HasSelection}">
-      <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Button Classes="pri" Content="Play" Command="{Binding PlayCommand}" CommandParameter="{Binding Selected}" />
-          <Button Content="Open folder" Command="{Binding OpenFolderCommand}" CommandParameter="{Binding Selected}" />
-        </StackPanel>
-        <StackPanel Spacing="4">
-          <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding Selected.Name}" TextWrapping="Wrap" />
-          <TextBlock Classes="muted" Text="{Binding Selected.Details}" TextWrapping="Wrap" />
-          <SelectableTextBlock Classes="mono muted small" Text="{Binding Selected.Item.Path}" TextWrapping="Wrap" />
-        </StackPanel>
-      </DockPanel>
+    <Border Classes="card" Padding="30" IsVisible="{Binding IsEmpty}">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="h2" Text="Nothing here yet" />
+        <TextBlock Classes="muted" Text="Ripped discs show up here." />
+      </StackPanel>
     </Border>
 
-    <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Background="Transparent">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="vm:LibraryItemViewModel">
-          <Grid ColumnDefinitions="*,90,90,110" Margin="0,4">
-            <StackPanel Grid.Column="0" Spacing="2">
-              <TextBlock FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-              <TextBlock Classes="muted small" Text="{Binding Details}" IsVisible="{Binding Details, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <Border Grid.Column="1" Classes="badge" HorizontalAlignment="Left" VerticalAlignment="Center"><TextBlock Text="{Binding KindLabel}" /></Border>
-            <TextBlock Grid.Column="2" Classes="muted mono" VerticalAlignment="Center" Text="{Binding SizeText}" />
-            <TextBlock Grid.Column="3" Classes="muted" VerticalAlignment="Center" Text="{Binding Added}" />
-          </Grid>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
+    <Grid ColumnDefinitions="*,Auto">
+      <!-- Rows of covers; only the rows in view are created. -->
+      <ItemsControl x:Name="Covers" ItemsSource="{Binding Rows}" VerticalAlignment="Top">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:LibraryRow">
+            <ItemsControl ItemsSource="{Binding Titles}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><UniformGrid Columns="{Binding Columns}" ColumnSpacing="8" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:LibraryTitleViewModel">
+                  <StackPanel Margin="0,0,0,14" Spacing="3">
+                    <Button Classes="cover" Classes.selected="{Binding IsSelected}" AutomationProperties.Name="{Binding Heading}"
+                            Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).ChooseCommand}" CommandParameter="{Binding}">
+                      <Border Background="{Binding Cover}" CornerRadius="8" Height="190" Padding="14">
+                        <DockPanel>
+                          <TextBlock DockPanel.Dock="Bottom" Classes="small" Text="{Binding Year}" Foreground="{Binding CoverText}" />
+                          <TextBlock Text="{Binding Name}" Foreground="{Binding CoverText}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                      </Border>
+                    </Button>
+                    <DockPanel Margin="7,0">
+                      <TextBlock DockPanel.Dock="Right" Classes="muted small" Text="{Binding SizeText}" />
+                      <TextBlock Classes="muted small" Text="{Binding Kind}" />
+                    </DockPanel>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <!-- The chosen movie or series -->
+      <Border Grid.Column="1" Classes="card" Width="300" Margin="20,6,0,0" VerticalAlignment="Top" IsVisible="{Binding HasSelection}">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="h2" Text="{Binding SelectedTitle.Heading}" TextWrapping="Wrap" />
+          <ListBox Classes="rows" ItemsSource="{Binding SelectedFiles}" SelectedItem="{Binding ListSelection}" MaxHeight="280"
+                   IsVisible="{Binding SelectedTitle.HasSeveralFiles}" AutomationProperties.Name="Files">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:LibraryItemViewModel">
+                <DockPanel ToolTip.Tip="{Binding FileName}">
+                  <TextBlock DockPanel.Dock="Right" Classes="muted small" Text="{Binding SizeText}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding ShortName}" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Classes="muted small" Text="{Binding Selected.Details}" TextWrapping="Wrap" />
+          <SelectableTextBlock Classes="muted" FontSize="13" Text="{Binding Selected.FileName}" TextWrapping="Wrap" ToolTip.Tip="{Binding Selected.Item.Path}" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Classes="pri" Command="{Binding PlayCommand}" CommandParameter="{Binding Selected}"><StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Play}" /><TextBlock Text="Play" VerticalAlignment="Center" /></StackPanel></Button>
+            <Button Classes="sq" Command="{Binding OpenFolderCommand}" ToolTip.Tip="Open its folder" AutomationProperties.Name="Open its folder" CommandParameter="{Binding Selected}"><c:Icon Data="{x:Static c:Icons.Folder}" /></Button>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
   </StackPanel>
 </UserControl>

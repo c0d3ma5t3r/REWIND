@@ -43,6 +43,37 @@ public class LibraryTests : IDisposable
     }
 
     [Fact]
+    public void Scan_recognises_episodes_named_title_then_code()
+    {
+        Touch("Shows", "Doctor Who (2005) [imdbid-tt0436992]", "Season 01", "RoseS01E01.mkv");
+        Touch("Shows", "Doctor Who (2005) [imdbid-tt0436992]", "Season 00", "TheChristmasInvasionS00E02.mkv");
+
+        var items = LibraryScanner.Scan("", Path.Combine(_root, "Shows"), TestContext.Current.CancellationToken);
+
+        Assert.All(items, i => Assert.Equal(LibraryItemKind.Episode, i.Kind));
+        Assert.Equal(["Doctor Who S00E02", "Doctor Who S01E01"], items.Select(i => i.DisplayName));
+    }
+
+    [Fact]
+    public void Group_puts_a_series_and_a_movie_with_its_extras_on_one_cover_each()
+    {
+        Touch("Movies", "Inception (2010)", "Inception (2010).mkv");
+        Touch("Movies", "Inception (2010)", "featurettes", "Dreams.mkv");
+        Touch("Movies", "Home video.mkv");
+        Touch("Shows", "Doctor Who (2005) [imdbid-tt0436992]", "Season 01", "TheEndoftheWorldS01E02.mkv");
+        Touch("Shows", "Doctor Who (2005) [imdbid-tt0436992]", "Season 01", "RoseS01E01.mkv");
+
+        var titles = LibraryTitle.Group(LibraryScanner.Scan(
+            Path.Combine(_root, "Movies"), Path.Combine(_root, "Shows"), TestContext.Current.CancellationToken));
+
+        Assert.Equal([("Home video", null, false, 1), ("Inception", 2010, false, 2), ("Doctor Who", 2005, true, 2)],
+            titles.Select(t => (t.Name, t.Year, t.IsShow, t.Files.Count)));
+        Assert.Equal(LibraryItemKind.Movie, titles[1].Files[0].Kind);
+        Assert.Equal(1, titles[2].Files[0].Episode);
+        Assert.Equal(2, titles[2].EpisodeCount);
+    }
+
+    [Fact]
     public void Missing_roots_give_an_empty_library()
     {
         Assert.Empty(LibraryScanner.Scan(Path.Combine(_root, "nope"), "", TestContext.Current.CancellationToken));
