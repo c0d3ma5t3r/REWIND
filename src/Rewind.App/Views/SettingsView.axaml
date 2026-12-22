@@ -111,6 +111,17 @@
       </StackPanel>
     </Border>
 
+    <Border Classes="card" Padding="18">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="lbl" Text="DISPLAY AND LOG" />
+        <CheckBox Content="Draw the window with the graphics card (OpenGL)" IsChecked="{Binding GpuRendering}" />
+        <TextBlock Classes="muted small" TextWrapping="Wrap"
+                   Text="Off by default: with some graphics drivers (NVIDIA on X11) the window goes blank after the screen is locked and stays blank. The CPU draws these screens easily, and videos play in mpv either way. Takes effect when REWIND is restarted." />
+        <TextBlock Classes="muted small" Text="REWIND's log, for reporting a problem:" />
+        <SelectableTextBlock Classes="mono" Text="{Binding LogPath}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
     <DockPanel>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
         <Button Content="Revert" Command="{Binding RevertCommand}" />

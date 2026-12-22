@@ -72,6 +72,7 @@ public sealed class AppLog
             _lines.AddLast($"{DateTime.Now:HH:mm:ss} {line}");
             while (_lines.Count > 500) _lines.RemoveFirst();
         }
+        // LogFile listens to Trace, so this also reaches ~/.local/state/rewind/rewind.log.
         System.Diagnostics.Trace.WriteLine(line);
     }
 

@@ -24,6 +24,10 @@ public sealed partial class RipViewModel : ViewModelBase
     private IReadOnlyList<PlannedTitle> _plan = Array.Empty<PlannedTitle>();
     private readonly Dictionary<int, string> _episodeTitles = new();
     private string? _episodeKey;
+    private bool _fillingNames;
+
+    /// <summary>The show's episodes from the last TVmaze lookup, so another season fills in without a new lookup.</summary>
+    private IReadOnlyList<TvEpisode>? _lookedUp;
     private bool _detecting;
 
     public RipViewModel(AppServices services, DiscSession session, IDialogService dialogs, Action<string> navigate)
@@ -98,9 +102,17 @@ public sealed partial class RipViewModel : ViewModelBase
                 UpdatePreview();
                 break;
             case nameof(Season):
-                // Titles looked up are for one season.
+                // Titles are per season: take the new season's from the last lookup, if there was one.
                 _episodeTitles.Clear();
-                foreach (var row in Episodes) row.Name = string.Empty;
+                if (_lookedUp is not null && ParseInt(Season) is >= 0 and var newSeason)
+                    foreach (var (n, name) in TvMazeClient.SeasonTitles(_lookedUp, newSeason)) _episodeTitles[n] = name;
+                // Rows are rebuilt for the new season. Clearing them one by one would rebuild the list
+                // while it is being walked (each edit updates the preview), which threw.
+                _episodeKey = null;
+                UpdatePreview();
+                break;
+            case nameof(SeriesTitle) or nameof(SeriesImdbId) when !IsLookingUp:
+                _lookedUp = null;
                 UpdatePreview();
                 break;
             case nameof(MovieTitle) or nameof(MovieYear) or nameof(ImdbId) or nameof(Edition)
@@ -186,14 +198,16 @@ public sealed partial class RipViewModel : ViewModelBase
                 return;
             }
             var season = Math.Max(0, ParseInt(Season) ?? 1);
-            var titles = TvMazeClient.SeasonTitles(await tvmaze.EpisodesAsync(show.Id), season);
+            var episodes = await tvmaze.EpisodesAsync(show.Id);
+            var titles = TvMazeClient.SeasonTitles(episodes, season);
             if (string.IsNullOrWhiteSpace(SeriesTitle)) SeriesTitle = show.Name;
             if (string.IsNullOrWhiteSpace(SeriesYear) && show.Year is { } y) SeriesYear = y.ToString(CultureInfo.InvariantCulture);
             if (string.IsNullOrWhiteSpace(SeriesImdbId) && show.ImdbId is { } imdb) SeriesImdbId = imdb;
+            _lookedUp = episodes;
 
             _episodeTitles.Clear();
             foreach (var (n, name) in titles) _episodeTitles[n] = name;
-            foreach (var row in Episodes) row.Name = _episodeTitles.GetValueOrDefault(row.Number, string.Empty);
+            FillEpisodeNames();
             var yearText = show.Year is { } sy ? $" ({sy})" : "";
             EpisodeNote = titles.Count == 0
                 ? $"Found {show.Name}{yearText} on TVmaze, but it lists no episodes for season {season}."
@@ -272,6 +286,7 @@ public sealed partial class RipViewModel : ViewModelBase
         MovieYear = SeriesYear = ImdbId = Edition = SeriesImdbId = SplitInto = string.Empty;
         Season = FirstEpisode = "1";
         _episodeTitles.Clear();
+        _lookedUp = null;
         EpisodeNote = null;
         Problem = null;
         if (IsTv) DetectEpisodes();
@@ -333,8 +348,23 @@ public sealed partial class RipViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Shows the looked-up titles in the rows, updating the preview once at the end.</summary>
+    private void FillEpisodeNames()
+    {
+        _fillingNames = true;
+        try
+        {
+            foreach (var row in Episodes.ToList()) row.Name = _episodeTitles.GetValueOrDefault(row.Number, string.Empty);
+        }
+        finally
+        {
+            _fillingNames = false;
+        }
+    }
+
     private void OnEpisodeRenamed(EpisodeRowViewModel row)
     {
+        if (_fillingNames) return;
         if (string.IsNullOrWhiteSpace(row.Name)) _episodeTitles.Remove(row.Number);
         else _episodeTitles[row.Number] = row.Name.Trim();
         UpdatePreview();
