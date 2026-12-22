@@ -7,15 +7,15 @@
   <StackPanel Spacing="20">
     <Border Classes="card" Padding="18">
       <StackPanel Spacing="10">
-        <ToggleSwitch IsChecked="{Binding IsOn}" OnContent="Auto-rip on: read every disc I insert" OffContent="Auto-rip off: choose titles and names for each disc below" />
+        <ToggleSwitch IsChecked="{Binding IsOn}" OnContent="Auto-rip on" OffContent="Auto-rip off" />
         <StackPanel Spacing="10" IsVisible="{Binding IsOn}">
           <TextBlock Classes="muted small" TextWrapping="Wrap"
-                     Text="Each inserted disc is read straight away, every drive in parallel, and ejected. Its files then wait on the review list below with suggested names until you save them." />
+                     Text="Discs are read as you insert them, then wait below for you to check the names." ToolTip.Tip="Each inserted disc is read straight away, every drive in parallel, and ejected. Its files then wait on the review list with suggested names until you save them." />
           <Grid ColumnDefinitions="*,8,*" Width="320" HorizontalAlignment="Left">
             <ToggleButton Grid.Column="0" Classes="choice" Content="Movies" IsChecked="{Binding IsMovie}" />
             <ToggleButton Grid.Column="2" Classes="choice" Content="TV show" IsChecked="{Binding IsTv}" />
           </Grid>
-          <CheckBox Content="Also read the other titles at least the minimum length, as extras (otherwise the main feature only)"
+          <CheckBox Content="Also rip extras" ToolTip.Tip="Also read the other titles at least the minimum length, as extras. Otherwise only the main feature is read."
                     IsChecked="{Binding WithExtras}" IsVisible="{Binding IsMovie}" />
           <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding IsMovie}">
             <Run Text="Movies are named from the disc label, in " /><Run Text="{Binding Destination}" /><Run Text="." />
@@ -50,12 +50,12 @@
             </StackPanel>
             <TextBlock Classes="small" Text="{Binding ShowNote}" TextWrapping="Wrap" />
             <TextBlock Classes="muted small" TextWrapping="Wrap">
-              <Run Text="Insert the discs in order. Each disc's episodes are found (play-all titles left out; one long title is split at chapters) and numbered from the next episode along TVmaze's airing order, in " /><Run Text="{Binding Destination}" /><Run Text=". The next episode then moves on past them, so the next disc carries on. Changing the series clears its year and IMDb id." />
+              <Run Text="Insert the discs in order. Episodes go to " /><Run Text="{Binding Destination}" /><Run Text="." />
             </TextBlock>
           </StackPanel>
 
           <CheckBox IsChecked="{Binding SaveClearMatches}">
-            <TextBlock TextWrapping="Wrap" Text="Save clear matches automatically: only discs where something looks off wait on the review list" />
+            <TextBlock TextWrapping="Wrap" Text="Save clear matches automatically" ToolTip.Tip="Only discs where something looks off wait on the review list." />
           </CheckBox>
           <CheckBox Content="Eject each disc when its drive is done" IsChecked="{Binding EjectWhenDone}" />
           <TextBlock Classes="muted small" Text="{Binding ParallelText}" TextWrapping="Wrap" />
@@ -70,7 +70,7 @@
         <StackPanel Spacing="2">
           <TextBlock Classes="lbl"><Run Text="TO REVIEW · " /><Run Text="{Binding Inbox.Count}" /></TextBlock>
           <TextBlock Classes="muted small" TextWrapping="Wrap"
-                     Text="Read and waiting for their names. Fix anything marked, then Save. Save all saves every disc whose names check out." />
+                     Text="Check the names, then Save." ToolTip.Tip="Fix anything marked, then Save. Save all saves every disc whose names check out." />
         </StackPanel>
       </DockPanel>
       <ItemsControl ItemsSource="{Binding Inbox}">
@@ -145,7 +145,7 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                  <Button Content="Number the discs after this one on from here" Command="{Binding RenumberFollowingCommand}" />
+                  <Button Content="Renumber the next discs" ToolTip.Tip="Number the discs after this one on from here." Command="{Binding RenumberFollowingCommand}" />
                 </StackPanel>
 
                 <Border Background="{DynamicResource InputBrush}" CornerRadius="8" Padding="10,8">

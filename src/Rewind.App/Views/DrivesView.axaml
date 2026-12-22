@@ -8,7 +8,7 @@
       <Button DockPanel.Dock="Right" Content="Rescan" Command="{Binding RescanCommand}" VerticalAlignment="Bottom" />
       <StackPanel Spacing="4">
         <TextBlock Classes="h1" Text="Drives" />
-        <TextBlock Classes="muted" Text="Found through udev. Plug in a USB drive or insert a disc and it appears here." />
+        <TextBlock Classes="muted" Text="Plug in a drive or insert a disc and it appears here." />
       </StackPanel>
     </DockPanel>
 
@@ -63,7 +63,7 @@
               <Run Text="TITLES ON " /><Run Text="{Binding Session.DiscName}" />
             </TextBlock>
             <TextBlock Classes="muted" IsVisible="{Binding Session.HasDisc}">
-              <Run Text="The longest title is the main feature. Short titles hidden: " /><Run Text="{Binding Session.HiddenCount}" />
+              <Run Text="Longest title = main feature. Short titles hidden: " /><Run Text="{Binding Session.HiddenCount}" />
             </TextBlock>
           </StackPanel>
         </DockPanel>

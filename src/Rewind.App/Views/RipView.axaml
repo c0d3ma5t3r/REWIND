@@ -9,7 +9,7 @@
       <TextBlock Classes="h1">
         <Run Text="Rip " /><Run Text="{Binding Session.DiscName}" />
       </TextBlock>
-      <TextBlock Classes="muted" Text="Saved as MKV: lossless, a smaller HEVC copy made after the disc is read, or both." TextWrapping="Wrap" />
+      <TextBlock Classes="muted" Text="Saved as MKV." ToolTip.Tip="Lossless, a smaller HEVC copy made after the disc is read, or both." TextWrapping="Wrap" />
     </StackPanel>
 
     <views:AutoRipView DataContext="{Binding AutoRip}" />
@@ -20,7 +20,7 @@
       <DockPanel>
         <Button DockPanel.Dock="Right" Content="Go to Drives" Command="{Binding GoDrivesCommand}" />
         <TextBlock Classes="muted" VerticalAlignment="Center"
-                   Text="The selected drive has no scanned video disc. Pick a drive with a Blu-ray or DVD." />
+                   Text="No video disc in this drive. Pick a drive with a Blu-ray or DVD." />
       </DockPanel>
     </Border>
 
@@ -68,7 +68,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <TextBlock Classes="muted small"
-                     Text="Kept and Skipped follow the preferred languages in Settings. MakeMKV applies its own selection rule when it rips; Settings shows a matching rule to paste into MakeMKV." />
+                     Text="Kept and Skipped follow your languages in Settings." ToolTip.Tip="MakeMKV applies its own selection rule when it rips; Settings shows a matching rule to paste into MakeMKV." />
         </StackPanel>
       </Border>
 
@@ -181,7 +181,7 @@
                         <TextBlock Grid.Column="6" Classes="mono small muted" Text="{Binding Length}" VerticalAlignment="Center" HorizontalAlignment="Right" />
                       </Grid>
                       <TextBlock Classes="small warn" Text="{Binding Warning}" IsVisible="{Binding HasWarning}" Margin="142,0,0,0" TextWrapping="Wrap" />
-                      <TextBlock Classes="muted small" Text="Special: saved in Season 00 with an NFO that says where it aired" IsVisible="{Binding IsSpecial}" Margin="142,0,0,0" TextWrapping="Wrap" />
+                      <TextBlock Classes="muted small" Text="Special: saved in Season 00" ToolTip.Tip="With an NFO that says where it aired." IsVisible="{Binding IsSpecial}" Margin="142,0,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>

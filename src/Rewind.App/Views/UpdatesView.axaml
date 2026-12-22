@@ -8,7 +8,7 @@
     <StackPanel Spacing="4">
       <TextBlock Classes="h1" Text="Updates" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="What REWIND is built with, compared with the latest releases, and the keys MakeMKV needs. REWIND doesn't update itself: newer libraries come with the next REWIND release." />
+                 Text="REWIND's libraries compared with the latest releases, and MakeMKV's keys." ToolTip.Tip="REWIND doesn't update itself: newer libraries come with the next REWIND release." />
     </StackPanel>
 
     <Border Classes="card" Padding="18">
