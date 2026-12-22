@@ -12,7 +12,7 @@
     <Border Classes="card" Padding="18">
       <StackPanel Spacing="10">
         <TextBlock Classes="lbl" Text="LIBRARY FOLDERS" />
-        <TextBlock Classes="muted small" Text="Local folders or a mounted NAS share. Rips are named for Jellyfin (Plex reads the same layout)." />
+        <TextBlock Classes="muted small" Text="Local folders or a mounted NAS share." ToolTip.Tip="Rips are named for Jellyfin; Plex reads the same layout." />
         <TextBlock Classes="muted small" Text="Movies" />
         <DockPanel>
           <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickMoviesRootCommand}" Margin="8,0,0,0" />
@@ -37,22 +37,22 @@
       <StackPanel Spacing="10">
         <TextBlock Classes="lbl" Text="WHAT A RIP SAVES" />
         <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="The Rip screen starts at this choice, and auto-rip always uses it. Smaller copies are HEVC (x265, 10-bit) made by HandBrakeCLI after the disc is read, one at a time; the drive is free for the next disc meanwhile." />
-        <RadioButton GroupName="saves" IsChecked="{Binding SaveLossless}" Content="Lossless: the disc's video and audio as they are (biggest)" />
-        <RadioButton GroupName="saves" IsChecked="{Binding SaveSmaller}" Content="Smaller copy: HEVC, looks the same, a quarter to a half of the size" />
-        <RadioButton GroupName="saves" IsChecked="{Binding SaveBoth}" Content="Both: the smaller copy in Movies and Shows, lossless in its own library folder" />
-        <TextBlock Classes="muted small" Text="Movies (lossless), used when saving both" Margin="0,4,0,0" />
+                   Text="Used by auto-rip and as the Rip screen's default." ToolTip.Tip="Smaller copies are HEVC (x265, 10-bit) made by HandBrakeCLI after the disc is read, one at a time; the drive is free for the next disc meanwhile." />
+        <RadioButton GroupName="saves" IsChecked="{Binding SaveLossless}" Content="Lossless (biggest)" />
+        <RadioButton GroupName="saves" IsChecked="{Binding SaveSmaller}" Content="Smaller copy (HEVC)" ToolTip.Tip="Looks the same at a quarter to a half of the size." />
+        <RadioButton GroupName="saves" IsChecked="{Binding SaveBoth}" Content="Both" ToolTip.Tip="The smaller copy in Movies and Shows, lossless in its own folder." />
+        <TextBlock Classes="muted small" Text="Movies (lossless)" Margin="0,4,0,0" />
         <DockPanel>
           <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickMoviesLosslessRootCommand}" Margin="8,0,0,0" />
           <TextBox Text="{Binding MoviesLosslessRoot}" PlaceholderText="{Binding MoviesLosslessHint}" />
         </DockPanel>
-        <TextBlock Classes="muted small" Text="Shows (lossless), used when saving both" />
+        <TextBlock Classes="muted small" Text="Shows (lossless)" />
         <DockPanel>
           <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickShowsLosslessRootCommand}" Margin="8,0,0,0" />
           <TextBox Text="{Binding ShowsLosslessRoot}" PlaceholderText="{Binding ShowsLosslessHint}" />
         </DockPanel>
         <TextBlock Classes="muted small" TextWrapping="Wrap" Margin="0,4,0,0"
-                   Text="Add each lossless folder to Jellyfin as its own library (or leave it out), so a movie or episode doesn't show twice." />
+                   Text="Add each lossless folder to Jellyfin as its own library." ToolTip.Tip="Or leave it out, so a movie or episode doesn't show twice." />
         <Grid ColumnDefinitions="*,16,*,16,*">
           <StackPanel Grid.Column="0" Spacing="4">
             <TextBlock Classes="muted small" Text="Blu-ray quality (RF)" />
@@ -68,7 +68,7 @@
           </StackPanel>
         </Grid>
         <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Lower RF is better and bigger; each step of 2 is roughly 20–30% bigger or smaller. Slower presets make smaller files at the same quality, but take longer." />
+                   Text="Lower RF: better and bigger. Slower preset: smaller." ToolTip.Tip="Each step of 2 in RF is roughly 20–30% bigger or smaller. Slower presets make smaller files at the same quality, but take longer." />
       </StackPanel>
     </Border>
 
@@ -85,10 +85,10 @@
             <TextBox Text="{Binding MakeMkvMinLengthSeconds}" />
           </StackPanel>
         </Grid>
-        <TextBlock Classes="muted small" Text="Preferred languages (ISO 639-2, most wanted first)" />
+        <TextBlock Classes="muted small" Text="Preferred languages" ToolTip.Tip="ISO 639-2 codes, most wanted first." />
         <TextBox Text="{Binding PreferredLanguages}" PlaceholderText="eng, jpn" />
         <CheckBox Content="Keep commentary tracks" IsChecked="{Binding IncludeCommentary}" />
-        <TextBlock Classes="muted small" Text="Matching MakeMKV selection rule (MakeMKV › Preferences › Advanced › Default selection rule):" />
+        <TextBlock Classes="muted small" Text="Matching MakeMKV selection rule:" ToolTip.Tip="MakeMKV › Preferences › Advanced › Default selection rule." />
         <SelectableTextBlock Classes="mono" Text="{Binding SelectionRule}" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
@@ -97,7 +97,7 @@
       <StackPanel Spacing="10">
         <TextBlock Classes="lbl" Text="SEVERAL DRIVES AT ONCE" />
         <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Each drive reads one disc at a time, and every drive works in parallel. Two USB 2 drives can fill a USB 2 port; use USB 3 ports, or a powered hub, for three or more." />
+                   Text="Each drive reads one disc at a time; drives work in parallel." ToolTip.Tip="Two USB 2 drives can fill a USB 2 port; use USB 3 ports, or a powered hub, for three or more." />
         <Grid ColumnDefinitions="*,16,*">
           <StackPanel Grid.Column="0" Spacing="4">
             <TextBlock Classes="muted small" Text="Discs ripped at once (0 = one per drive)" />
@@ -109,13 +109,13 @@
           </StackPanel>
         </Grid>
         <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Scratch folder (optional): a fast local SSD folder. Rips are written here first and copied to the library in the background, so a slow NAS never holds up a drive. Leave empty to write straight to the library." />
+                   Text="Scratch folder (optional, fast local SSD)" ToolTip.Tip="Rips are written here first and copied to the library in the background, so a slow NAS never holds up a drive. Leave empty to write straight to the library." />
         <DockPanel>
           <Button DockPanel.Dock="Right" Content="Choose…" Command="{Binding PickScratchFolderCommand}" Margin="8,0,0,0" />
           <TextBox Text="{Binding ScratchFolder}" PlaceholderText="None: write straight to the library" />
         </DockPanel>
         <CheckBox Content="Eject the disc when its drive is done" IsChecked="{Binding EjectWhenDone}" />
-        <CheckBox Content="Keep parallel rips apart (makemkvcon --noscan, so each process opens only its own drive)" IsChecked="{Binding MakeMkvNoScan}" />
+        <CheckBox Content="Keep parallel rips apart" ToolTip.Tip="makemkvcon --noscan, so each process opens only its own drive." IsChecked="{Binding MakeMkvNoScan}" />
       </StackPanel>
     </Border>
 
@@ -123,8 +123,8 @@
       <StackPanel Spacing="10">
         <TextBlock Classes="lbl" Text="KEYS" />
         <TextBlock Classes="muted small" Text="Keys are for playing and ripping discs you own." />
-        <CheckBox Content="Keep the MakeMKV beta key current (from the MakeMKV forum, checked daily)" IsChecked="{Binding AutoUpdateBetaKey}" />
-        <CheckBox Content="Keep KEYDB.cfg current (English file from the FindVUK Online Database, checked daily, replaced only when its SHA-256 changes)" IsChecked="{Binding AutoUpdateKeyDb}" />
+        <CheckBox Content="Keep the MakeMKV beta key current" ToolTip.Tip="From the MakeMKV forum, checked daily." IsChecked="{Binding AutoUpdateBetaKey}" />
+        <CheckBox Content="Keep KEYDB.cfg current" ToolTip.Tip="English file from the FindVUK Online Database, checked daily, replaced only when its SHA-256 changes." IsChecked="{Binding AutoUpdateKeyDb}" />
         <SelectableTextBlock Classes="mono" Text="{Binding KeyDbDetails}" TextWrapping="Wrap" />
         <Button Content="Update keys now" Command="{Binding UpdateKeysNowCommand}" HorizontalAlignment="Left" />
       </StackPanel>
@@ -134,7 +134,7 @@
       <StackPanel Spacing="10">
         <TextBlock Classes="lbl" Text="APP MENU" />
         <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Adds REWIND to your desktop's app menu (start menu), pointing at this AppImage. Keep the AppImage where it is, or add it again after moving it. From a terminal: REWIND.AppImage --install, or --uninstall." />
+                   Text="Adds REWIND to your app menu, pointing at this AppImage." ToolTip.Tip="Keep the AppImage where it is, or add it again after moving it. From a terminal: REWIND.AppImage --install, or --uninstall." />
         <Button Content="{Binding MenuButtonText}" Command="{Binding ToggleMenuEntryCommand}" HorizontalAlignment="Left" />
       </StackPanel>
     </Border>
@@ -142,7 +142,7 @@
     <Border Classes="card" Padding="18">
       <StackPanel Spacing="10">
         <TextBlock Classes="lbl" Text="TOOL PATHS" />
-        <TextBlock Classes="muted small" Text="Leave empty to use the makemkvcon that ships with REWIND, or the one on PATH." />
+        <TextBlock Classes="muted small" Text="Empty: use the makemkvcon that ships with REWIND." />
         <TextBlock Classes="muted small" Text="makemkvcon" />
         <TextBox Text="{Binding MakeMkvConPath}" PlaceholderText="makemkvcon" />
         <TextBlock Classes="muted small" Text="mpv" />
@@ -155,7 +155,7 @@
         <TextBlock Classes="lbl" Text="DISPLAY AND LOG" />
         <CheckBox Content="Draw the window with the graphics card (OpenGL)" IsChecked="{Binding GpuRendering}" />
         <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="Off by default: with some graphics drivers (NVIDIA on X11) the window goes blank after the screen is locked and stays blank. The CPU draws these screens easily, and videos play in mpv either way. Takes effect when REWIND is restarted." />
+                   Text="Off by default: some drivers (NVIDIA on X11) blank the window after a screen lock. Takes effect after a restart." ToolTip.Tip="The CPU draws these screens easily, and videos play in mpv either way." />
         <TextBlock Classes="muted small" Text="REWIND's log, for reporting a problem:" />
         <SelectableTextBlock Classes="mono" Text="{Binding LogPath}" TextWrapping="Wrap" />
       </StackPanel>

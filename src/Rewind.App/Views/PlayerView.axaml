@@ -8,7 +8,7 @@
     <StackPanel Spacing="4">
       <TextBlock Classes="h1" Text="Player" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Plays a disc or a ripped file in mpv's own window, which you can make full screen. Control it from here or with mpv's keys (space pauses, arrows seek, f is full screen)." />
+                 Text="Plays in mpv's own window." ToolTip.Tip="Control it from here or with mpv's keys: space pauses, arrows seek, f is full screen." />
     </StackPanel>
 
     <StackPanel Orientation="Horizontal" Spacing="10">

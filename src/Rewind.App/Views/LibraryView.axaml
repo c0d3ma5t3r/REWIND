@@ -7,7 +7,7 @@
     <StackPanel Spacing="4">
       <TextBlock Classes="h1" Text="Library" />
       <TextBlock Classes="muted" TextWrapping="Wrap">
-        <Run Text="Your ripped movies and shows, from " /><Run Text="{Binding Roots}" /><Run Text=". Change the folders in Settings." />
+        <Run Text="Your ripped movies and shows, from " /><Run Text="{Binding Roots}" /><Run Text="." />
       </TextBlock>
     </StackPanel>
 
@@ -19,7 +19,7 @@
     <TextBlock Classes="warn" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
     <TextBlock Classes="muted" Text="Reading the library…" IsVisible="{Binding IsScanning}" />
     <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding IsEmpty}"
-               Text="Nothing here yet. Rip a disc from the Rip screen and it shows up here." />
+               Text="Nothing here yet. Ripped discs show up here." />
 
     <Border Classes="card" Padding="18" IsVisible="{Binding HasSelection}">
       <DockPanel>
