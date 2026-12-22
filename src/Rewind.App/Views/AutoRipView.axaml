@@ -15,6 +15,11 @@
             <c:InfoTip IsVisible="{Binding IsMovie}" Text="{Binding Destination, StringFormat='Named from the disc label, in {0}.'}" />
             <c:InfoTip IsVisible="{Binding IsTv}" Text="{Binding Destination, StringFormat='Insert the discs in order: each one carries on from the one before. Play-all titles are left out, one long title is split at chapters, and episodes follow the airing order on TVmaze. Saved in {0}.'}" />
           </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="lbl" Text="Saves" VerticalAlignment="Center" />
+            <Border Classes="seg"><StackPanel Orientation="Horizontal" Spacing="2"><ToggleButton Content="Lossless" IsChecked="{Binding SavesLossless}" /><ToggleButton Content="Smaller (HEVC)" IsChecked="{Binding SavesSmaller}" /><ToggleButton Content="Both" IsChecked="{Binding SavesBoth}" /></StackPanel></Border>
+            <c:InfoTip Text="Same as Settings › What a rip saves. Smaller copies are made after each disc is read, one at a time; Both puts lossless in its own (lossless) folder." />
+          </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsMovie}"><CheckBox IsChecked="{Binding WithExtras}" Content="Extras too" /><c:InfoTip Text="Also reads the other titles over the minimum length. Off: the main feature only." /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="8"><CheckBox IsChecked="{Binding SaveClearMatches}" Content="Save clear matches" /><c:InfoTip Text="Only discs where something looks off wait for you." /></StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="8"><CheckBox IsChecked="{Binding EjectWhenDone}" Content="Eject when done" /><c:InfoTip Text="{Binding ParallelText}" /></StackPanel>

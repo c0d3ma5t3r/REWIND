@@ -386,8 +386,7 @@ public sealed partial class RipQueue : IAsyncDisposable
             await Task.WhenAll(writes).ConfigureAwait(false);
             job.WriteFraction = 1;
             job.State = RipJobState.Done;
-            var files = job.Titles.Sum(t => t.AllTargets.Count);
-            job.Step = files == job.Titles.Count ? $"Saved {files} title(s)" : $"Saved {files} episodes";
+            job.Step = SavedStep(job);
             if (job.HeldFolder is { } dir)
             {
                 TryDelete(dir);
@@ -412,6 +411,28 @@ public sealed partial class RipQueue : IAsyncDisposable
             TryDeleteIfEmpty(Path.GetDirectoryName(libraryPartial)!);
             JobChanged?.Invoke(job);
         }
+    }
+
+    /// <summary>"Saved 5 episodes · smaller copies (HEVC)": how many files, and which kind, so a finished job says what it made.</summary>
+    public static string SavedStep(RipJob job)
+    {
+        // Counted once per title or episode: with Both, each has a smaller and a lossless file.
+        var files = job.Titles.Sum(t => t.BaseTargets.Count);
+        var count = files == job.Titles.Count ? $"Saved {files} title(s)" : $"Saved {files} episodes";
+        return count + " · " + DescribeOutput(job.Titles.Select(t => t.Output.Mode));
+    }
+
+    /// <summary>What a set of titles is saved as, in a few words.</summary>
+    public static string DescribeOutput(IEnumerable<Transcode.RipOutput> modes)
+    {
+        var distinct = modes.Distinct().ToList();
+        if (distinct.Count != 1) return "mixed";
+        return distinct[0] switch
+        {
+            Transcode.RipOutput.Smaller => "smaller copies (HEVC)",
+            Transcode.RipOutput.Both => "smaller copies (HEVC) and lossless",
+            _ => "lossless",
+        };
     }
 
     /// <summary>Starts every queued job whose drive is free, oldest first, within the parallel limit.</summary>
@@ -521,8 +542,7 @@ public sealed partial class RipQueue : IAsyncDisposable
 
             job.WriteFraction = 1;
             job.State = RipJobState.Done;
-            var files = job.Titles.Sum(t => t.AllTargets.Count);
-            job.Step = files == job.Titles.Count ? $"Saved {files} title(s)" : $"Saved {files} episodes";
+            job.Step = SavedStep(job);
         }
         catch (OperationCanceledException)
         {

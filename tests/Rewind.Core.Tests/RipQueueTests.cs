@@ -74,7 +74,7 @@ public class RipQueueTests : IDisposable
 
         Assert.Equal(RipJobState.Done, job.State);
         Assert.Equal(["part 1", "part 2", "part 3"], targets.Select(File.ReadAllText));
-        Assert.Equal("Saved 3 episodes", job.Step);
+        Assert.Equal("Saved 3 episodes · lossless", job.Step);
         Assert.False(Directory.Exists(Path.Combine(_root, RipQueue.PartialFolderName)));
     }
 
@@ -138,6 +138,7 @@ public class RipQueueTests : IDisposable
         await done.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.Equal(RipJobState.Done, job.State);
+        Assert.Equal("Saved 1 title(s) · smaller copies (HEVC) and lossless", job.Step);
         Assert.Equal("smaller of mkv", File.ReadAllText(target));
         Assert.Equal("mkv", File.ReadAllText(Path.Combine(lossless, "Movie (2010)", "Movie (2010).mkv")));
         Assert.Equal(DiscType.Dvd, encoder.LastSource);
@@ -168,6 +169,7 @@ public class RipQueueTests : IDisposable
         await done.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.Equal(RipJobState.Done, job.State);
+        Assert.Equal("Saved 1 title(s) · smaller copies (HEVC)", job.Step);
         Assert.Equal("smaller of mkv", File.ReadAllText(target));
         Assert.Equal("<episodedetails/>", File.ReadAllText(Path.ChangeExtension(target, ".nfo")));
         Assert.Equal([target, Path.ChangeExtension(target, ".nfo")], Directory.GetFiles(Path.GetDirectoryName(target)!).Order());

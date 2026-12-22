@@ -1,3 +1,4 @@
+using Rewind.Core.Transcode;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -108,6 +109,30 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     }
 
     private bool _withExtras;
+
+    // What each auto-ripped disc saves: the same setting as Settings › What a rip saves.
+    public bool SavesLossless { get => IsOutput(RipOutput.Lossless); set => SetOutput(RipOutput.Lossless, value); }
+    public bool SavesSmaller { get => IsOutput(RipOutput.Smaller); set => SetOutput(RipOutput.Smaller, value); }
+    public bool SavesBoth { get => IsOutput(RipOutput.Both); set => SetOutput(RipOutput.Both, value); }
+
+    private bool IsOutput(RipOutput output) => _services.Settings.RipOutput == output;
+
+    private void SetOutput(RipOutput output, bool on)
+    {
+        if (on && _services.Settings.RipOutput != output)
+        {
+            _services.Settings.RipOutput = output;
+            Save();
+            SettingsChanged?.Invoke();
+        }
+        // A segment can't be switched off by clicking it again: one choice is always on.
+        OnPropertyChanged(nameof(SavesLossless));
+        OnPropertyChanged(nameof(SavesSmaller));
+        OnPropertyChanged(nameof(SavesBoth));
+    }
+
+    /// <summary>Raised when this panel changes a setting that the Settings screen shows.</summary>
+    public event Action? SettingsChanged;
 
     public bool EjectWhenDone
     {
@@ -279,6 +304,9 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     /// <summary>Settings may have changed; refresh the text that shows them.</summary>
     public void RefreshSettings()
     {
+        OnPropertyChanged(nameof(SavesLossless));
+        OnPropertyChanged(nameof(SavesSmaller));
+        OnPropertyChanged(nameof(SavesBoth));
         OnPropertyChanged(nameof(Destination));
         OnPropertyChanged(nameof(ParallelText));
     }
@@ -450,7 +478,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             if (job.State == RipJobState.Done)
             {
                 Saved++;
-                AddLog($"Saved {job.DiscName}: {string.Join(", ", job.SavedFiles.Select(Path.GetFileName))}.");
+                AddLog($"Saved {job.DiscName} as {RipQueue.DescribeOutput(job.Titles.Select(t => t.Output.Mode))}: {string.Join(", ", job.SavedFiles.Select(Path.GetFileName))}.");
             }
             else
             {
