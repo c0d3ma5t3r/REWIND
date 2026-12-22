@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Rewind.App.ViewModels"
+             xmlns:views="using:Rewind.App.Views"
              x:Class="Rewind.App.Views.RipView"
              x:DataType="vm:RipViewModel">
   <StackPanel Spacing="20">
@@ -11,6 +12,10 @@
       <TextBlock Classes="muted" Text="Saved as MKV: lossless, a smaller HEVC copy made after the disc is read, or both." TextWrapping="Wrap" />
     </StackPanel>
 
+    <views:AutoRipView DataContext="{Binding AutoRip}" />
+
+    <!-- Choosing titles and names by hand, while auto-rip is off. -->
+    <StackPanel Spacing="20" IsVisible="{Binding !AutoRip.IsOn}">
     <Border Classes="card" Padding="20" IsVisible="{Binding !Session.HasDisc}">
       <DockPanel>
         <Button DockPanel.Dock="Right" Content="Go to Drives" Command="{Binding GoDrivesCommand}" />
@@ -216,6 +221,7 @@
         </StackPanel>
       </StackPanel>
     </Grid>
+    </StackPanel>
 
     <!-- Queue -->
     <StackPanel Spacing="10" IsVisible="{Binding Jobs.Count}">

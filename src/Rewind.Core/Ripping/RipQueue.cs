@@ -16,6 +16,12 @@ public enum RipJobState
     Done,
     Failed,
     Cancelled,
+
+    /// <summary>
+    /// The disc has been read and the drive is free, but the files wait, unnamed, until the names are
+    /// approved (<see cref="RipQueue.Approve"/>) or the rip is discarded.
+    /// </summary>
+    AwaitingReview,
 }
 
 /// <summary>One disc's worth of titles to save. Updated by <see cref="RipQueue"/> as it runs.</summary>
@@ -33,11 +39,36 @@ public sealed class RipJob
         Titles = titles;
     }
 
-    public string Id { get; } = Guid.NewGuid().ToString("N")[..12];
+    public string Id { get; init; } = Guid.NewGuid().ToString("N")[..12];
     public string Device { get; }
     public string DiscName { get; }
-    public string Root { get; }
-    public IReadOnlyList<PlannedTitle> Titles { get; }
+    public string Root { get; private set; }
+
+    /// <summary>The titles and where they go. For a held job, the suggestion until <see cref="RipQueue.Approve"/> sets the final names.</summary>
+    public IReadOnlyList<PlannedTitle> Titles { get; private set; }
+
+    /// <summary>
+    /// Read the disc, then keep the files until the names are approved, instead of saving them straight
+    /// away. Used by auto-rip, whose names are guesses.
+    /// </summary>
+    public bool HoldForReview { get; init; }
+
+    /// <summary>The app's own notes on a held job (its suggested names and why it was held), saved with the files.</summary>
+    public string? ReviewData { get; set; }
+
+    /// <summary>The read files of a held job, by title id.</summary>
+    public IReadOnlyDictionary<int, string> HeldFiles { get; internal set; } = new Dictionary<int, string>();
+
+    /// <summary>The folder a held job's files wait in.</summary>
+    public string? HeldFolder { get; internal set; }
+
+    public bool IsHeld => State == RipJobState.AwaitingReview;
+
+    internal void Replan(string root, IReadOnlyList<PlannedTitle> titles)
+    {
+        Root = root;
+        Titles = titles;
+    }
 
     /// <summary>True when the job was queued automatically after the disc was inserted.</summary>
     public bool Automatic { get; init; }
@@ -190,7 +221,8 @@ public sealed partial class RipQueue : IAsyncDisposable
         var problems = new List<string>();
         if (job.Titles.Count == 0) problems.Add("Check at least one title.");
 
-        var targets = job.Titles.SelectMany(t => t.AllTargets).ToList();
+        // A held job's names are only suggestions; they are checked when they are approved.
+        var targets = job.HoldForReview ? [] : job.Titles.SelectMany(t => t.AllTargets).ToList();
         var dupes = targets.GroupBy(t => t, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key);
         problems.AddRange(dupes.Select(d => $"Two titles would be saved as {d}."));
         problems.AddRange(targets.Where(File.Exists).Select(t => $"{t} already exists."));
@@ -216,7 +248,7 @@ public sealed partial class RipQueue : IAsyncDisposable
         var problems = Preflight(job, _options.FreeSpace, Scratch()).ToList();
         HashSet<string> taken;
         lock (_gate)
-            taken = _jobs.Where(j => j != job && j.IsActive).SelectMany(j => j.Titles.SelectMany(t => t.AllTargets)).ToHashSet(StringComparer.Ordinal);
+            taken = _jobs.Where(j => j != job && j.IsActive && !(j.HoldForReview && j.State is RipJobState.Queued or RipJobState.Ripping)).SelectMany(j => j.Titles.SelectMany(t => t.AllTargets)).ToHashSet(StringComparer.Ordinal);
         problems.AddRange(job.Titles.SelectMany(t => t.AllTargets).Where(taken.Contains).Select(t => $"Another disc in the queue is being saved as {t}."));
         return problems;
     }
@@ -252,6 +284,134 @@ public sealed partial class RipQueue : IAsyncDisposable
     public void ClearFinished()
     {
         lock (_gate) _jobs.RemoveAll(j => !j.IsActive);
+    }
+
+    /// <summary>
+    /// Saves a held job's files under the approved names: <paramref name="titles"/> may name only some of
+    /// the read titles (the rest are dropped) and a different library root. Split, encode and copy run in
+    /// the background as for any rip. Returns problems (such as a file that exists) and then saves nothing.
+    /// </summary>
+    public IReadOnlyList<string> Approve(RipJob job, string root, IReadOnlyList<PlannedTitle> titles)
+    {
+        if (job.State != RipJobState.AwaitingReview) return ["This disc is not waiting for review."];
+        if (titles.Count == 0) return ["Choose at least one title to save, or discard the disc."];
+        var missing = titles.Where(t => !job.HeldFiles.ContainsKey(t.Title.Id)).Select(t => t.Title.Id).ToList();
+        if (missing.Count > 0) return [$"Title {missing[0]} was not read from this disc."];
+
+        var check = new RipJob(job.Device, job.DiscName, root, titles) { Id = job.Id };
+        // Free space was checked before the disc was read; the files already take their room.
+        var problems = Preflight(check, _ => null).ToList();
+        lock (_gate)
+        {
+            var taken = _jobs.Where(j => j != job && j.IsActive).SelectMany(j => j.Titles.SelectMany(t => t.AllTargets)).ToHashSet(StringComparer.Ordinal);
+            problems.AddRange(titles.SelectMany(t => t.AllTargets).Where(taken.Contains).Select(t => $"Another disc in the queue is being saved as {t}."));
+            if (problems.Count > 0) return problems;
+            job.Replan(root, titles);
+            job.State = RipJobState.Writing;
+            job.Step = "Saving";
+            job.Error = null;
+            Task? task = null;
+            task = Task.Run(async () =>
+            {
+                try { await SaveHeldAsync(job).ConfigureAwait(false); }
+                finally { lock (_gate) _running.Remove(task!); }
+            });
+            _running.Add(task);
+        }
+        JobChanged?.Invoke(job);
+        return [];
+    }
+
+    /// <summary>Saves a held job's changed <see cref="RipJob.ReviewData"/> beside its files.</summary>
+    public static void SaveReviewData(RipJob job) => HeldJobStore.Update(job);
+
+    /// <summary>Deletes a held job's files.</summary>
+    public void Discard(RipJob job)
+    {
+        lock (_gate)
+        {
+            if (job.State != RipJobState.AwaitingReview) return;
+            job.State = RipJobState.Cancelled;
+            job.Step = "Discarded";
+        }
+        if (job.HeldFolder is { } dir)
+        {
+            TryDelete(dir);
+            TryDeleteIfEmpty(Path.GetDirectoryName(dir)!);
+        }
+        JobChanged?.Invoke(job);
+    }
+
+    /// <summary>
+    /// Finds discs that were read and held for review before REWIND last closed, in the hidden partial
+    /// folders of these library roots and the scratch folder, and lists them again.
+    /// </summary>
+    public IReadOnlyList<RipJob> RestoreHeld(IEnumerable<string> roots)
+    {
+        var folders = roots.Append(Scratch() ?? string.Empty).Where(r => !string.IsNullOrWhiteSpace(r))
+            .Select(r => Path.Combine(r, PartialFolderName)).Distinct(StringComparer.Ordinal);
+        var restored = new List<RipJob>();
+        foreach (var job in folders.SelectMany(HeldJobStore.Load))
+        {
+            lock (_gate)
+            {
+                if (_jobs.Any(j => j.Id == job.Id)) continue;
+                _jobs.Add(job);
+            }
+            restored.Add(job);
+            JobChanged?.Invoke(job);
+        }
+        return restored;
+    }
+
+    private async Task SaveHeldAsync(RipJob job)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(job.Cancellation.Token, _stop.Token);
+        var ct = linked.Token;
+        var libraryPartial = Path.Combine(job.Root, PartialFolderName, job.Id + "-save");
+        try
+        {
+            var writes = new List<Task>();
+            foreach (var planned in job.Titles)
+            {
+                var file = job.HeldFiles[planned.Title.Id];
+                // Files waiting in the library's own partial folder are moved; anywhere else (the scratch
+                // folder, or another library root) they are copied, as from a scratch folder.
+                var inRoot = Path.GetFullPath(file).StartsWith(Path.GetFullPath(Path.Combine(job.Root, PartialFolderName)) + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+                writes.Add(FinishTitleAsync(job, planned, file, Path.GetDirectoryName(file)!, Math.Max(1, planned.Title.SizeBytes),
+                    fromScratch: !inRoot, libraryPartial, ct));
+            }
+            job.Step = job.Titles.Any(t => t.SplitTargets is { Count: > 1 }) ? "Splitting and saving episodes" : "Saving to the library";
+            JobChanged?.Invoke(job);
+            await Task.WhenAll(writes).ConfigureAwait(false);
+            job.WriteFraction = 1;
+            job.State = RipJobState.Done;
+            var files = job.Titles.Sum(t => t.AllTargets.Count);
+            job.Step = files == job.Titles.Count ? $"Saved {files} title(s)" : $"Saved {files} episodes";
+            if (job.HeldFolder is { } dir)
+            {
+                TryDelete(dir);
+                TryDeleteIfEmpty(Path.GetDirectoryName(dir)!);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            job.State = RipJobState.Cancelled;
+            job.Step = "Cancelled";
+        }
+        catch (Exception ex)
+        {
+            // The read files stay where they are, so the disc can be approved again.
+            job.State = RipJobState.AwaitingReview;
+            job.Error = ex.Message;
+            job.Step = "Could not save: " + ex.Message;
+        }
+        finally
+        {
+            TryDelete(libraryPartial);
+            TryDeleteIfEmpty(Path.GetDirectoryName(libraryPartial)!);
+            JobChanged?.Invoke(job);
+        }
     }
 
     /// <summary>Starts every queued job whose drive is free, oldest first, within the parallel limit.</summary>
@@ -298,6 +458,8 @@ public sealed partial class RipQueue : IAsyncDisposable
         var ripPartial = scratch is null ? libraryPartial : Path.Combine(scratch, PartialFolderName, job.Id);
         var writes = new List<Task>();
         var discReleased = false;
+        var held = new Dictionary<int, string>();
+        var keepFiles = false;
 
         try
         {
@@ -324,12 +486,27 @@ public sealed partial class RipQueue : IAsyncDisposable
                 await WaitForLaunchSlotAsync(ct).ConfigureAwait(false);
                 var file = await _ripper.RipTitleAsync(job.Device, planned.Title.Id, titleDir, direct, ct).ConfigureAwait(false);
 
-                // The drive goes straight on to the next title; splitting and saving this one happen in the background.
-                writes.Add(FinishTitleAsync(job, planned, file, titleDir, weight, scratch is not null, libraryPartial, ct));
+                if (job.HoldForReview)
+                    held[planned.Title.Id] = file;
+                else
+                    // The drive goes straight on to the next title; splitting and saving this one happen in the background.
+                    writes.Add(FinishTitleAsync(job, planned, file, titleDir, weight, scratch is not null, libraryPartial, ct));
 
                 doneWeight += weight;
                 job.Fraction = (double)doneWeight / totalWeight;
                 JobChanged?.Invoke(job);
+            }
+
+            if (job.HoldForReview)
+            {
+                job.HeldFiles = held;
+                job.HeldFolder = ripPartial;
+                job.Step = "Waiting for you to check the names";
+                HeldJobStore.Save(job);
+                keepFiles = true;
+                ReleaseDisc(job, RipJobState.AwaitingReview);
+                discReleased = true;
+                return;
             }
 
             ReleaseDisc(job, RipJobState.Writing);
@@ -367,8 +544,12 @@ public sealed partial class RipQueue : IAsyncDisposable
                 catch (Exception) { }
                 ReleaseDisc(job, job.State);
             }
-            TryDelete(ripPartial);
-            TryDeleteIfEmpty(Path.GetDirectoryName(ripPartial)!);
+            // A held job's files stay for review (it may already be being approved, so its state can't tell).
+            if (!keepFiles)
+            {
+                TryDelete(ripPartial);
+                TryDeleteIfEmpty(Path.GetDirectoryName(ripPartial)!);
+            }
             if (scratch is not null)
             {
                 TryDelete(libraryPartial);

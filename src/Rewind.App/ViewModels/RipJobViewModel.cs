@@ -19,7 +19,7 @@ public sealed partial class RipJobViewModel : ObservableObject
     public RipJob Job { get; }
 
     public string Title => $"{Job.DiscName} · {Job.Titles.Count} title{(Job.Titles.Count == 1 ? "" : "s")} · {Job.Device}"
-                           + (Job.Automatic ? " · batch" : string.Empty);
+                           + (Job.Automatic ? " · auto-rip" : string.Empty);
 
     [ObservableProperty] public partial string Status { get; set; } = string.Empty;
     [ObservableProperty] public partial double Percent { get; set; }
@@ -50,7 +50,8 @@ public sealed partial class RipJobViewModel : ObservableObject
             RipJobState.Writing => "Disc done · copying to the library",
             RipJobState.Done => "Done",
             RipJobState.Failed => "Failed",
-            RipJobState.Cancelled => "Cancelled",
+            RipJobState.Cancelled => Job.Step == "Discarded" ? "Discarded" : "Cancelled",
+            RipJobState.AwaitingReview => "Disc read · waiting on the review list",
             _ => Job.State.ToString(),
         };
 

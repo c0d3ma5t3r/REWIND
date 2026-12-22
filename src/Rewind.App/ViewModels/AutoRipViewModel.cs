@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia.Threading;
@@ -14,20 +15,31 @@ using Rewind.Core.Storage;
 namespace Rewind.App.ViewModels;
 
 /// <summary>
-/// Batch mode: every video disc inserted into any drive is scanned, planned and queued with no questions,
-/// each drive rips its own disc in parallel, and the tray opens when the drive is done so the next disc can
-/// go in. Also keeps each drive card's queue status current for the Drives screen.
+/// Auto-rip, at the top of the Rip screen: every video disc inserted into any drive is read straight away
+/// (each drive its own disc, in parallel) and ejected, as movies or as one TV show numbered on from disc
+/// to disc. Reading doesn't depend on the names, so each disc's files then wait on the review list with
+/// suggested names until they are saved (or, with "Save clear matches automatically", only when
+/// something looks off). Also keeps each drive card's queue status current for the Drives screen.
 /// </summary>
-public sealed partial class BatchViewModel : ViewModelBase
+public sealed partial class AutoRipViewModel : ViewModelBase
 {
     private readonly AppServices _services;
+    private readonly RipHistory _history = RipHistory.Default();
 
     /// <summary>The disc each drive was last queued for, so one disc is ripped once; cleared when the tray empties.</summary>
     private readonly Dictionary<string, DiscMedia> _handled = new(StringComparer.Ordinal);
 
     private readonly HashSet<RipJob> _counted = new();
 
-    public BatchViewModel(AppServices services, DiscSession session)
+    /// <summary>The disc each job reads, so a finished read goes into the history of ripped discs.</summary>
+    private readonly ConcurrentDictionary<RipJob, DiscInfo> _discs = new();
+
+    /// <summary>Discs are planned one at a time, so two drives finishing a scan together never share episode numbers.</summary>
+    private readonly SemaphoreSlim _planning = new(1, 1);
+
+    private readonly bool _loaded;
+
+    public AutoRipViewModel(AppServices services, DiscSession session)
     {
         _services = services;
         Session = session;
@@ -35,6 +47,7 @@ public sealed partial class BatchViewModel : ViewModelBase
         _isOn = s.BatchRipOnInsert;
         _withExtras = s.BatchTitles == BatchTitles.MainFeatureAndExtras;
         _ejectWhenDone = s.EjectWhenDone;
+        _saveClearMatches = s.AutoSaveClearMatches;
         _isTv = s.BatchTv;
         SeriesTitle = s.BatchSeriesTitle;
         SeriesYear = s.BatchSeriesYear?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
@@ -48,12 +61,21 @@ public sealed partial class BatchViewModel : ViewModelBase
         services.DriveMonitor.DrivesChanged += drives => Dispatcher.UIThread.Post(() => OnDrivesChanged(drives));
         services.RipQueue.JobChanged += job => Dispatcher.UIThread.Post(() => OnJobChanged(job));
         services.RipQueue.DiscFinished += job => Dispatcher.UIThread.Post(() => _ = OnDiscFinishedAsync(job));
+
+        // Discs read but not yet saved when REWIND last closed.
+        foreach (var job in services.RipQueue.RestoreHeld([s.MoviesRoot, s.ShowsRoot]))
+            OnJobChanged(job);
     }
 
     public DiscSession Session { get; }
 
     /// <summary>What happened, newest first.</summary>
     public ObservableCollection<string> Log { get; } = new();
+
+    /// <summary>Discs read and waiting for their names to be checked, oldest first.</summary>
+    public ObservableCollection<ReviewItemViewModel> Inbox { get; } = new();
+
+    public bool HasInbox => Inbox.Count > 0;
 
     [ObservableProperty] public partial int Saved { get; set; }
     [ObservableProperty] public partial int Failed { get; set; }
@@ -67,7 +89,7 @@ public sealed partial class BatchViewModel : ViewModelBase
             if (!SetProperty(ref _isOn, value)) return;
             _services.Settings.BatchRipOnInsert = value;
             Save();
-            AddLog(value ? "Batch mode on: discs are ripped as soon as they are inserted." : "Batch mode off.");
+            AddLog(value ? "Auto-rip on: discs are read as soon as they are inserted." : "Auto-rip off.");
             if (value) QueueWaitingDiscs();
         }
     }
@@ -100,6 +122,20 @@ public sealed partial class BatchViewModel : ViewModelBase
 
     private bool _ejectWhenDone;
 
+    /// <summary>Save a disc without asking when nothing about it looks off.</summary>
+    public bool SaveClearMatches
+    {
+        get => _saveClearMatches;
+        set
+        {
+            if (!SetProperty(ref _saveClearMatches, value)) return;
+            _services.Settings.AutoSaveClearMatches = value;
+            Save();
+        }
+    }
+
+    private bool _saveClearMatches;
+
     public string Destination => IsTv ? _services.Settings.ShowsRoot : _services.Settings.MoviesRoot;
 
     /// <summary>Movies (each disc named from its label) or TV discs of one show, numbered on from disc to disc.</summary>
@@ -123,14 +159,10 @@ public sealed partial class BatchViewModel : ViewModelBase
     }
 
     private bool _isTv;
-    private readonly bool _loaded;
 
     /// <summary>TVmaze's episodes for the show, looked up on request or before the first disc.</summary>
     private EpisodeGuide? _guide;
     private string? _guideKey;
-
-    /// <summary>TV discs are planned one at a time, so two drives finishing a scan together never share numbers.</summary>
-    private readonly SemaphoreSlim _tvPlanning = new(1, 1);
 
     [ObservableProperty] public partial string SeriesTitle { get; set; } = string.Empty;
     [ObservableProperty] public partial string SeriesYear { get; set; } = string.Empty;
@@ -140,7 +172,18 @@ public sealed partial class BatchViewModel : ViewModelBase
     [ObservableProperty] public partial string? ShowNote { get; set; }
     [ObservableProperty] public partial bool IsLookingUp { get; set; }
 
-    partial void OnSeriesTitleChanged(string value) => ShowEdited();
+    partial void OnSeriesTitleChanged(string oldValue, string newValue)
+    {
+        // An IMDb id and year belong to one series: never carry them over to another.
+        if (_loaded && !IsLookingUp && !string.IsNullOrWhiteSpace(oldValue)
+            && !string.Equals(oldValue.Trim(), newValue.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            SeriesImdbId = string.Empty;
+            SeriesYear = string.Empty;
+        }
+        ShowEdited();
+    }
+
     partial void OnSeriesYearChanged(string value) => ShowEdited();
     partial void OnSeriesImdbIdChanged(string value) => ShowEdited();
     partial void OnSeasonChanged(string value) => ShowEdited();
@@ -187,6 +230,7 @@ public sealed partial class BatchViewModel : ViewModelBase
             if (string.IsNullOrWhiteSpace(SeriesTitle)) SeriesTitle = show.Name;
             if (string.IsNullOrWhiteSpace(SeriesYear) && show.Year is { } y) SeriesYear = y.ToString(CultureInfo.InvariantCulture);
             if (string.IsNullOrWhiteSpace(SeriesImdbId) && show.ImdbId is { } imdb) SeriesImdbId = imdb;
+            _guideKey = $"{SeriesTitle.Trim()}|{SeriesImdbId.Trim()}";
             UpdateShowNote(show.Name, show.Year);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
@@ -199,6 +243,14 @@ public sealed partial class BatchViewModel : ViewModelBase
             IsLookingUp = false;
         }
     }
+
+    internal int NextSeasonValue => Math.Max(0, ParseInt(Season) ?? 1);
+
+    internal int NextEpisodeValue => Math.Max(1, ParseInt(NextEpisode) ?? 1);
+
+    /// <summary>The TVmaze guide for a series, if it is the auto-rip show's.</summary>
+    internal EpisodeGuide? GuideFor(string series) =>
+        string.Equals(series.Trim(), SeriesTitle.Trim(), StringComparison.OrdinalIgnoreCase) ? _guide : null;
 
     private void UpdateShowNote(string? foundName = null, int? foundYear = null)
     {
@@ -218,9 +270,9 @@ public sealed partial class BatchViewModel : ViewModelBase
             var s = _services.Settings;
             var limit = s.MaxParallelRips > 0 ? $"at most {s.MaxParallelRips} at once" : "one disc per drive, all drives at once";
             var scratch = string.IsNullOrWhiteSpace(s.ScratchFolder)
-                ? "Files are written straight to the library."
-                : $"Files go to {s.ScratchFolder} first, then copy to the library while the next disc rips.";
-            return $"Ripping {limit}. {scratch} Change these in Settings.";
+                ? "Files wait in a hidden folder in the library."
+                : $"Files wait in {s.ScratchFolder}, then copy to the library once saved.";
+            return $"Reading {limit}. {scratch} Change these in Settings.";
         }
     }
 
@@ -231,6 +283,9 @@ public sealed partial class BatchViewModel : ViewModelBase
         OnPropertyChanged(nameof(ParallelText));
     }
 
+    /// <summary>A rip started by hand on the Rip screen: noted so the same disc is recognised later.</summary>
+    public void Track(RipJob job, DiscInfo disc) => _discs[job] = disc;
+
     [RelayCommand]
     private void ClearLog()
     {
@@ -239,13 +294,20 @@ public sealed partial class BatchViewModel : ViewModelBase
         _services.RipQueue.ClearFinished();
     }
 
+    /// <summary>Saves every disc on the list whose names check out; the others stay with their problem shown.</summary>
+    [RelayCommand]
+    private void SaveAll()
+    {
+        foreach (var item in Inbox.ToList()) item.SaveCommand.Execute(null);
+    }
+
     private void Save()
     {
         try { _services.SaveSettings(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AddLog($"Could not save settings: {ex.Message}"); }
     }
 
-    /// <summary>When batch mode is switched on, discs that are already in drives and scanned are queued too.</summary>
+    /// <summary>When auto-rip is switched on, discs that are already in drives and scanned are queued too.</summary>
     private void QueueWaitingDiscs()
     {
         foreach (var card in Session.Drives)
@@ -270,84 +332,105 @@ public sealed partial class BatchViewModel : ViewModelBase
         if (_handled.TryGetValue(card.Device, out var done) && done == media) return;
         if (_services.RipQueue.Jobs.Any(j => j.Device == card.Device && j.IsActive)) return;
         _handled[card.Device] = media;
-
-        if (IsTv)
-        {
-            _ = QueueTvDiscAsync(card, disc);
-            return;
-        }
-
-        var s = _services.Settings;
-        var job = BatchPlanner.Plan(card.Device, disc, s.MoviesRoot, s.BatchTitles, TimeSpan.FromMinutes(s.MinTitleMinutes),
-            s.RipOutput, s.EffectiveMoviesLosslessRoot);
-        if (job is null)
-        {
-            Skip(card, disc.DisplayName, "no titles found");
-            return;
-        }
-
-        var problems = _services.RipQueue.Check(job);
-        if (problems.Count > 0)
-        {
-            var already = job.Titles.SelectMany(t => t.AllTargets).All(File.Exists);
-            Skip(card, disc.DisplayName, already ? "already in the library" : string.Join(" ", problems));
-            return;
-        }
-
-        _services.RipQueue.Enqueue(job);
-        AddLog($"{card.Device}: queued {disc.DisplayName} ({FreeSpace.Format(job.RequiredBytes)}).");
+        _ = QueueDiscAsync(card, disc);
     }
 
     /// <summary>
-    /// Plans a TV disc from where the last one ended, queues it, and moves the next episode on. Discs are
-    /// numbered in the order their scans finish, so insert them in order.
+    /// Plans a disc (a TV disc from where the last one ended), queues it, and moves the next episode on.
+    /// Discs are numbered in the order their scans finish, so insert them in order.
     /// </summary>
-    private async Task QueueTvDiscAsync(DriveCardViewModel card, DiscInfo disc)
+    private async Task QueueDiscAsync(DriveCardViewModel card, DiscInfo disc)
     {
-        await _tvPlanning.WaitAsync();
+        await _planning.WaitAsync();
         try
         {
-            if (string.IsNullOrWhiteSpace(SeriesTitle))
+            if (_history.Find(disc) is { } before)
             {
-                Skip(card, disc.DisplayName, "type the show's name on the Batch screen first");
+                Skip(card, disc.DisplayName, $"already ripped on {before.At.LocalDateTime:MMM d, HH:mm}. To rip it again, turn auto-rip off and rip it below");
                 return;
             }
-            await EnsureGuideAsync();
 
             var s = _services.Settings;
-            var show = new BatchShow(new SeriesName(SeriesTitle.Trim(), ParseInt(SeriesYear), ImdbIdOrNull(SeriesImdbId)),
-                Math.Max(0, ParseInt(Season) ?? 1), Math.Max(1, ParseInt(NextEpisode) ?? 1), _guide, s.EpisodeStyle);
-            var plan = BatchPlanner.PlanTv(card.Device, disc, s.ShowsRoot, show, s.RipOutput, s.EffectiveShowsLosslessRoot);
-            if (plan is null)
+            BatchShow? show = null;
+            if (IsTv)
             {
-                Skip(card, disc.DisplayName, "no episodes found");
+                if (string.IsNullOrWhiteSpace(SeriesTitle))
+                {
+                    Skip(card, disc.DisplayName, "type the show's name first");
+                    return;
+                }
+                await EnsureGuideAsync();
+                show = new BatchShow(new SeriesName(SeriesTitle.Trim(), ParseInt(SeriesYear), ImdbIdOrNull(SeriesImdbId)),
+                    Math.Max(0, ParseInt(Season) ?? 1), Math.Max(1, ParseInt(NextEpisode) ?? 1), _guide, s.EpisodeStyle);
+            }
+
+            var settings = new AutoRipSettings(IsTv ? LibraryKind.TvShow : LibraryKind.Movie, s.MoviesRoot, s.ShowsRoot,
+                s.BatchTitles, TimeSpan.FromMinutes(s.MinTitleMinutes), show, s.RipOutput,
+                s.EffectiveMoviesLosslessRoot, s.EffectiveShowsLosslessRoot);
+            var plan = AutoRipPlanner.Plan(card.Device, disc, settings, s.EpisodeStyle, SaveClearMatches);
+            if (plan.Job is not { } job || plan.Notes is not { } notes)
+            {
+                Skip(card, disc.DisplayName, plan.SkipReason ?? "nothing to rip");
                 return;
             }
 
-            var problems = _services.RipQueue.Check(plan.Job);
+            var problems = _services.RipQueue.Check(job);
             if (problems.Count > 0)
             {
                 Skip(card, disc.DisplayName, string.Join(" ", problems));
                 return;
             }
 
-            _services.RipQueue.Enqueue(plan.Job);
-            AddLog($"{card.Device}: queued {disc.DisplayName} as {plan.Range} ({FreeSpace.Format(plan.Job.RequiredBytes)}).");
-            foreach (var m in plan.Mismatches)
-                AddLog($"{card.Device}: check {m.Slot.Code}: the title is {m.Length:h\\:mm\\:ss}, TVmaze lists {m.Slot.Runtime?.TotalMinutes:0} min.");
-            Season = plan.NextSeason.ToString(CultureInfo.InvariantCulture);
-            NextEpisode = plan.NextEpisode.ToString(CultureInfo.InvariantCulture);
+            _discs[job] = disc;
+            _services.RipQueue.Enqueue(job);
+            var what = notes.Kind == LibraryKind.TvShow && notes.Episodes.Count > 0
+                ? $"{notes.SeriesTitle} {notes.Episodes[0].Code}–{notes.Episodes[^1].Code}"
+                : notes.MovieTitle;
+            AddLog($"{card.Device}: reading {disc.DisplayName} as {what} ({FreeSpace.Format(job.RequiredBytes)})"
+                   + (job.HoldForReview ? notes.IsClear ? "; it will wait on the review list." : $"; held for a look: {notes.Flags[0]}" : "."));
+            if (plan.NextEpisode is { } next && plan.NextSeason is { } season)
+            {
+                Season = season.ToString(CultureInfo.InvariantCulture);
+                NextEpisode = next.ToString(CultureInfo.InvariantCulture);
+            }
         }
         finally
         {
-            _tvPlanning.Release();
+            _planning.Release();
         }
+    }
+
+    /// <summary>
+    /// After a disc's episodes were corrected, numbers the TV discs after it on the list (of the same show)
+    /// on from its last episode, and the next disc to be inserted after those.
+    /// </summary>
+    internal void RenumberAfter(ReviewItemViewModel item)
+    {
+        if (item.LastRegularEpisode() is not { } last) return;
+        var (season, episode) = (last.Season, last.Episode + 1);
+        var after = Inbox.SkipWhile(i => i != item).Skip(1)
+            .Where(i => i.IsTv && string.Equals(i.SeriesTitle.Trim(), item.SeriesTitle.Trim(), StringComparison.OrdinalIgnoreCase));
+        var count = 0;
+        foreach (var next in after)
+        {
+            next.Renumber(season, episode, GuideFor(next.SeriesTitle));
+            if (next.LastRegularEpisode() is { } l) (season, episode) = (l.Season, l.Episode + 1);
+            count++;
+        }
+        if (IsTv && string.Equals(SeriesTitle.Trim(), item.SeriesTitle.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            Season = season.ToString(CultureInfo.InvariantCulture);
+            NextEpisode = episode.ToString(CultureInfo.InvariantCulture);
+        }
+        AddLog(count > 0
+            ? $"Renumbered {count} disc(s) after {item.DiscName}; the next disc starts at S{season:00}E{episode:00}."
+            : $"The next disc starts at S{season:00}E{episode:00}.");
     }
 
     private static int? ParseInt(string? s) =>
         int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
 
-    private static string? ImdbIdOrNull(string? s) =>
+    internal static string? ImdbIdOrNull(string? s) =>
         s?.Trim() is { Length: > 0 } id && System.Text.RegularExpressions.Regex.IsMatch(id, @"^tt\d{5,10}$") ? id : null;
 
     private void Skip(DriveCardViewModel card, string disc, string why)
@@ -360,6 +443,8 @@ public sealed partial class BatchViewModel : ViewModelBase
 
     private void OnJobChanged(RipJob job)
     {
+        UpdateInbox(job);
+
         if (job.State is RipJobState.Done or RipJobState.Failed && _counted.Add(job))
         {
             if (job.State == RipJobState.Done)
@@ -390,17 +475,45 @@ public sealed partial class BatchViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Lists a held disc on the review list, and takes it off once it is saved or discarded.</summary>
+    private void UpdateInbox(RipJob job)
+    {
+        var item = Inbox.FirstOrDefault(i => i.Job == job);
+        if (job.IsHeld)
+        {
+            if (item is null)
+            {
+                if (ReviewNotes.FromJson(job.ReviewData) is not { } notes) return;
+                Inbox.Add(new ReviewItemViewModel(_services, this, job, notes));
+                OnPropertyChanged(nameof(HasInbox));
+            }
+            else
+            {
+                item.Refresh();
+            }
+        }
+        else if (item is not null)
+        {
+            Inbox.Remove(item);
+            OnPropertyChanged(nameof(HasInbox));
+        }
+    }
+
     private async Task OnDiscFinishedAsync(RipJob job)
     {
         var card = Session.Drives.FirstOrDefault(c => c.Device == job.Device);
-        var ok = job.State is RipJobState.Writing or RipJobState.Done;
+        var ok = job.State is RipJobState.Writing or RipJobState.Done or RipJobState.AwaitingReview;
         if (job.State == RipJobState.Cancelled)
         {
             if (card is not null) card.QueueStatus = "Cancelled";
             return;
         }
 
-        if (ok) AddLog($"{job.Device}: finished reading {job.DiscName}.");
+        if (ok)
+        {
+            AddLog($"{job.Device}: finished reading {job.DiscName}" + (job.IsHeld ? "; its names are waiting below." : "."));
+            if (_discs.TryRemove(job, out var disc)) _history.Add(disc);
+        }
 
         if (card is not null)
         {
@@ -421,7 +534,7 @@ public sealed partial class BatchViewModel : ViewModelBase
         _services.DriveMonitor.RescanNow();
     }
 
-    private void AddLog(string line)
+    internal void AddLog(string line)
     {
         Log.Insert(0, $"{DateTime.Now:HH:mm} {line}");
         while (Log.Count > 200) Log.RemoveAt(Log.Count - 1);

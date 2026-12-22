@@ -188,6 +188,70 @@ public class RipQueueTests : IDisposable
         Assert.Contains(problems, p => p.StartsWith($"Not enough space in {lossless}", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_held_disc_is_read_then_waits_and_is_saved_under_the_approved_names(bool useScratch)
+    {
+        var ripper = new FakeRipper();
+        await using var queue = new RipQueue(ripper, Fast(scratch: useScratch ? Path.Combine(_root, "scratch") : null));
+        var job = new RipJob("/dev/sr0", "DISC", _root, [new PlannedTitle(T(0), ""), new PlannedTitle(T(1), "")])
+        {
+            HoldForReview = true, ReviewData = "{\"note\":1}",
+        };
+        var held = new TaskCompletionSource();
+        var released = new TaskCompletionSource();
+        queue.JobChanged += j => { if (j.State == RipJobState.AwaitingReview) held.TrySetResult(); };
+        queue.DiscFinished += _ => released.TrySetResult();
+
+        queue.Enqueue(job);
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.True(released.Task.IsCompleted);
+        Assert.Equal(2, job.HeldFiles.Count);
+        Assert.Empty(Directory.GetFiles(_root, "*.mkv"));
+
+        // Listed again by another queue, as after a restart.
+        await using (var other = new RipQueue(new FakeRipper(), Fast(scratch: useScratch ? Path.Combine(_root, "scratch") : null)))
+        {
+            var restored = Assert.Single(other.RestoreHeld([_root]));
+            Assert.Equal(job.Id, restored.Id);
+            Assert.Equal("{\"note\":1}", restored.ReviewData);
+            Assert.Equal(RipJobState.AwaitingReview, restored.State);
+        }
+
+        var target = Path.Combine(_root, "Show", "Season 01", "Show S01E01.mkv");
+        var done = new TaskCompletionSource();
+        queue.JobChanged += j => { if (j.State is RipJobState.Done or RipJobState.Failed) done.TrySetResult(); };
+        Assert.Empty(queue.Approve(job, _root, [new PlannedTitle(T(1), target)]));
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(RipJobState.Done, job.State);
+        Assert.True(File.Exists(target));
+        Assert.False(Directory.Exists(job.HeldFolder));
+    }
+
+    [Fact]
+    public async Task Approving_a_name_that_exists_saves_nothing_and_discard_deletes_the_files()
+    {
+        var ripper = new FakeRipper();
+        await using var queue = new RipQueue(ripper, Fast());
+        var job = new RipJob("/dev/sr0", "DISC", _root, [new PlannedTitle(T(0), "")]) { HoldForReview = true };
+        var held = new TaskCompletionSource();
+        queue.JobChanged += j => { if (j.State == RipJobState.AwaitingReview) held.TrySetResult(); };
+        queue.Enqueue(job);
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        var existing = Path.Combine(_root, "taken.mkv");
+        File.WriteAllText(existing, "x");
+        Assert.Contains(queue.Approve(job, _root, [new PlannedTitle(T(0), existing)]), p => p.Contains("already exists"));
+        Assert.Equal(RipJobState.AwaitingReview, job.State);
+
+        queue.Discard(job);
+        Assert.Equal(RipJobState.Cancelled, job.State);
+        Assert.False(Directory.Exists(job.HeldFolder));
+    }
+
     private sealed class FakeEncoder : Transcode.IVideoEncoder
     {
         public DiscType? LastSource { get; private set; }

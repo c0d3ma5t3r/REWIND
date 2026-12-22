@@ -37,7 +37,7 @@
       <StackPanel Spacing="10">
         <TextBlock Classes="lbl" Text="WHAT A RIP SAVES" />
         <TextBlock Classes="muted small" TextWrapping="Wrap"
-                   Text="The Rip screen starts at this choice, and Batch mode always uses it. Smaller copies are HEVC (x265, 10-bit) made by HandBrakeCLI after the disc is read, one at a time; the drive is free for the next disc meanwhile." />
+                   Text="The Rip screen starts at this choice, and auto-rip always uses it. Smaller copies are HEVC (x265, 10-bit) made by HandBrakeCLI after the disc is read, one at a time; the drive is free for the next disc meanwhile." />
         <RadioButton GroupName="saves" IsChecked="{Binding SaveLossless}" Content="Lossless: the disc's video and audio as they are (biggest)" />
         <RadioButton GroupName="saves" IsChecked="{Binding SaveSmaller}" Content="Smaller copy: HEVC, looks the same, a quarter to a half of the size" />
         <RadioButton GroupName="saves" IsChecked="{Binding SaveBoth}" Content="Both: the smaller copy in Movies and Shows, lossless in its own library folder" />

@@ -95,6 +95,12 @@ public sealed class AppSettings
     /// <summary>Batch mode: rip each video disc as soon as it is inserted and scanned.</summary>
     public bool BatchRipOnInsert { get; set; }
 
+    /// <summary>
+    /// Auto-rip saves a disc straight away when nothing about its names looks off, instead of holding it
+    /// on the review list. Off by default: every disc waits for a look.
+    /// </summary>
+    public bool AutoSaveClearMatches { get; set; }
+
     public Rewind.Core.Ripping.BatchTitles BatchTitles { get; set; } = Rewind.Core.Ripping.BatchTitles.MainFeature;
 
     /// <summary>Batch mode rips TV discs of one show instead of movies.</summary>
