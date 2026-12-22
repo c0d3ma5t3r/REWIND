@@ -19,7 +19,8 @@
       </DockPanel>
     </Border>
 
-    <Grid ColumnDefinitions="*,16,*" IsVisible="{Binding Session.HasDisc}">
+    <!-- Two columns; RipView.axaml.cs stacks them when the window is narrow. -->
+    <Grid x:Name="Columns" ColumnDefinitions="*,16,*" RowDefinitions="Auto,Auto" IsVisible="{Binding Session.HasDisc}">
       <!-- Left: titles and tracks -->
       <Border Grid.Column="0" Classes="card" Padding="18" VerticalAlignment="Top">
         <StackPanel Spacing="10">
@@ -67,7 +68,7 @@
       </Border>
 
       <!-- Right: format, naming, destination, queue -->
-      <StackPanel Grid.Column="2" Spacing="16">
+      <StackPanel x:Name="RightColumn" Grid.Column="2" Spacing="16">
         <Border Classes="card" Padding="18">
           <StackPanel Spacing="10">
             <TextBlock Classes="lbl"><Run Text="FORMAT FOR " /><Run Text="{Binding FormatName}" /></TextBlock>
@@ -108,7 +109,8 @@
               </StackPanel>
             </Grid>
 
-            <Grid ColumnDefinitions="2*,8,*,8,*,8,*" IsVisible="{Binding IsTv}">
+            <!-- Two rows of two, so the boxes keep their width when the window is narrow. -->
+            <Grid ColumnDefinitions="2*,8,*" RowDefinitions="Auto,8,Auto" IsVisible="{Binding IsTv}">
               <StackPanel Grid.Column="0" Spacing="4">
                 <TextBlock Classes="muted small" Text="Series" />
                 <TextBox Text="{Binding SeriesTitle}" />
@@ -117,31 +119,32 @@
                 <TextBlock Classes="muted small" Text="Year" />
                 <TextBox Text="{Binding SeriesYear}" PlaceholderText="2018" />
               </StackPanel>
-              <StackPanel Grid.Column="4" Spacing="4">
-                <TextBlock Classes="muted small" Text="Season" />
-                <TextBox Text="{Binding Season}" />
-              </StackPanel>
-              <StackPanel Grid.Column="6" Spacing="4">
-                <TextBlock Classes="muted small" Text="First episode" />
-                <TextBox Text="{Binding FirstEpisode}" />
+              <Grid Grid.Row="2" Grid.Column="0" ColumnDefinitions="*,8,*">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Classes="muted small" Text="Season" />
+                  <TextBox Text="{Binding Season}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Classes="muted small" Text="First episode" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                  <TextBox Text="{Binding FirstEpisode}" />
+                </StackPanel>
+              </Grid>
+              <StackPanel Grid.Row="2" Grid.Column="2" Spacing="4">
+                <TextBlock Classes="muted small" Text="IMDb id" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                <TextBox Text="{Binding SeriesImdbId}" PlaceholderText="tt0436992" />
               </StackPanel>
             </Grid>
 
             <StackPanel Spacing="10" IsVisible="{Binding IsTv}">
-              <Grid ColumnDefinitions="*,8,Auto,8,Auto">
-                <StackPanel Grid.Column="0" Spacing="4">
-                  <TextBlock Classes="muted small" Text="Series IMDb id (optional)" />
-                  <TextBox Text="{Binding SeriesImdbId}" PlaceholderText="tt0436992" />
-                </StackPanel>
-                <Button Grid.Column="2" VerticalAlignment="Bottom" Content="Look up episode titles"
-                        Command="{Binding LookUpEpisodesCommand}" IsEnabled="{Binding !IsLookingUp}" />
-                <Button Grid.Column="4" VerticalAlignment="Bottom" Content="Detect episodes" Command="{Binding DetectEpisodesCommand}" />
-              </Grid>
-              <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanSplit}">
+              <WrapPanel ItemSpacing="8" LineSpacing="8">
+                <Button Content="Look up episode titles" Command="{Binding LookUpEpisodesCommand}" IsEnabled="{Binding !IsLookingUp}" />
+                <Button Content="Detect episodes" Command="{Binding DetectEpisodesCommand}" />
+              </WrapPanel>
+              <WrapPanel ItemSpacing="8" LineSpacing="4" IsVisible="{Binding CanSplit}">
                 <TextBlock Classes="muted small" VerticalAlignment="Center" Text="Episodes in this title" />
                 <TextBox Text="{Binding SplitInto}" Width="64" PlaceholderText="1" />
                 <TextBlock Classes="muted small" VerticalAlignment="Center" Text="split at chapter marks, no quality loss" />
-              </StackPanel>
+              </WrapPanel>
               <TextBlock Classes="muted small" Text="{Binding EpisodeNote}" TextWrapping="Wrap"
                          IsVisible="{Binding EpisodeNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
               <ItemsControl ItemsSource="{Binding Episodes}">
