@@ -9,6 +9,6 @@ export PATH
 # For troubleshooting: "REWIND.AppImage makemkvcon -r info disc:9999" or "REWIND.AppImage mpv --version"
 # runs the bundled tool instead of the app.
 case "${1:-}" in
-  makemkvcon|mpv|mkvmerge|mkvextract) tool="$1"; shift; exec "$tool" "$@" ;;
+  makemkvcon|mpv|ffprobe|mkvmerge|mkvextract) tool="$1"; shift; exec "$tool" "$@" ;;
 esac
 exec "$HERE/usr/lib/rewind/rewind" "$@"

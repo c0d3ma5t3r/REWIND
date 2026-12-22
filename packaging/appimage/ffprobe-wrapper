@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs the bundled ffprobe (for the Library's file details) with the libraries bundled for mpv.
+dir="$(dirname "$(readlink -f "$0")")/.."
+LD_LIBRARY_PATH="$dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "$dir/bin/ffprobe" "$@"

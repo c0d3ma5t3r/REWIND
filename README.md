@@ -59,8 +59,9 @@ played until its rip is done.
 
 The **Library** lists the files in your Movies and Shows folders, recognised from their Jellyfin names
 (movies, extras, episodes), with a search box. Selecting a file reads its length, picture, audio and
-subtitle languages and chapters with `ffprobe` (from ffmpeg; without it the list still works, without
-those details). **Play** opens it in the Player and **Open folder** opens its folder in your file
+subtitle languages and chapters with `ffprobe`, which the AppImage includes (under `dotnet run`, install
+ffmpeg; without it the list still works, without those details). HandBrakeCLI shows as "not needed
+yet" in the status bar: it comes with the Transcode milestone. **Play** opens it in the Player and **Open folder** opens its folder in your file
 manager. Half-written rips are never listed.
 
 ## TV episodes
@@ -170,7 +171,7 @@ One run undoes `install-appimage.sh`, in three steps that can also be run alone
   - system packages (essential, required or important priority, udev, systemd), FUSE (every AppImage
     needs it to start), the desktop portals and p11-kit;
   - `flatpak`, while any Flatpak app is installed;
-  - the .NET SDK, mpv and MKVToolNix, unless you answer yes to their own question (you may use them yourself).
+  - the .NET SDK, mpv, MKVToolNix and ffmpeg, unless you answer yes to their own question (you may use them yourself).
 
   Before removing anything it asks apt for a dry run (`apt-get -s remove`); if apt would remove even
   one package beyond the list, it stops and removes nothing. It never runs `apt autoremove`.
