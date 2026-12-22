@@ -175,7 +175,30 @@ public sealed partial class RipViewModel : ViewModelBase
     private async Task ChangeRoot()
     {
         var picked = await _dialogs.PickFolderAsync(IsTv ? "Shows folder" : "Movies folder", Root);
-        if (picked is not null) Root = picked;
+        if (picked is null) return;
+
+        // The folder is kept as the Movies or Shows folder (as in Settings), so the next disc uses it too.
+        var s = _services.Settings;
+        if (IsTv) s.ShowsRoot = picked;
+        else s.MoviesRoot = picked;
+        try { _services.SaveSettings(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Problem = $"Could not save settings: {ex.Message}"; }
+        Root = picked;
+        AutoRip.RefreshSettings();
+        SettingsChanged?.Invoke();
+    }
+
+    /// <summary>Raised when this screen changes a setting, so the Settings screen shows it.</summary>
+    public event Action? SettingsChanged;
+
+    /// <summary>Settings were saved: pick up the Movies or Shows folder and the default output.</summary>
+    public void RefreshSettings()
+    {
+        var s = _services.Settings;
+        Root = IsTv ? s.ShowsRoot : s.MoviesRoot;
+        Output = s.RipOutput;
+        OnPropertyChanged(nameof(BothNote));
+        UpdatePreview();
     }
 
     [RelayCommand]

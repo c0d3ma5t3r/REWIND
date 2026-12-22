@@ -225,6 +225,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
         KeysUpdateRequested?.Invoke();
     }
 
+    /// <summary>The Rip screen changed the Movies or Shows folder: show it here, leaving other edits alone.</summary>
+    public void ReloadFolders()
+    {
+        MoviesRoot = _services.Settings.MoviesRoot;
+        ShowsRoot = _services.Settings.ShowsRoot;
+    }
+
     [RelayCommand]
     private void Revert()
     {
