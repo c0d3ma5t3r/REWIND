@@ -23,6 +23,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var batch = new BatchViewModel(services, Session);
         var library = new LibraryViewModel(services, player, Navigate);
         var settings = new SettingsViewModel(services, dialogs);
+        var updates = new UpdatesViewModel(services, () => UpdateKeysAsync(force: true));
+        _updatesPage = updates;
         settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); batch.RefreshSettings(); };
         settings.KeysUpdateRequested += () => _ = UpdateKeysAsync(force: true);
         _settingsPage = settings;
@@ -37,12 +39,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             new NavItem("burn", "Burn", new PlaceholderViewModel("Burn to disc",
                 "Writes files to a blank DVD or BD as a data disc, a video DVD or a video Blu-ray, checking that they fit first.",
                 "Milestone 7")),
-            new NavItem("updates", "Updates", new PlaceholderViewModel("Updates",
-                "Compares libbluray, mpv, HandBrake, Avalonia and MakeMKV with the pinned versions and the latest releases, shows their changelogs, counts down the MakeMKV beta key and downloads KEYDB.cfg from the FindVUK Online Database.",
-                "Milestone 5")),
+            new NavItem("updates", "Updates", updates),
             new NavItem("settings", "Settings", settings),
         ];
         SelectedNav = NavItems[0];
+        var updatesNav = NavItems.First(n => n.Key == "updates");
+        void Badge(int n) => updatesNav.Badge = n > 0 ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
+        Badge(updates.UpdateCount);
+        updates.UpdateCountChanged += Badge;
 
         Session.PropertyChanged += (_, e) =>
         {
@@ -53,6 +57,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     }
 
     private readonly SettingsViewModel _settingsPage;
+    private readonly UpdatesViewModel _updatesPage;
 
     public DiscSession Session { get; }
 
@@ -91,6 +96,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         RefreshKeys();
         _ = ProbeToolsAsync();
         _ = UpdateKeysAsync(force: false);
+        _ = _updatesPage.CheckIfDueAsync();
     }
 
     /// <summary>
@@ -111,6 +117,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             : string.Join(". ", new[] { report.BetaKey, report.KeyDb }.OfType<string>()) is { Length: > 0 } ok ? ok : null;
         RefreshKeys();
         _settingsPage.RefreshKeyDetails();
+        _updatesPage.RefreshKeys();
         _settingsPage.Message = KeyStatus;
     }
 

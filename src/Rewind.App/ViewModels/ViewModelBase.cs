@@ -14,9 +14,16 @@ public sealed class PlaceholderViewModel(string title, string description, strin
     public string Milestone { get; } = milestone;
 }
 
-public sealed class NavItem(string key, string label, ViewModelBase page) : ObservableObject
+public sealed partial class NavItem(string key, string label, ViewModelBase page) : ObservableObject
 {
     public string Key { get; } = key;
     public string Label { get; } = label;
     public ViewModelBase Page { get; } = page;
+
+    /// <summary>A small count beside the label, such as the number of dependency updates.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBadge))]
+    public partial string? Badge { get; set; }
+
+    public bool HasBadge => !string.IsNullOrEmpty(Badge);
 }

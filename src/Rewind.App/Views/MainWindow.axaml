@@ -55,7 +55,12 @@
                  AutomationProperties.Name="Sections">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:NavItem">
-              <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+              <DockPanel>
+                <Border DockPanel.Dock="Right" Classes="badge blue" IsVisible="{Binding HasBadge}" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Badge}" />
+                </Border>
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+              </DockPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
