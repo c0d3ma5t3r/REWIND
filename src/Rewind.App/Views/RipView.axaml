@@ -20,6 +20,7 @@
           <Binding Path="IsOn" x:DataType="vm:AutoRipViewModel" />
           <Binding Path="HasInbox" x:DataType="vm:AutoRipViewModel" />
           <Binding Path="!!Log.Count" x:DataType="vm:AutoRipViewModel" />
+          <Binding Path="HasProgress" x:DataType="vm:AutoRipViewModel" />
         </MultiBinding>
       </views:AutoRipView.IsVisible>
     </views:AutoRipView>
