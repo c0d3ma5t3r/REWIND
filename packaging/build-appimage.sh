@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds out/REWIND-<version>-x86_64.AppImage from out/publish (run publish.sh first), with MakeMKV
 # built by makemkv/build.sh. appimagetool is downloaded once into out/tools.
-# mpv (with libbluray, libdvdcss and libplacebo) is built by mpv/build.sh into usr/lib/mpv.
+# mpv (with libbluray, libdvdcss and libplacebo) is built by mpv/build.sh into usr/lib/mpv, with ffprobe beside it.
 # mkvmerge and mkvextract (MKVToolNix, from the build machine's packages) split one title into episodes.
 # Set REWIND_NO_MAKEMKV=1 or REWIND_NO_MPV=1 to leave one out (the app then uses the system's).
 set -euo pipefail
@@ -58,8 +58,12 @@ if [ "${REWIND_NO_MPV:-}" != 1 ]; then
   if [ -d "$appdir/usr/lib/makemkv/lib" ]; then
     cp -a "$appdir/usr/lib/makemkv/lib/"libmmbd.so* "$mp/lib/"
   fi
-  "$root/packaging/appimage/bundle-libs.sh" "$mp/lib" "$mp/bin/mpv" "$mp/lib/"lib*.so*
+  # ffprobe (from the ffmpeg package) reads file details for the Library. It uses the same FFmpeg
+  # libraries as mpv, so it adds little beyond itself.
+  cp -L "$(command -v ffprobe)" "$mp/bin/ffprobe"
+  "$root/packaging/appimage/bundle-libs.sh" "$mp/lib" "$mp/bin/mpv" "$mp/bin/ffprobe" "$mp/lib/"lib*.so*
   install -m755 "$root/packaging/appimage/mpv-wrapper" "$mp/wrap/mpv"
+  install -m755 "$root/packaging/appimage/ffprobe-wrapper" "$mp/wrap/ffprobe"
 fi
 
 # mkvmerge and mkvextract live in usr/lib/mkvtoolnix, with their libraries (Qt Core, Boost, libmatroska),

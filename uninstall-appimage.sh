@@ -20,7 +20,7 @@
 #          (or another installer) asked apt for by name; dependencies marked manual since; anything an
 #          installed package outside the list depends on or recommends; system packages (essential,
 #          required, important, udev, systemd); FUSE (other AppImages need it), the desktop portals and
-#          p11-kit; flatpak while Flatpak apps are installed; the .NET SDK, mpv and MKVToolNix unless you answer
+#          p11-kit; flatpak while Flatpak apps are installed; the .NET SDK, mpv, MKVToolNix and ffmpeg unless you answer
 #          yes to their own question. A dry run (apt-get -s) must show apt removing
 #          nothing beyond the list, or nothing is removed. It never runs apt autoremove.
 set -euo pipefail
@@ -185,9 +185,9 @@ remove_deps() {
   mv "$work/next" "$work/set"
   while read -r p; do keep+=("$p"); done < "$work/used"
 
-  # 3. Tools you may use yourself (the .NET SDK for other projects, mpv as a player, MKVToolNix): ask about them on
+  # 3. Tools you may use yourself (the .NET SDK for other projects, mpv as a player, MKVToolNix, ffmpeg): ask about them on
   #    their own, default keep. What they need then stays too.
-  local tools_re='^(dotnet-sdk-[0-9.]+|mpv|mkvtoolnix)$' tools
+  local tools_re='^(dotnet-sdk-[0-9.]+|mpv|mkvtoolnix|ffmpeg)$' tools
   tools="$(grep -E "$tools_re" "$work/set" | tr '\n' ' ' || true)"
   if [ -n "$tools" ]; then
     if [ "$yes" = 1 ] || [ "$dry_run" = 1 ] || ! confirm "Also remove ${tools% }, if you don't use them for anything else?"; then

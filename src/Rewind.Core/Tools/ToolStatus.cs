@@ -8,7 +8,13 @@ public sealed record ToolStatus(string Name, string? Path, string? Version)
 {
     public bool Found => Path is not null;
 
-    public string Summary => Found ? $"{Name} {Version ?? "found"}" : $"{Name} missing";
+    /// <summary>A tool no feature uses yet (HandBrakeCLI until the Transcode milestone): never reported missing.</summary>
+    public bool NotNeededYet { get; init; }
+
+    public string Summary => Found ? $"{Name} {Version ?? "found"}" : NotNeededYet ? $"{Name}: not needed yet" : $"{Name} missing";
+
+    /// <summary>Whether the status bar should list it as missing.</summary>
+    public bool IsMissing => !Found && !NotNeededYet;
 }
 
 /// <summary>Finds wrapped tools and reads their versions from their own output.</summary>

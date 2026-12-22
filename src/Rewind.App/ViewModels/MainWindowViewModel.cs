@@ -156,9 +156,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         catch (Exception) { makemkv = null; }
 
         var all = new List<ToolStatus> { new("makemkvcon", makemkv is null ? null : "found", makemkv) };
-        all.AddRange(probes);
+        // HandBrakeCLI is for the Transcode milestone; nothing uses it yet, so it is not "missing".
+        all.AddRange(probes.Select(t => t.Name == "HandBrakeCLI" ? t with { NotNeededYet = true } : t));
         ToolsSummary = string.Join("   ", all.Select(t => t.Summary));
-        var missing = all.Where(t => !t.Found).Select(t => t.Name).ToList();
+        var missing = all.Where(t => t.IsMissing).Select(t => t.Name).ToList();
         ToolsHealth = missing.Count == 0 ? "All tools found" : $"Missing: {string.Join(", ", missing)}";
     }
 
