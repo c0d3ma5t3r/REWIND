@@ -28,6 +28,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _updatesPage = updates;
         settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); autoRip.RefreshSettings(); rip.RefreshSettings(); };
         rip.SettingsChanged += settings.ReloadFolders;
+        autoRip.SettingsChanged += () => { settings.ReloadOutput(); rip.RefreshSettings(); };
         settings.KeysUpdateRequested += () => _ = UpdateKeysAsync(force: true);
         _settingsPage = settings;
 

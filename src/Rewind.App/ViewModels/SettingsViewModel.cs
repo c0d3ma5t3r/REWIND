@@ -232,6 +232,15 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ShowsRoot = _services.Settings.ShowsRoot;
     }
 
+    /// <summary>The auto-rip panel changed what a rip saves: show it here, leaving other edits alone.</summary>
+    public void ReloadOutput()
+    {
+        var s = _services.Settings;
+        SaveLossless = s.RipOutput == Rewind.Core.Transcode.RipOutput.Lossless;
+        SaveSmaller = s.RipOutput == Rewind.Core.Transcode.RipOutput.Smaller;
+        SaveBoth = s.RipOutput == Rewind.Core.Transcode.RipOutput.Both;
+    }
+
     [RelayCommand]
     private void Revert()
     {
