@@ -392,7 +392,9 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         if (!IsOn) return;
         var media = card.Drive.Media;
         if (_handled.TryGetValue(card.Device, out var done) && done == media) return;
-        if (_services.RipQueue.Jobs.Any(j => j.Device == card.Device && j.IsActive)) return;
+        // Only a disc still being read holds the drive: an earlier disc's encodes and copies run in the
+        // background, so the next disc is read meanwhile.
+        if (_services.RipQueue.Jobs.Any(j => j.Device == card.Device && j.State is RipJobState.Queued or RipJobState.Ripping)) return;
         _handled[card.Device] = media;
         _ = QueueDiscAsync(card, disc);
     }

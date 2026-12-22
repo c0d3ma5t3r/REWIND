@@ -136,6 +136,11 @@ public sealed class RipJob
 
     internal long WrittenWeight => Interlocked.Read(ref _writtenWeight);
 
+    private int _encodes;
+
+    /// <summary>Counts the job's smaller copies as they start, for "smaller copy 2 of 6".</summary>
+    internal int NextEncodeNumber() => Interlocked.Increment(ref _encodes) + Placed.Count(p => Titles.Any(t => t.Output.Encodes && t.BaseTargets.Contains(p)));
+
     /// <summary>Estimated time left on the disc, from progress so far.</summary>
     public TimeSpan? Remaining
     {
@@ -763,10 +768,13 @@ public sealed partial class RipQueue : IAsyncDisposable
     private async Task EncodeAsync(RipJob job, string input, string output, Discs.DiscType source, CancellationToken ct)
     {
         var encoder = _options.Encoder ?? throw new RipFailedException("A smaller copy was asked for, but no encoder is set up.");
+        // "2 of 6": the bar below shows the whole disc, the percentage only this file.
+        var total = job.Titles.Where(t => t.Output.Encodes).Sum(t => t.BaseTargets.Count);
         var label = Path.GetFileNameWithoutExtension(input);
         job.BackgroundStep = "Waiting to make the smaller copy";
         JobChanged?.Invoke(job);
         await _encodeSlots.WaitAsync(ct).ConfigureAwait(false);
+        var number = job.NextEncodeNumber();
         try
         {
             var lastReport = DateTimeOffset.MinValue;
@@ -774,7 +782,7 @@ public sealed partial class RipQueue : IAsyncDisposable
             {
                 if (DateTimeOffset.UtcNow - lastReport < TimeSpan.FromSeconds(1)) return;
                 lastReport = DateTimeOffset.UtcNow;
-                job.BackgroundStep = $"Making the smaller copy (HEVC) · {f * 100:0}%";
+                job.BackgroundStep = $"Making smaller copy {number} of {total} (HEVC) · {f * 100:0}%";
                 JobChanged?.Invoke(job);
             });
             await encoder.EncodeAsync(input, output, source, progress, ct).ConfigureAwait(false);
