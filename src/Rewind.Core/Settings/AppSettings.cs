@@ -97,6 +97,20 @@ public sealed class AppSettings
 
     public Rewind.Core.Ripping.BatchTitles BatchTitles { get; set; } = Rewind.Core.Ripping.BatchTitles.MainFeature;
 
+    /// <summary>Batch mode rips TV discs of one show instead of movies.</summary>
+    public bool BatchTv { get; set; }
+
+    public string BatchSeriesTitle { get; set; } = string.Empty;
+
+    public int? BatchSeriesYear { get; set; }
+
+    public string BatchSeriesImdbId { get; set; } = string.Empty;
+
+    /// <summary>Where the next TV disc starts; each queued disc moves it past its last episode.</summary>
+    public int BatchSeason { get; set; } = 1;
+
+    public int BatchNextEpisode { get; set; } = 1;
+
     /// <summary>Open the tray when a drive has finished reading a disc, ready for the next one.</summary>
     public bool EjectWhenDone { get; set; } = true;
 

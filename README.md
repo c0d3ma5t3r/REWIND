@@ -46,6 +46,24 @@ from the disc label), opens the tray when the drive is done, and skips discs alr
 - Limits are the drives' read speed, USB bandwidth (two drives can fill a USB 2 port; use USB 3 or
   separate ports), and the disk being written to.
 
+### TV shows in batch mode
+
+![Batch screen ripping TV discs](docs/screenshots/batch-tv.png)
+
+Switch the Batch screen to **TV show**, type the series (and year or IMDb id), and set the season and
+episode the first disc starts at. Then insert the discs in order. For each disc REWIND:
+
+- finds the episodes the way the Rip screen's **Detect episodes** does: play-all titles are left out,
+  and a disc with one long title is split at chapters;
+- numbers them along TVmaze's airing order from the next episode, with titles, moving into the next
+  season and placing specials in Season 00 the way the Rip screen does (without TVmaze it counts up in
+  the season);
+- moves **Next episode** past the disc's last episode, so the next disc carries on. The show and next
+  episode are kept in Settings, so a season can be ripped over several days.
+
+Episodes whose length doesn't match TVmaze are listed in the log to check. Discs are numbered in the
+order their scans finish, so with two drives, insert the second disc after the first has been queued.
+
 ## Player and Library
 
 ![Player screen](docs/screenshots/player.png)
