@@ -1,0 +1,15 @@
+#!/bin/bash
+# Fake udevadm: a USB drive with a Blu-ray in /dev/sr0 and an internal drive with a blank BD-R in /dev/sr1.
+# REWIND_FAKE_TWO_DISCS=1 puts a second Blu-ray in /dev/sr1 instead, for batch ripping.
+fixtures="$(dirname "$0")/../../../tests/Rewind.Core.Tests/Fixtures"
+case "$1" in
+  info) case "$*" in
+          *sr0*) cat "$fixtures/udev-usb-bluray.txt" ;;
+          *sr1*) if [ -n "${REWIND_FAKE_TWO_DISCS:-}" ]; then
+                   sed -e 's/sr0/sr1/g' -e 's/SAMPLE_FEATURE/SECOND_FEATURE/g' "$fixtures/udev-usb-bluray.txt"
+                 else
+                   cat "$fixtures/udev-sata-blank-bdr.txt"
+                 fi ;;
+        esac ;;
+  monitor) sleep infinity ;;
+esac

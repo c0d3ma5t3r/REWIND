@@ -127,6 +127,39 @@
               </StackPanel>
             </Grid>
 
+            <StackPanel Spacing="10" IsVisible="{Binding IsTv}">
+              <Grid ColumnDefinitions="*,8,Auto,8,Auto">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <TextBlock Classes="muted small" Text="Series IMDb id (optional)" />
+                  <TextBox Text="{Binding SeriesImdbId}" PlaceholderText="tt0436992" />
+                </StackPanel>
+                <Button Grid.Column="2" VerticalAlignment="Bottom" Content="Look up episode titles"
+                        Command="{Binding LookUpEpisodesCommand}" IsEnabled="{Binding !IsLookingUp}" />
+                <Button Grid.Column="4" VerticalAlignment="Bottom" Content="Detect episodes" Command="{Binding DetectEpisodesCommand}" />
+              </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanSplit}">
+                <TextBlock Classes="muted small" VerticalAlignment="Center" Text="Episodes in this title" />
+                <TextBox Text="{Binding SplitInto}" Width="64" PlaceholderText="1" />
+                <TextBlock Classes="muted small" VerticalAlignment="Center" Text="split at chapter marks, no quality loss" />
+              </StackPanel>
+              <TextBlock Classes="muted small" Text="{Binding EpisodeNote}" TextWrapping="Wrap"
+                         IsVisible="{Binding EpisodeNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <ItemsControl ItemsSource="{Binding Episodes}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EpisodeRowViewModel">
+                    <DockPanel Margin="0,2">
+                      <TextBlock DockPanel.Dock="Left" Classes="mono" Text="{Binding Code}" Width="72" VerticalAlignment="Center" />
+                      <TextBox Text="{Binding Name}" PlaceholderText="Episode title (optional)" />
+                    </DockPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Button Classes="link" HorizontalAlignment="Left" Padding="0" Background="Transparent"
+                      Command="{Binding OpenTvMazeCommand}">
+                <TextBlock Classes="muted small" Text="Episode titles from TVmaze (tvmaze.com), CC BY-SA" TextDecorations="Underline" />
+              </Button>
+            </StackPanel>
+
             <TextBlock Classes="lbl" Text="SAVE TO" Margin="0,4,0,0" />
             <DockPanel>
               <Button DockPanel.Dock="Right" Content="Change…" Command="{Binding ChangeRootCommand}" Margin="8,0,0,0" />

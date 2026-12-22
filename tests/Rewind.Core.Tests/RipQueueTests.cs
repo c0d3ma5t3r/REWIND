@@ -51,6 +51,88 @@ public class RipQueueTests : IDisposable
         Assert.Contains(problems, p => p.StartsWith("Not enough space"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_title_holding_several_episodes_is_split_and_each_saved(bool useScratch)
+    {
+        var ripper = new FakeRipper();
+        var scratch = useScratch ? Path.Combine(_root, "scratch") : null;
+        var options = Fast(scratch: scratch);
+        await using var queue = new RipQueue(ripper, new RipQueueOptions
+        {
+            MaxParallelRips = options.MaxParallelRips, ScratchFolder = options.ScratchFolder, StartGap = TimeSpan.Zero,
+            FreeSpace = _ => null, Splitter = new FakeSplitter(),
+        });
+        var targets = Enumerable.Range(1, 3).Select(n => Path.Combine(_root, "Show", "Season 01", $"Show S01E0{n}.mkv")).ToList();
+        var job = new RipJob("/dev/sr0", "DISC", _root, [new PlannedTitle(T(0), targets[0]) { SplitTargets = targets }]);
+        var done = new TaskCompletionSource();
+        queue.JobChanged += j => { if (j.State is RipJobState.Done or RipJobState.Failed) done.TrySetResult(); };
+
+        queue.Enqueue(job);
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(RipJobState.Done, job.State);
+        Assert.Equal(["part 1", "part 2", "part 3"], targets.Select(File.ReadAllText));
+        Assert.Equal("Saved 3 episodes", job.Step);
+        Assert.False(Directory.Exists(Path.Combine(_root, RipQueue.PartialFolderName)));
+    }
+
+    [Fact]
+    public async Task The_drive_reads_the_next_title_while_the_last_one_is_split()
+    {
+        var ripper = new FakeRipper();
+        var splitter = new FakeSplitter { WaitFor = ripper.Ripping(1) };
+        await using var queue = new RipQueue(ripper, new RipQueueOptions
+        {
+            StartGap = TimeSpan.Zero, FreeSpace = _ => null, Splitter = splitter,
+        });
+        var season = Path.Combine(_root, "Show", "Season 01");
+        var first = Enumerable.Range(1, 2).Select(n => Path.Combine(season, $"e{n}.mkv")).ToList();
+        var job = new RipJob("/dev/sr0", "DISC", _root,
+            [new PlannedTitle(T(0), first[0]) { SplitTargets = first }, new PlannedTitle(T(1), Path.Combine(season, "e3.mkv"))]);
+        var done = new TaskCompletionSource();
+        queue.JobChanged += j => { if (j.State is RipJobState.Done or RipJobState.Failed) done.TrySetResult(); };
+
+        queue.Enqueue(job);
+        // The split of title 0 finishes only once title 1 is being read; a split that held up the drive never would.
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(RipJobState.Done, job.State);
+        Assert.All(first.Append(Path.Combine(season, "e3.mkv")), f => Assert.True(File.Exists(f)));
+    }
+
+    [Fact]
+    public void Preflight_checks_every_split_target()
+    {
+        Directory.CreateDirectory(_root);
+        var second = Path.Combine(_root, "e2.mkv");
+        File.WriteAllText(second, "x");
+        var job = new RipJob("/dev/sr0", "DISC", _root,
+            [new PlannedTitle(T(0), Path.Combine(_root, "e1.mkv")) { SplitTargets = [Path.Combine(_root, "e1.mkv"), second] }]);
+
+        Assert.Contains(RipQueue.Preflight(job, _ => null), p => p == $"{second} already exists.");
+    }
+
+    private sealed class FakeSplitter : IEpisodeSplitter
+    {
+        public Task WaitFor { get; init; } = Task.CompletedTask;
+
+        public async Task<IReadOnlyList<string>> SplitAsync(string file, int parts, string outputDir, CancellationToken cancellationToken = default)
+        {
+            await WaitFor.WaitAsync(cancellationToken);
+            Directory.CreateDirectory(outputDir);
+            var files = new List<string>();
+            for (var i = 1; i <= parts; i++)
+            {
+                var f = Path.Combine(outputDir, $"episode-{i:000}.mkv");
+                await File.WriteAllTextAsync(f, $"part {i}", cancellationToken);
+                files.Add(f);
+            }
+            return files;
+        }
+    }
+
     private static RipQueueOptions Fast(int maxParallel = 0, string? scratch = null) => new()
     {
         MaxParallelRips = () => maxParallel,
@@ -234,7 +316,21 @@ public class RipQueueTests : IDisposable
 
     private sealed class FakeRipper : IDiscRipper
     {
+        private readonly Dictionary<int, TaskCompletionSource> _started = new();
+
         public string? LastOutputDirectory { get; private set; }
+
+        /// <summary>Completes when the given title starts ripping.</summary>
+        public Task Ripping(int titleId) => Started(titleId).Task;
+
+        private TaskCompletionSource Started(int titleId)
+        {
+            lock (_started)
+            {
+                if (!_started.TryGetValue(titleId, out var tcs)) _started[titleId] = tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                return tcs;
+            }
+        }
 
         public string? FailOn { get; set; }
 
@@ -245,6 +341,7 @@ public class RipQueueTests : IDisposable
         public Task<string> RipTitleAsync(string device, int titleId, string outputDirectory, IProgress<RipProgress>? progress = null, CancellationToken cancellationToken = default)
         {
             if (device == FailOn) throw new RipFailedException("No disc.");
+            Started(titleId).TrySetResult();
             LastOutputDirectory = outputDirectory;
             Directory.CreateDirectory(outputDirectory);
             progress?.Report(new RipProgress(0.5, "Saving to MKV file", null));

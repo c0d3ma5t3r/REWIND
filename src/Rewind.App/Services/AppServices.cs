@@ -24,6 +24,7 @@ public sealed class AppServices : IAsyncDisposable
         {
             MaxParallelRips = () => Settings.MaxParallelRips,
             ScratchFolder = () => Settings.ScratchFolder,
+            Splitter = new MkvSplitter(Runner),
         });
         // REWIND_MPV_ARGS adds mpv options, such as "--vo=null --ao=null" for testing without a screen.
         Player = new Rewind.Core.Playback.MpvPlayer(Runner, () => Settings.EffectiveMpv)

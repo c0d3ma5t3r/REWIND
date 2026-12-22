@@ -5,7 +5,17 @@ namespace Rewind.Core.Naming;
 
 public sealed record MovieName(string Title, int? Year = null, string? ImdbId = null, string? Edition = null);
 
-public sealed record SeriesName(string Title, int? Year = null);
+public sealed record SeriesName(string Title, int? Year = null, string? ImdbId = null);
+
+/// <summary>How episode files are named. Both are read by Jellyfin (its first episode pattern).</summary>
+public enum EpisodeFileStyle
+{
+    /// <summary><c>RoseS01E01.mkv</c>: the episode title with spaces and punctuation removed, then the code.</summary>
+    TitleThenCode,
+
+    /// <summary><c>Doctor Who S01E01 Rose.mkv</c>: the style in Jellyfin's documentation.</summary>
+    SeriesCodeTitle,
+}
 
 /// <summary>Jellyfin's extras folder names for movies and shows.</summary>
 public enum ExtraKind
@@ -24,7 +34,7 @@ public enum ExtraKind
 /// Builds library paths in Jellyfin's naming conventions
 /// (https://jellyfin.org/docs/general/server/media/movies and .../shows). The same layout works for Plex.
 /// </summary>
-public static class JellyfinNamer
+public static partial class JellyfinNamer
 {
     public const string Extension = ".mkv";
 
@@ -43,17 +53,41 @@ public static class JellyfinNamer
 
     /// <summary>
     /// <c>Shows/Series (2018)/Season 01/Series S01E01.mkv</c>; with <paramref name="lastEpisode"/>,
-    /// a two-part title becomes <c>S01E01-E02</c>.
+    /// a two-part title becomes <c>S01E01-E02</c>. With an episode title, the file is
+    /// <c>RoseS01E01.mkv</c> (<see cref="EpisodeFileStyle.TitleThenCode"/>) or
+    /// <c>Series S01E01 Rose.mkv</c> (<see cref="EpisodeFileStyle.SeriesCodeTitle"/>).
     /// </summary>
-    public static string EpisodePath(string showsRoot, SeriesName series, int season, int episode, int? lastEpisode = null)
+    public static string EpisodePath(string showsRoot, SeriesName series, int season, int episode, int? lastEpisode = null,
+        string? episodeTitle = null, EpisodeFileStyle style = EpisodeFileStyle.TitleThenCode)
     {
         if (season < 0) throw new ArgumentOutOfRangeException(nameof(season));
         if (episode < 1) throw new ArgumentOutOfRangeException(nameof(episode));
-        var title = Clean(series.Title);
         var code = string.Create(CultureInfo.InvariantCulture, $"S{season:00}E{episode:00}");
         if (lastEpisode is { } last && last > episode)
             code += string.Create(CultureInfo.InvariantCulture, $"-E{last:00}");
-        return Path.Combine(showsRoot, SeriesFolderName(series), SeasonFolder(season), $"{title} {code}{Extension}");
+        var compact = Compact(episodeTitle);
+        var file = (style, compact.Length > 0) switch
+        {
+            (EpisodeFileStyle.TitleThenCode, true) => compact + code,
+            (EpisodeFileStyle.SeriesCodeTitle, true) => $"{Clean(series.Title)} {code} {Clean(episodeTitle)}",
+            _ => $"{Clean(series.Title)} {code}",
+        };
+        return Path.Combine(showsRoot, SeriesFolderName(series), SeasonFolder(season), file + Extension);
+    }
+
+    /// <summary>
+    /// "The Doctor's Wife" → "TheDoctorsWife": letters and digits only, for names glued to the episode
+    /// code. Jellyfin takes the first SxxEyy in a file name, so a title that contains one is dropped.
+    /// </summary>
+    public static string Compact(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return string.Empty;
+        var sb = new StringBuilder(title.Length);
+        foreach (var c in title.Normalize(NormalizationForm.FormC))
+            if (char.IsLetterOrDigit(c)) sb.Append(c);
+        // A title that itself looks like an episode code ("S2E3") would confuse the parser: drop it.
+        var text = sb.ToString();
+        return EpisodeCodeLike().IsMatch(text) ? string.Empty : text;
     }
 
     /// <summary><c>Shows/Series (2018)/Season 00/Name.mkv</c> for specials.</summary>
@@ -71,7 +105,12 @@ public static class JellyfinNamer
         return name;
     }
 
-    public static string SeriesFolderName(SeriesName series) => WithYear(series.Title, series.Year);
+    public static string SeriesFolderName(SeriesName series)
+    {
+        var name = WithYear(series.Title, series.Year);
+        if (!string.IsNullOrWhiteSpace(series.ImdbId)) name += $" [imdbid-{Clean(series.ImdbId).ToLowerInvariant()}]";
+        return name;
+    }
 
     /// <summary>Always zero-padded: "Season 01", never "S01".</summary>
     public static string SeasonFolder(int season) =>
@@ -139,4 +178,7 @@ public static class JellyfinNamer
 
     private static string WithYear(string title, int? year) =>
         year is { } y ? string.Create(CultureInfo.InvariantCulture, $"{Clean(title)} ({y})") : Clean(title);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"[Ss]\d+[Ee]\d+")]
+    private static partial System.Text.RegularExpressions.Regex EpisodeCodeLike();
 }

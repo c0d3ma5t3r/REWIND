@@ -9,6 +9,12 @@ public sealed class AppSettings
     /// <summary>Library root for TV shows.</summary>
     public string ShowsRoot { get; set; } = Path.Combine(XdgPaths.Videos, "Shows");
 
+    /// <summary>
+    /// How episode files are named. TitleThenCode: "RoseS01E01.mkv". SeriesCodeTitle, Jellyfin's
+    /// documented style: "Doctor Who S01E01 Rose.mkv". Both are found by Jellyfin.
+    /// </summary>
+    public Naming.EpisodeFileStyle EpisodeStyle { get; set; } = Naming.EpisodeFileStyle.TitleThenCode;
+
     /// <summary>Titles shorter than this are hidden on the Drives and Rip screens.</summary>
     public int MinTitleMinutes { get; set; } = 10;
 

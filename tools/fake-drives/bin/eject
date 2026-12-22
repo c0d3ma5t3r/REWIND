@@ -1,0 +1,4 @@
+#!/bin/bash
+# Fake eject: records the call and succeeds; the fake discs stay in.
+[ -n "${REWIND_FAKE_LOG:-}" ] && echo "eject $1 $(date +%s.%N)" >> "$REWIND_FAKE_LOG"
+exit 0

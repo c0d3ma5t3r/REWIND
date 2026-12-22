@@ -21,6 +21,7 @@ REWIND is for discs you own.
 | Batch ripping: one worker per drive, auto-rip on insert, eject when done, scratch folder | Done |
 | 4. Play: Player screen controlling mpv over IPC (discs and files), Library with ffprobe | Done |
 | 5. Updates and keys: version checks with changelogs, beta key countdown, KEYDB.cfg status | Done |
+| TV episodes: one MKV per episode, episode titles from TVmaze, split one long title at chapters | Done |
 | 6. Transcode, 7. Burn, 8. Embedded video, 9. 4K UHD | Planned |
 
 There is no self-update: REWIND is installed by hand from this repository's releases, and it never
@@ -61,6 +62,36 @@ The **Library** lists the files in your Movies and Shows folders, recognised fro
 subtitle languages and chapters with `ffprobe` (from ffmpeg; without it the list still works, without
 those details). **Play** opens it in the Player and **Open folder** opens its folder in your file
 manager. Half-written rips are never listed.
+
+## TV episodes
+
+![TV episodes on the Rip screen](docs/screenshots/tv-episodes.png)
+
+Choose **TV show** on the Rip screen and REWIND finds the episodes and saves each one as its own MKV,
+named so Jellyfin matches it:
+
+```
+Shows/Dr Who [imdbid-tt12345]/Season 01/RoseS01E01.mkv
+Shows/Dr Who [imdbid-tt12345]/Season 01/TheEndoftheWorldS01E02.mkv
+```
+
+- **Finding episodes:** most TV DVDs keep each episode in its own title. REWIND checks the titles of
+  similar length, in disc order, and leaves out the "play all" title (one as long as the episodes
+  together), menus, short extras and duplicate titles. **Detect episodes** runs it again.
+- **One long title:** some discs hold all the episodes in one title. Set **Episodes in this title**
+  and REWIND rips it once, then splits it at the chapter marks nearest each equal share of the
+  running time, with `mkvmerge` (MKVToolNix, inside the AppImage). Cuts fall on chapter marks, so
+  nothing is re-encoded.
+- **Episode titles:** **Look up episode titles** fills them in for the season from
+  [TVmaze](https://www.tvmaze.com/) (no account or key; data CC BY-SA), and also the year and IMDb id
+  if they are empty. Every title can be edited, or left empty for `Dr Who S01E03.mkv`.
+- **IMDb id:** adds `[imdbid-tt…]` to the series folder, so Jellyfin matches the right show.
+- **File names:** `RoseS01E01.mkv` by default. Settings can switch to Jellyfin's documented style,
+  `Dr Who S01E01 Rose.mkv`. Jellyfin reads the season and episode from either.
+- **The drive reads each disc once, front to back.** Episodes are ripped one after another, never two
+  reads from the same drive at once, which would make it seek back and forth: slower, and harder on
+  the drive. Splitting and saving each episode run in the background while the drive reads the next
+  one, and several drives still rip in parallel.
 
 ## Updates and keys
 
@@ -139,7 +170,7 @@ One run undoes `install-appimage.sh`, in three steps that can also be run alone
   - system packages (essential, required or important priority, udev, systemd), FUSE (every AppImage
     needs it to start), the desktop portals and p11-kit;
   - `flatpak`, while any Flatpak app is installed;
-  - the .NET SDK and mpv, unless you answer yes to their own question (you may use them yourself).
+  - the .NET SDK, mpv and MKVToolNix, unless you answer yes to their own question (you may use them yourself).
 
   Before removing anything it asks apt for a dry run (`apt-get -s remove`); if apt would remove even
   one package beyond the list, it stops and removes nothing. It never runs `apt autoremove`.
@@ -173,7 +204,7 @@ dotnet test --solution REWIND.slnx
 tools/fake-drives/run.sh                      # fake drives and makemkvcon, no hardware. REWIND_FAKE_TWO_DISCS=1: two discs
 ```
 
-Under `dotnet run`, REWIND uses `makemkvcon` and `mpv` from your PATH (or the paths set in Settings).
+Under `dotnet run`, REWIND uses `makemkvcon`, `mpv` and `mkvmerge` from your PATH (or the paths set in Settings).
 Your distribution's mpv works for files and DVDs; Blu-ray playback needs mpv with libbluray plus
 MakeMKV's libmmbd, which `build.sh tools mpv` provides. The packaging scripts:
 
@@ -185,7 +216,7 @@ MakeMKV's libmmbd, which `build.sh tools mpv` provides. The packaging scripts:
 | `packaging/publish.sh` | Builds the app as a self-contained linux-x64 program in `out/publish` (no .NET needed to run it). |
 | `packaging/makemkv/build.sh` | Downloads MakeMKV from makemkv.com, checks it against `makemkv/versions.env`, and builds it. See `makemkv/README.md` for the license. |
 | `packaging/mpv/build.sh` | Builds mpv 0.42.0, libbluray 1.5.1, libdvdcss and libplacebo from pinned tags (`mpv/versions.env`). |
-| `packaging/build-appimage.sh <version>` | Packs out/publish, MakeMKV and mpv into `out/REWIND-<version>-x86_64.AppImage`. Downloads appimagetool once. |
+| `packaging/build-appimage.sh <version>` | Packs out/publish, MakeMKV, mpv and MKVToolNix (mkvmerge, mkvextract) into `out/REWIND-<version>-x86_64.AppImage`. Downloads appimagetool once. |
 | `uninstall-appimage.sh` | Removes the installed app, build output and build packages (see Uninstall). |
 
 ## Releases
@@ -203,8 +234,10 @@ src/Rewind.Core          services, no UI
   Drives/                /sys/class/block/sr* + udevadm info; DriveMonitor polls every 2 s and
                          rescans at once on `udevadm monitor` events (polling also works in a sandbox)
   Ripping/MakeMkv/       robot-mode parser (CINFO/TINFO/SINFO, PRGV/PRGT/PRGC, MSG), MakeMkvRipper
-  Ripping/               IDiscRipper, RipPlanner (titles -> Jellyfin paths), RipQueue
+  Ripping/               IDiscRipper, RipPlanner (titles -> Jellyfin paths), RipQueue,
+                         EpisodeDetector, MkvSplitter (mkvmerge --split chapters:…)
   Naming/                JellyfinNamer: movies, editions, IMDb ids, extras, episodes, Season 00
+  Metadata/              TvMazeClient: episode titles by series name or IMDb id
   Playback/              MpvIpcClient (JSON IPC over a Unix socket), MpvPlayer (start, observe, control)
   Library/               LibraryScanner (Jellyfin layout), MediaProbe (ffprobe JSON)
   Updates/               PinnedVersions, release sources and parsers, UpdateChecker
@@ -219,7 +252,8 @@ tests/Rewind.Core.Tests  xUnit v3, parsers tested against captured tool output i
   `.rewind-partial/` folder inside the library root, then moved to the final name, so Jellyfin never
   scans a half-written file. Before starting, REWIND checks free space and that no target exists.
 - **Names:** `Movies/Movie (2010)/Movie (2010).mkv`, other titles in `extras/`;
-  `Shows/Series (2018)/Season 01/Series S01E01.mkv`, numbered in disc order from the first episode.
+  `Shows/Series (2018)/Season 01/TitleS01E01.mkv` (or `Series S01E01.mkv` without a title), numbered
+  in disc order from the first episode.
   Names are cleaned for SMB/NFS shares (`:` becomes ` -`, `* ? " < > |` are dropped).
 - **Tracks:** MakeMKV picks tracks with its own selection rule. The Rip screen shows which audio and
   subtitle tracks your preferred languages keep, and Settings shows a matching MakeMKV rule to paste

@@ -31,6 +31,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial string MakeMkvMinLengthSeconds { get; set; } = string.Empty;
     [ObservableProperty] public partial string PreferredLanguages { get; set; } = string.Empty;
     [ObservableProperty] public partial bool IncludeCommentary { get; set; }
+
+    /// <summary>Episode files named "RoseS01E01.mkv" (true) or Jellyfin's "Doctor Who S01E01 Rose.mkv" (false).</summary>
+    [ObservableProperty] public partial bool EpisodeTitleFirst { get; set; } = true;
     [ObservableProperty] public partial string MakeMkvConPath { get; set; } = string.Empty;
     [ObservableProperty] public partial string MpvPath { get; set; } = string.Empty;
     [ObservableProperty] public partial bool AutoUpdateBetaKey { get; set; }
@@ -120,6 +123,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         s.MakeMkvMinLengthSeconds = minSeconds;
         s.PreferredLanguages = ParseLanguages(PreferredLanguages);
         s.IncludeCommentary = IncludeCommentary;
+        s.EpisodeStyle = EpisodeTitleFirst ? Rewind.Core.Naming.EpisodeFileStyle.TitleThenCode : Rewind.Core.Naming.EpisodeFileStyle.SeriesCodeTitle;
         s.MakeMkvConPath = MakeMkvConPath.Trim();
         s.MpvPath = MpvPath.Trim();
         s.AutoUpdateBetaKey = AutoUpdateBetaKey;
@@ -181,6 +185,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         MakeMkvMinLengthSeconds = s.MakeMkvMinLengthSeconds.ToString(CultureInfo.InvariantCulture);
         PreferredLanguages = string.Join(", ", s.PreferredLanguages);
         IncludeCommentary = s.IncludeCommentary;
+        EpisodeTitleFirst = s.EpisodeStyle == Rewind.Core.Naming.EpisodeFileStyle.TitleThenCode;
         MakeMkvConPath = s.MakeMkvConPath;
         MpvPath = s.MpvPath;
         AutoUpdateBetaKey = s.AutoUpdateBetaKey;

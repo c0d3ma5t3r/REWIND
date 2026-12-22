@@ -115,6 +115,9 @@ public sealed class RipQueueOptions
     public TimeSpan StartGap { get; init; } = TimeSpan.FromSeconds(3);
 
     public Func<string, long?> FreeSpace { get; init; } = Storage.FreeSpace.GetAvailableBytes;
+
+    /// <summary>Splits a title that holds several episodes (see <see cref="PlannedTitle.SplitTargets"/>).</summary>
+    public IEpisodeSplitter? Splitter { get; init; }
 }
 
 /// <summary>
@@ -136,6 +139,9 @@ public sealed partial class RipQueue : IAsyncDisposable
     private readonly HashSet<string> _busyDevices = new(StringComparer.Ordinal);
     private readonly HashSet<Task> _running = new();
     private readonly SemaphoreSlim _writeSlots;
+
+    /// <summary>mkvmerge splits at once, across all drives: each reads and writes a whole title.</summary>
+    private readonly SemaphoreSlim _splitSlots = new(2);
     private readonly SemaphoreSlim _launchGate = new(1, 1);
     private readonly object _gate = new();
     private DateTimeOffset _lastLaunch = DateTimeOffset.MinValue;
@@ -175,9 +181,10 @@ public sealed partial class RipQueue : IAsyncDisposable
         var problems = new List<string>();
         if (job.Titles.Count == 0) problems.Add("Check at least one title.");
 
-        var dupes = job.Titles.GroupBy(t => t.TargetPath, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key);
+        var targets = job.Titles.SelectMany(t => t.AllTargets).ToList();
+        var dupes = targets.GroupBy(t => t, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key);
         problems.AddRange(dupes.Select(d => $"Two titles would be saved as {d}."));
-        problems.AddRange(job.Titles.Where(t => File.Exists(t.TargetPath)).Select(t => $"{t.TargetPath} already exists."));
+        problems.AddRange(targets.Where(File.Exists).Select(t => $"{t} already exists."));
 
         freeSpace ??= FreeSpace.GetAvailableBytes;
         if (freeSpace(job.Root) is { } f && f < job.RequiredBytes)
@@ -196,8 +203,8 @@ public sealed partial class RipQueue : IAsyncDisposable
         var problems = Preflight(job, _options.FreeSpace, Scratch()).ToList();
         HashSet<string> taken;
         lock (_gate)
-            taken = _jobs.Where(j => j != job && j.IsActive).SelectMany(j => j.Titles.Select(t => t.TargetPath)).ToHashSet(StringComparer.Ordinal);
-        problems.AddRange(job.Titles.Where(t => taken.Contains(t.TargetPath)).Select(t => $"Another disc in the queue is being saved as {t.TargetPath}."));
+            taken = _jobs.Where(j => j != job && j.IsActive).SelectMany(j => j.Titles.SelectMany(t => t.AllTargets)).ToHashSet(StringComparer.Ordinal);
+        problems.AddRange(job.Titles.SelectMany(t => t.AllTargets).Where(taken.Contains).Select(t => $"Another disc in the queue is being saved as {t}."));
         return problems;
     }
 
@@ -304,16 +311,8 @@ public sealed partial class RipQueue : IAsyncDisposable
                 await WaitForLaunchSlotAsync(ct).ConfigureAwait(false);
                 var file = await _ripper.RipTitleAsync(job.Device, planned.Title.Id, titleDir, direct, ct).ConfigureAwait(false);
 
-                if (scratch is null)
-                {
-                    MoveIntoPlace(file, planned.TargetPath);
-                    job.AddSaved(planned.TargetPath);
-                    job.AddWritten(weight);
-                }
-                else
-                {
-                    writes.Add(WriteAsync(job, file, planned, weight, libraryPartial, ct));
-                }
+                // The drive goes straight on to the next title; splitting and saving this one happen in the background.
+                writes.Add(FinishTitleAsync(job, planned, file, titleDir, weight, scratch is not null, libraryPartial, ct));
 
                 doneWeight += weight;
                 job.Fraction = (double)doneWeight / totalWeight;
@@ -325,14 +324,15 @@ public sealed partial class RipQueue : IAsyncDisposable
 
             if (writes.Count > 0)
             {
-                job.Step = "Copying to the library";
+                job.Step = job.Titles.Any(t => t.SplitTargets is { Count: > 1 }) ? "Splitting and saving episodes" : "Copying to the library";
                 JobChanged?.Invoke(job);
                 await Task.WhenAll(writes).ConfigureAwait(false);
             }
 
             job.WriteFraction = 1;
             job.State = RipJobState.Done;
-            job.Step = $"Saved {job.Titles.Count} title(s)";
+            var files = job.Titles.Sum(t => t.AllTargets.Count);
+            job.Step = files == job.Titles.Count ? $"Saved {files} title(s)" : $"Saved {files} episodes";
         }
         catch (OperationCanceledException)
         {
@@ -380,13 +380,60 @@ public sealed partial class RipQueue : IAsyncDisposable
         Pump();
     }
 
+    /// <summary>
+    /// Saves one ripped title: splits it into episodes when it holds several, then moves each file into
+    /// place (or copies it from the scratch folder). Runs while the drive reads the next title, so the
+    /// disc is read once, front to back, and never by two processes at once.
+    /// </summary>
+    private async Task FinishTitleAsync(RipJob job, PlannedTitle planned, string file, string titleDir, long weight,
+        bool fromScratch, string libraryPartial, CancellationToken ct)
+    {
+        IReadOnlyList<(string File, string Target)> outputs = [(file, planned.TargetPath)];
+        if (planned.SplitTargets is { Count: > 1 } split)
+        {
+            var splitter = _options.Splitter ?? throw new RipFailedException("This title is set to be split into episodes, but no splitter is set up.");
+            await _splitSlots.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var parts = await splitter.SplitAsync(file, split.Count, Path.Combine(titleDir, "split"), ct).ConfigureAwait(false);
+                File.Delete(file);
+                outputs = parts.Zip(split).ToList();
+            }
+            finally
+            {
+                _splitSlots.Release();
+            }
+        }
+
+        var partWeight = Math.Max(1, weight / outputs.Count);
+        var copies = new List<Task>();
+        for (var p = 0; p < outputs.Count; p++)
+        {
+            var (output, target) = outputs[p];
+            if (!fromScratch)
+            {
+                MoveIntoPlace(output, target);
+                job.AddSaved(target);
+                job.AddWritten(partWeight);
+                job.WriteFraction = (double)job.WrittenWeight / job.TotalWeight;
+                JobChanged?.Invoke(job);
+            }
+            else
+            {
+                var tempName = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{planned.Title.Id}-{p}.mkv");
+                copies.Add(WriteAsync(job, output, target, tempName, partWeight, libraryPartial, ct));
+            }
+        }
+        await Task.WhenAll(copies).ConfigureAwait(false);
+    }
+
     /// <summary>Copies one finished title from the scratch folder to the library, then renames it into place.</summary>
-    private async Task WriteAsync(RipJob job, string source, PlannedTitle planned, long weight, string libraryPartial, CancellationToken ct)
+    private async Task WriteAsync(RipJob job, string source, string target, string tempName, long weight, string libraryPartial, CancellationToken ct)
     {
         await _writeSlots.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var temp = Path.Combine(libraryPartial, planned.Title.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".mkv");
+            var temp = Path.Combine(libraryPartial, tempName);
             Directory.CreateDirectory(libraryPartial);
 
             if (!TryRename(source, temp))
@@ -415,8 +462,8 @@ public sealed partial class RipQueue : IAsyncDisposable
                 File.Delete(source);
             }
 
-            MoveIntoPlace(temp, planned.TargetPath);
-            job.AddSaved(planned.TargetPath);
+            MoveIntoPlace(temp, target);
+            job.AddSaved(target);
             job.AddWritten(weight);
             job.WriteFraction = (double)job.WrittenWeight / job.TotalWeight;
             JobChanged?.Invoke(job);
@@ -502,6 +549,7 @@ public sealed partial class RipQueue : IAsyncDisposable
         catch (Exception) { }
         _stop.Dispose();
         _writeSlots.Dispose();
+        _splitSlots.Dispose();
         _launchGate.Dispose();
     }
 }
