@@ -124,6 +124,16 @@
     <Setter Property="BorderBrush" Value="{DynamicResource SelectedBorderBrush}" />
   </Style>
 
+  <!-- Small number boxes (Season, Episode): fixed width set by their column; Fluent's 64 px MinWidth and
+       wide padding would push them past it. -->
+  <Style Selector="TextBox.num">
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="Width" Value="64" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="TextAlignment" Value="Center" />
+  </Style>
+
   <!-- Sidebar navigation. -->
   <Style Selector="ListBox.nav">
     <Setter Property="Background" Value="Transparent" />
