@@ -43,9 +43,9 @@ public sealed class DependencyRowViewModel(DependencyStatus status)
         }
     }
 
-    public string ChangelogHeader => Status.Newer.Count == 1
-        ? $"What changed in {Status.Name} {Status.Newer[0].Version}"
-        : $"What changed in {Status.Newer.Count} newer {Status.Name} releases";
+    /// <summary>Under the version on the Updates screen: "Current", "1.12.0 is out" or "Not checked".</summary>
+    public string StateLine => HasUpdate ? $"{Latest} is out" : StateText;
+    public bool IsCurrent => !HasUpdate && !HasError;
 
     /// <summary>Release notes can be very long (mpv's are); keep the screen readable.</summary>
     private static string Trim(string notes)
@@ -79,6 +79,9 @@ public sealed partial class UpdatesViewModel : ViewModelBase
 
     public ObservableCollection<DependencyRowViewModel> Dependencies { get; } = [];
 
+    /// <summary>The ones with a newer release, whose notes are shown.</summary>
+    [ObservableProperty] public partial IReadOnlyList<DependencyRowViewModel> Newer { get; set; } = [];
+
     public int UpdateCount { get; private set; }
 
     [ObservableProperty] public partial string CheckedText { get; set; } = "Not checked yet.";
@@ -94,7 +97,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     [ObservableProperty] public partial string KeyDbText { get; set; } = string.Empty;
     [ObservableProperty] public partial bool IsUpdatingKeys { get; set; }
 
-    public string RewindVersion => $"REWIND {_services.Version}";
+    public string RewindVersion => _services.Version;
 
     public bool AutoCheck
     {
@@ -143,6 +146,7 @@ public sealed partial class UpdatesViewModel : ViewModelBase
     {
         Dependencies.Clear();
         foreach (var d in report.Dependencies) Dependencies.Add(new DependencyRowViewModel(d));
+        Newer = Dependencies.Where(d => d.HasUpdate).ToList();
         CheckedText = $"Checked {report.CheckedUtc.ToLocalTime().ToString("MMM d, h:mm tt", CultureInfo.CurrentCulture)}";
         var failed = report.Dependencies.Count(d => d.Error is not null);
         Summary = report.UpdateCount switch

@@ -23,7 +23,7 @@
     <DataTemplate DataType="vm:LibraryViewModel"><views:LibraryView /></DataTemplate>
     <DataTemplate DataType="vm:UpdatesViewModel"><views:UpdatesView /></DataTemplate>
     <DataTemplate DataType="vm:SettingsViewModel"><views:SettingsView /></DataTemplate>
-    <DataTemplate DataType="vm:PlaceholderViewModel"><views:PlaceholderView /></DataTemplate>
+    <DataTemplate DataType="vm:BurnViewModel"><views:BurnView /></DataTemplate>
   </Application.DataTemplates>
 
   <Application.Styles>

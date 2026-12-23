@@ -34,6 +34,11 @@ public sealed record LibraryItem(
         _ => Year is { } y ? string.Create(CultureInfo.InvariantCulture, $"{Title} ({y})") : Title,
     };
 
+    /// <summary>
+    /// The episode's own name, from "RoseS01E01" or "Doctor Who S01E01 Rose"; null when the file name has none.
+    /// </summary>
+    public string? EpisodeName => Kind == LibraryItemKind.Episode ? LibraryScanner.EpisodeNameOf(Title, Series) : null;
+
     /// <summary>The movie or series folder the file belongs to ("Inception (2010)"), for grouping.</summary>
     public string Group { get; init; } = Title;
 
@@ -137,6 +142,18 @@ public static partial class LibraryScanner
         if (top is null) group = year is { } y ? string.Create(CultureInfo.InvariantCulture, $"{title} ({y})") : title;
         return new LibraryItem(file, LibraryItemKind.Movie, title, year ?? topYear, null, null, null, null, size, modified)
             { Group = group };
+    }
+
+    internal static string? EpisodeNameOf(string fileName, string? series)
+    {
+        var code = EpisodeRegex().Match(fileName);
+        if (!code.Success) return null;
+        char[] edges = [' ', '-', '.', '_'];
+        var after = fileName[(code.Index + code.Length)..].Trim(edges);
+        var before = SplitYear(fileName[..code.Index]).Title.Trim(edges);
+        return after.Length > 0 ? after
+            : before.Length > 0 && !before.Equals(series, StringComparison.OrdinalIgnoreCase) ? before
+            : null;
     }
 
     /// <summary>"Movie (2010)" → ("Movie", 2010); also drops a trailing " [imdbid-…]" or " - Edition".</summary>

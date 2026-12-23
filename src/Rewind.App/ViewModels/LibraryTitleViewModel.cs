@@ -28,11 +28,41 @@ public sealed partial class LibraryTitleViewModel(LibraryTitle title, IReadOnlyL
     public IBrush Cover => _colors.Cover;
     public IBrush CoverText => _colors.Text;
 
-    /// <summary>Several files (episodes, extras) are listed to choose from; a lone movie file is not.</summary>
-    public bool HasSeveralFiles => Files.Count > 1;
+    /// <summary>"2 seasons · 27 episodes · 61.2 GB", or a movie's size.</summary>
+    public string Facts
+    {
+        get
+        {
+            if (!Title.IsShow) return SizeText;
+            var seasons = Title.Files.Where(f => f.Season > 0).Select(f => f.Season).Distinct().Count();
+            return $"{seasons} season{(seasons == 1 ? "" : "s")} · {Title.EpisodeCount} episode{(Title.EpisodeCount == 1 ? "" : "s")} · {SizeText}";
+        }
+    }
+
+    /// <summary>The files by season, then specials, then extras. A movie's files are one group.</summary>
+    public IReadOnlyList<LibrarySeason> Seasons { get; } = GroupSeasons(title, files);
+
+    private static IReadOnlyList<LibrarySeason> GroupSeasons(LibraryTitle title, IReadOnlyList<LibraryItemViewModel> files)
+    {
+        if (!title.IsShow) return [new LibrarySeason("Files", files)];
+        var groups = files
+            .GroupBy(f => f.Item.Kind == LibraryItemKind.Extra ? int.MaxValue : f.Item.Season is null or 0 ? int.MaxValue - 1 : f.Item.Season.Value)
+            .OrderBy(g => g.Key).ToList();
+        // "Season 1" while there is room for it, else "S1".
+        var prefix = groups.Count > 3 ? "S" : "Season ";
+        return groups.Select(g => new LibrarySeason(g.Key switch
+        {
+            int.MaxValue => "Extras",
+            int.MaxValue - 1 => "Specials",
+            var n => prefix + n.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        }, g.ToList())).ToList();
+    }
 
     [ObservableProperty] public partial bool IsSelected { get; set; }
 }
+
+/// <summary>One season of a series, or its specials or extras, in the panel beside the covers.</summary>
+public sealed record LibrarySeason(string Label, IReadOnlyList<LibraryItemViewModel> Files);
 
 /// <summary>One line of covers. The screen creates only the lines in view, so a big library stays quick.</summary>
 public sealed record LibraryRow(IReadOnlyList<LibraryTitleViewModel> Titles, int Columns);

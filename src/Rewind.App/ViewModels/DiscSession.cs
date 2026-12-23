@@ -34,7 +34,7 @@ public sealed partial class DiscSession : ObservableObject
     public IReadOnlyList<TitleRowViewModel> AllTitles { get; private set; } = Array.Empty<TitleRowViewModel>();
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(SelectedIsVideo), nameof(SelectedIsBlank))]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(SelectedIsVideo), nameof(SelectedIsOther))]
     public partial DriveCardViewModel? Selected { get; set; }
 
     [ObservableProperty]
@@ -62,7 +62,8 @@ public sealed partial class DiscSession : ObservableObject
 
     public bool HasSelection => Selected is not null;
     public bool SelectedIsVideo => Selected?.Drive.Media.IsVideoDisc == true;
-    public bool SelectedIsBlank => Selected?.Drive.Media.IsBlank == true;
+    /// <summary>The selected drive is empty, or its disc is blank or not a video disc.</summary>
+    public bool SelectedIsOther => Selected is not null && !SelectedIsVideo;
     public bool HasDisc => Disc is not null;
     public int HiddenCount => AllTitles.Count(t => t.IsShort);
     public string DiscName => Disc?.DisplayName ?? Selected?.Drive.Media.Label ?? "disc";
@@ -73,9 +74,6 @@ public sealed partial class DiscSession : ObservableObject
           + (AllTitles.FirstOrDefault(t => t.IsMain) is { } main ? $"{main.Length} main feature, " : "")
           + $"{d.Titles.Count} title{(d.Titles.Count == 1 ? "" : "s")}"
         : Selected?.MediaText;
-
-    /// <summary>Drive cards side by side: one or two fill the width, more wrap three to a row.</summary>
-    public int DriveColumns => Math.Clamp(Drives.Count, 1, 3);
 
     public string DrivesSummary
     {
@@ -157,9 +155,8 @@ public sealed partial class DiscSession : ObservableObject
             Select(Drives.FirstOrDefault(d => d.Drive.Media.IsVideoDisc) ?? Drives[0]);
 
         OnPropertyChanged(nameof(DrivesSummary));
-        OnPropertyChanged(nameof(DriveColumns));
         OnPropertyChanged(nameof(SelectedIsVideo));
-        OnPropertyChanged(nameof(SelectedIsBlank));
+        OnPropertyChanged(nameof(SelectedIsOther));
     }
 
     private void LoadDiscFor(DriveCardViewModel card)

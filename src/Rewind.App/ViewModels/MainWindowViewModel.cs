@@ -27,7 +27,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var settings = new SettingsViewModel(services, dialogs);
         var updates = new UpdatesViewModel(services, () => UpdateKeysAsync(force: true));
         _updatesPage = updates;
-        settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); autoRip.RefreshSettings(); rip.RefreshSettings(); };
+        settings.Saved += () => { RefreshKeys(); _ = ProbeToolsAsync(); autoRip.RefreshSettings(); rip.RefreshSettings(); drives.RefreshTracks(); };
         rip.SettingsChanged += settings.ReloadFolders;
         autoRip.SettingsChanged += () => { settings.ReloadOutput(); rip.RefreshSettings(); };
         settings.KeysUpdateRequested += () => _ = UpdateKeysAsync(force: true);
@@ -39,8 +39,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             new NavItem("rip", "Rip", Icons.Rip, rip),
             new NavItem("library", "Library", Icons.Library, library),
             new NavItem("player", "Player", Icons.Play, player),
-            new NavItem("burn", "Burn", Icons.Burn, new PlaceholderViewModel("Burn", "Burn files to a new disc",
-                "As a data disc, a video DVD or a video Blu-ray.")),
+            new NavItem("burn", "Burn", Icons.Burn, new BurnViewModel(Session)),
             // The rail puts the last two at the bottom (RailPanel.BottomCount in MainWindow.axaml).
             new NavItem("updates", "Updates", Icons.Refresh, updates),
             new NavItem("settings", "Settings", Icons.Settings, settings),
@@ -81,6 +80,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         // The library can change on disk at any time (rips finish, files are moved), so read it on each visit.
         if (value?.Page is LibraryViewModel library) _ = library.RefreshCommand.ExecuteAsync(null);
+        if (value?.Page is RipViewModel rip) rip.Discs.FollowDrive();
     }
 
     public string DrivesSummary => Session.DrivesSummary;

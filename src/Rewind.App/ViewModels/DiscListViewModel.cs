@@ -94,6 +94,15 @@ public sealed partial class DiscListViewModel : ViewModelBase
         if ((Drives.FirstOrDefault(r => r.Drive == card) ?? ReadingRow(card.Device)) is { } row) Pick(row);
     }
 
+    /// <summary>
+    /// The Drives page may have chosen another drive since. The form follows the session's drive, so the
+    /// list must too, or it would name one disc and rip the other.
+    /// </summary>
+    public void FollowDrive()
+    {
+        if (Selected?.Drive is { } shown && shown != _session.Selected) ShowSelectedDrive();
+    }
+
     private DiscRowViewModel? ReadingRow(string device) =>
         _rows.Values.FirstOrDefault(r => r.Job is { } j && j.Job.Device == device && IsReading(j.Job));
 

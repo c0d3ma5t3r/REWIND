@@ -5,97 +5,116 @@
              xmlns:pb="using:Rewind.Core.Playback"
              x:Class="Rewind.App.Views.PlayerView"
              x:DataType="vm:PlayerViewModel">
-  <StackPanel Spacing="18">
-    <DockPanel>
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
-        <Button Command="{Binding PlayDiscCommand}" IsEnabled="{Binding CanPlayDisc}" ToolTip.Tip="{Binding DiscButtonText}"><StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Drives}" /><TextBlock Text="Play disc" VerticalAlignment="Center" /></StackPanel></Button>
-        <Button Command="{Binding OpenFileCommand}"><StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Folder}" /><TextBlock Text="Open a file" VerticalAlignment="Center" /></StackPanel></Button>
-      </StackPanel>
-      <StackPanel Orientation="Horizontal" Spacing="10">
-        <TextBlock Classes="h1" Text="Player" />
-        <c:InfoTip Text="Video plays in mpv's own window. Its keys work there: space pauses, arrows seek, F is full screen." />
-      </StackPanel>
-    </DockPanel>
-    <TextBlock Classes="warn" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
-
-    <Border Classes="card" Padding="30,28">
+  <UserControl.Resources>
+    <DataTemplate x:DataType="vm:TrackChoice" x:Key="Choice">
       <Grid ColumnDefinitions="Auto,*">
-        <Panel>
-          <c:DiscArt IsVisible="{Binding HasMedia}" />
-          <c:DiscArt IsBlank="True" IsVisible="{Binding !HasMedia}" />
-        </Panel>
-        <StackPanel Grid.Column="1" Margin="32,0,0,0" Spacing="12" VerticalAlignment="Center">
-          <StackPanel Spacing="4">
-            <TextBlock Classes="hero" Text="{Binding NowPlaying}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NowPlaying}" />
-            <TextBlock Classes="muted small" Text="{Binding Source}" IsVisible="{Binding HasMedia}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Source}" />
-          </StackPanel>
-
-          <TextBlock Classes="muted" Text="Play the disc in a drive, or open a file." IsVisible="{Binding !HasMedia}" />
-          <DockPanel IsVisible="{Binding HasMedia}">
-            <TextBlock DockPanel.Dock="Left" MinWidth="58" VerticalAlignment="Center" Text="{Binding PositionText}" />
-            <TextBlock DockPanel.Dock="Right" MinWidth="58" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding DurationText}" />
-            <Slider Minimum="0" Maximum="{Binding Duration}" Value="{Binding Position}" AutomationProperties.Name="Position" />
-          </DockPanel>
-
-          <WrapPanel ItemSpacing="24" LineSpacing="6" IsVisible="{Binding HasMedia}">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Classes="sq" Command="{Binding PreviousChapterCommand}" ToolTip.Tip="Previous chapter" AutomationProperties.Name="Previous chapter" IsEnabled="{Binding HasChapters}"><c:Icon Data="{x:Static c:Icons.PreviousChapter}" /></Button>
-              <Button Content="−10 s" Command="{Binding BackCommand}" />
-              <Button Classes="pri" Width="60" Padding="0" Command="{Binding TogglePauseCommand}" ToolTip.Tip="{Binding PauseText}" AutomationProperties.Name="{Binding PauseText}">
-                <Panel>
-                  <c:Icon Width="20" Height="20" Data="{x:Static c:Icons.Pause}" IsVisible="{Binding !Paused}" />
-                  <c:Icon Width="20" Height="20" Data="{x:Static c:Icons.Play}" IsVisible="{Binding Paused}" />
-                </Panel>
-              </Button>
-              <Button Content="+30 s" Command="{Binding ForwardCommand}" />
-              <Button Classes="sq" Command="{Binding NextChapterCommand}" ToolTip.Tip="Next chapter" AutomationProperties.Name="Next chapter" IsEnabled="{Binding HasChapters}"><c:Icon Data="{x:Static c:Icons.NextChapter}" /></Button>
-              <Button Classes="sq" Command="{Binding StopCommand}" ToolTip.Tip="Stop" AutomationProperties.Name="Stop"><c:Icon Data="{x:Static c:Icons.Stop}" /></Button>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <c:Icon Data="{x:Static c:Icons.Volume}" Foreground="{DynamicResource MutedBrush}" />
-              <Slider Width="120" Minimum="0" Maximum="130" Value="{Binding Volume}" AutomationProperties.Name="Volume" />
-            </StackPanel>
-          </WrapPanel>
-          <Button Classes="plain" HorizontalAlignment="Left" Command="{Binding CloseCommand}" IsVisible="{Binding IsRunning}">
-            <TextBlock Classes="muted small" Text="Close the video window" TextDecorations="Underline" />
-          </Button>
-        </StackPanel>
+        <Ellipse Classes="mark" />
+        <TextBlock Grid.Column="1" Margin="10,0,0,0" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
       </Grid>
-    </Border>
+    </DataTemplate>
+  </UserControl.Resources>
 
-    <Grid ColumnDefinitions="*,18,*" IsVisible="{Binding HasMedia}">
-      <Border Grid.Column="0" Classes="card" VerticalAlignment="Top">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="lbl" Text="Audio" />
-          <ComboBox ItemsSource="{Binding AudioTracks}" SelectedItem="{Binding SelectedAudio}" PlaceholderText="None" AutomationProperties.Name="Audio">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:TrackChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <TextBlock Classes="lbl" Text="Subtitles" />
-          <ComboBox ItemsSource="{Binding SubtitleTracks}" SelectedItem="{Binding SelectedSubtitle}" PlaceholderText="None" AutomationProperties.Name="Subtitles">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:TrackChoice"><TextBlock Text="{Binding Label}" /></DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
+  <c:FillPage LeastHeight="520">
+    <Grid RowDefinitions="Auto,Auto,*">
+      <DockPanel Margin="0,0,0,14">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="10">
+          <Button Command="{Binding PlayDiscCommand}" IsEnabled="{Binding CanPlayDisc}" ToolTip.Tip="{Binding DiscButtonText}"><StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Drives}" /><TextBlock Text="Play disc" VerticalAlignment="Center" /></StackPanel></Button>
+          <Button Command="{Binding OpenFileCommand}"><StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Folder}" /><TextBlock Text="Open a file" VerticalAlignment="Center" /></StackPanel></Button>
         </StackPanel>
-      </Border>
-      <Border Grid.Column="2" Classes="card" VerticalAlignment="Top">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="h3" Text="Chapters" />
-          <TextBlock Classes="muted" Text="None" IsVisible="{Binding !HasChapters}" />
-          <ListBox Classes="rows" ItemsSource="{Binding Chapters}" SelectedItem="{Binding SelectedChapter}" MaxHeight="260" IsVisible="{Binding HasChapters}">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="pb:PlayerChapter">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Right" Classes="muted small" Text="{Binding Start, StringFormat={}{0:h\\:mm\\:ss}}" VerticalAlignment="Center" />
-                  <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Classes="h1" Text="Player" />
+          <c:InfoTip Text="Video plays in mpv's own window. Its keys work there: space pauses, arrows seek, F is full screen." />
+        </StackPanel>
+      </DockPanel>
+      <TextBlock Grid.Row="1" Margin="0,0,0,14" Classes="warn" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
+
+      <c:SplitPanes Grid.Row="2">
+        <Border Classes="card" Padding="12">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="10,6,10,10" Orientation="Horizontal" Spacing="10">
+              <TextBlock Classes="h2" Text="Chapters" />
+              <TextBlock Classes="muted small" VerticalAlignment="Center" Text="{Binding Chapters.Count}" IsVisible="{Binding HasChapters}" />
+            </StackPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="muted small" Margin="10,0" Text="None" IsVisible="{Binding !HasChapters}" />
+            <ListBox Classes="rows" ItemsSource="{Binding Chapters}" SelectedItem="{Binding SelectedChapter}" IsVisible="{Binding HasChapters}" AutomationProperties.Name="Chapters">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="pb:PlayerChapter">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Classes="muted small" Margin="8,0,0,0" Text="{Binding Start, StringFormat={}{0:h\\:mm\\:ss}}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="2" RowDefinitions="*,Auto">
+          <Border Classes="card" Padding="0">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Margin="26,20" Spacing="18" VerticalAlignment="Center">
+                <Grid ColumnDefinitions="Auto,*">
+                  <Panel>
+                    <c:DiscArt Width="130" Height="130" IsVisible="{Binding HasMedia}" />
+                    <c:DiscArt Width="130" Height="130" IsBlank="True" IsVisible="{Binding !HasMedia}" />
+                  </Panel>
+                  <StackPanel Grid.Column="1" Margin="26,0,0,0" Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Classes="hero" FontSize="28" Text="{Binding NowPlaying}" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NowPlaying}" />
+                    <TextBlock Classes="muted small" Text="{Binding Source}" IsVisible="{Binding HasMedia}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Source}" />
+                    <TextBlock Classes="muted" Text="Play the disc in a drive, or open a file." IsVisible="{Binding !HasMedia}" />
+                  </StackPanel>
+                </Grid>
+
+                <DockPanel IsVisible="{Binding HasMedia}">
+                  <TextBlock DockPanel.Dock="Left" MinWidth="58" VerticalAlignment="Center" Text="{Binding PositionText}" />
+                  <TextBlock DockPanel.Dock="Right" MinWidth="58" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding DurationText}" />
+                  <Slider Minimum="0" Maximum="{Binding Duration}" Value="{Binding Position}" AutomationProperties.Name="Position" />
                 </DockPanel>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </StackPanel>
-      </Border>
+
+                <WrapPanel ItemSpacing="24" LineSpacing="6" IsVisible="{Binding HasMedia}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="sq" Command="{Binding PreviousChapterCommand}" ToolTip.Tip="Previous chapter" AutomationProperties.Name="Previous chapter" IsEnabled="{Binding HasChapters}"><c:Icon Data="{x:Static c:Icons.PreviousChapter}" /></Button>
+                    <Button Content="−10 s" Command="{Binding BackCommand}" />
+                    <Button Classes="pri" Width="60" Padding="0" Command="{Binding TogglePauseCommand}" ToolTip.Tip="{Binding PauseText}" AutomationProperties.Name="{Binding PauseText}">
+                      <Panel>
+                        <c:Icon Width="20" Height="20" Data="{x:Static c:Icons.Pause}" IsVisible="{Binding !Paused}" />
+                        <c:Icon Width="20" Height="20" Data="{x:Static c:Icons.Play}" IsVisible="{Binding Paused}" />
+                      </Panel>
+                    </Button>
+                    <Button Content="+30 s" Command="{Binding ForwardCommand}" />
+                    <Button Classes="sq" Command="{Binding NextChapterCommand}" ToolTip.Tip="Next chapter" AutomationProperties.Name="Next chapter" IsEnabled="{Binding HasChapters}"><c:Icon Data="{x:Static c:Icons.NextChapter}" /></Button>
+                    <Button Classes="sq" Command="{Binding StopCommand}" ToolTip.Tip="Stop" AutomationProperties.Name="Stop"><c:Icon Data="{x:Static c:Icons.Stop}" /></Button>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <c:Icon Data="{x:Static c:Icons.Volume}" Foreground="{DynamicResource MutedBrush}" />
+                    <Slider Width="120" Minimum="0" Maximum="130" Value="{Binding Volume}" AutomationProperties.Name="Volume" />
+                  </StackPanel>
+                  <Button Classes="plain" Height="40" Command="{Binding CloseCommand}" IsVisible="{Binding IsRunning}">
+                    <TextBlock Classes="muted small" Text="Close the video window" TextDecorations="Underline" />
+                  </Button>
+                </WrapPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+
+          <c:SideBySide Grid.Row="1" Margin="0,14,0,0" StackBelow="0" IsVisible="{Binding HasMedia}">
+            <Border Classes="card" Padding="12">
+              <StackPanel>
+                <TextBlock Classes="h2" Margin="10,6,10,8" Text="Audio" />
+                <TextBlock Classes="muted small" Margin="10,0" Text="None" IsVisible="{Binding !AudioTracks.Count}" />
+                <ListBox Classes="rows" MaxHeight="124" ItemsSource="{Binding AudioTracks}" SelectedItem="{Binding SelectedAudio}" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Audio" />
+              </StackPanel>
+            </Border>
+            <Border Classes="card" Padding="12">
+              <StackPanel>
+                <TextBlock Classes="h2" Margin="10,6,10,8" Text="Subtitles" />
+                <TextBlock Classes="muted small" Margin="10,0" Text="None" IsVisible="{Binding !SubtitleTracks.Count}" />
+                <ListBox Classes="rows" MaxHeight="124" ItemsSource="{Binding SubtitleTracks}" SelectedItem="{Binding SelectedSubtitle}" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Subtitles" />
+              </StackPanel>
+            </Border>
+          </c:SideBySide>
+        </Grid>
+      </c:SplitPanes>
     </Grid>
-  </StackPanel>
+  </c:FillPage>
 </UserControl>

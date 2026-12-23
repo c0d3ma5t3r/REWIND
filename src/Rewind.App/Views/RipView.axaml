@@ -22,8 +22,8 @@
     </DataTemplate>
   </UserControl.Resources>
 
-  <!-- RipView.axaml.cs gives the page the window's height, so the list and the selected disc scroll on their own. -->
-  <Grid x:Name="Root" RowDefinitions="Auto,Auto,*">
+  <c:FillPage>
+  <Grid RowDefinitions="Auto,Auto,*">
     <DockPanel Margin="0,0,0,14">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <CheckBox IsChecked="{Binding AutoRip.IsOn}" Content="Auto-rip" />
@@ -34,7 +34,7 @@
 
     <views:AutoRipView Grid.Row="1" Margin="0,0,0,14" DataContext="{Binding AutoRip}" IsVisible="{Binding IsOn}" />
 
-    <Grid x:Name="Panes" Grid.Row="2" ColumnDefinitions="330,14,*" MinHeight="340">
+    <c:SplitPanes Grid.Row="2" MinHeight="340">
       <!-- Every drive and disc -->
       <Border Classes="card" Padding="12">
         <DockPanel>
@@ -120,6 +120,7 @@
           </Panel>
         </ScrollViewer>
       </DockPanel>
-    </Grid>
+    </c:SplitPanes>
   </Grid>
+  </c:FillPage>
 </UserControl>

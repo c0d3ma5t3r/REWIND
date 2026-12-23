@@ -5,81 +5,108 @@
              x:Name="Root"
              x:Class="Rewind.App.Views.UpdatesView"
              x:DataType="vm:UpdatesViewModel">
-  <StackPanel Spacing="18">
-    <DockPanel>
-      <Button Classes="pri" Command="{Binding CheckCommand}" DockPanel.Dock="Right" IsEnabled="{Binding !IsChecking}"><StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Refresh}" /><TextBlock Text="Check now" VerticalAlignment="Center" /></StackPanel></Button>
-      <StackPanel Orientation="Horizontal" Spacing="10">
-        <TextBlock Classes="h1" Text="Updates" />
-        <c:InfoTip Text="REWIND doesn't update itself. Newer libraries come with the next REWIND release: download its AppImage, or git pull and run ./install-appimage.sh." />
-      </StackPanel>
-    </DockPanel>
+  <c:FillPage LeastHeight="520">
+    <Grid RowDefinitions="Auto,Auto,*">
+      <DockPanel Margin="0,0,0,14">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="16">
+          <CheckBox Content="Check daily" IsChecked="{Binding AutoCheck}" VerticalAlignment="Center" />
+          <Button Classes="pri" Command="{Binding CheckCommand}" IsEnabled="{Binding !IsChecking}"><StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Refresh}" /><TextBlock Text="Check now" VerticalAlignment="Center" /></StackPanel></Button>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Classes="h1" Text="Updates" />
+          <c:InfoTip Text="REWIND doesn't update itself. Newer libraries come with the next REWIND release: download its AppImage, or git pull and run ./install-appimage.sh." />
+        </StackPanel>
+      </DockPanel>
 
-    <Border Classes="card">
-      <StackPanel Spacing="14">
-        <DockPanel>
-          <CheckBox DockPanel.Dock="Right" Content="Check daily" IsChecked="{Binding AutoCheck}" />
-          <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Classes="h3" Text="{Binding RewindVersion}" />
-            <TextBlock Classes="muted small" VerticalAlignment="Center" Text="{Binding CheckedText}" />
-            <TextBlock Classes="small" VerticalAlignment="Center" Text="{Binding Summary}" IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <!-- REWIND and the keys -->
+      <Grid Grid.Row="1" ColumnDefinitions="*,14,*,14,*" Margin="0,0,0,14">
+        <Border Classes="card" Padding="18,14">
+          <StackPanel Spacing="2">
+            <TextBlock FontSize="26" FontWeight="SemiBold" Text="{Binding RewindVersion}" />
+            <TextBlock Classes="small" Text="REWIND" />
+            <TextBlock Classes="muted small" Text="{Binding CheckedText}" />
           </StackPanel>
-        </DockPanel>
-        <TextBlock Classes="muted" Text="Press Check now to compare with the latest releases." IsVisible="{Binding !Dependencies.Count}" />
-        <Grid ColumnDefinitions="2*,*,*,*,40" IsVisible="{Binding Dependencies.Count}">
-          <TextBlock Grid.Column="0" Classes="lbl" Text="Built with" />
-          <TextBlock Grid.Column="1" Classes="lbl" Text="Included" />
-          <TextBlock Grid.Column="2" Classes="lbl" Text="Latest" />
-          <TextBlock Grid.Column="3" Classes="lbl" Text="Status" />
-        </Grid>
-        <ItemsControl ItemsSource="{Binding Dependencies}" Margin="0,-6,0,0">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:DependencyRowViewModel">
-              <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,4">
-                <StackPanel>
-                  <Grid ColumnDefinitions="2*,*,*,*,40">
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-                      <TextBlock Text="{Binding Name}" FontWeight="Medium" VerticalAlignment="Center" />
-                      <c:InfoTip Text="{Binding Role}" />
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding Included}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{Binding Latest}" VerticalAlignment="Center" />
-                    <Border Grid.Column="3" Classes="badge" Classes.hot="{Binding HasUpdate}"><TextBlock Text="{Binding StateText}" /></Border>
-                    <Button Grid.Column="4" Classes="sq" Background="Transparent" ToolTip.Tip="Open the project's site" AutomationProperties.Name="Open the project's site"
-                            Command="{Binding #Root.((vm:UpdatesViewModel)DataContext).OpenLinkCommand}" CommandParameter="{Binding ProjectUrl}"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Link}" /></Button>
-                  </Grid>
-                  <TextBlock Classes="warn small" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" Margin="0,0,0,6" />
-                  <Expander Header="{Binding ChangelogHeader}" IsVisible="{Binding HasUpdate}" HorizontalAlignment="Stretch" Margin="0,4,0,8">
-                    <ScrollViewer MaxHeight="320">
-                      <SelectableTextBlock FontSize="13" Text="{Binding Changelog}" TextWrapping="Wrap" />
-                    </ScrollViewer>
-                  </Expander>
-                </StackPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
-    </Border>
+        </Border>
+        <Border Grid.Column="2" Classes="card" Padding="18,14">
+          <StackPanel Spacing="2">
+            <DockPanel>
+              <c:InfoTip DockPanel.Dock="Right" Text="{Binding BetaKeyText}" />
+              <TextBlock FontSize="26" FontWeight="SemiBold" Text="{Binding BetaKeyHeadline}" Classes.warn="{Binding BetaKeyWarning}" />
+            </DockPanel>
+            <TextBlock Classes="small" TextWrapping="Wrap" Text="{Binding BetaKeyLine}" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="4" Classes="card" Padding="18,14">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="2">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock FontSize="26" FontWeight="SemiBold" Text="{Binding KeyDbHeadline}" />
+                <c:InfoTip Text="{Binding KeyDbText}" />
+              </StackPanel>
+              <TextBlock Classes="small" Text="KEYDB.cfg" />
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Bottom" Padding="12,0" Content="Update keys" ToolTip.Tip="Check for a newer MakeMKV key and KEYDB.cfg" Command="{Binding UpdateKeysCommand}" IsEnabled="{Binding !IsUpdatingKeys}" />
+          </Grid>
+        </Border>
+      </Grid>
 
-    <DockPanel>
-      <Button DockPanel.Dock="Right" Content="Update keys" Command="{Binding UpdateKeysCommand}" IsEnabled="{Binding !IsUpdatingKeys}" />
-      <TextBlock Classes="h2" Text="Keys" />
-    </DockPanel>
-    <Grid ColumnDefinitions="*,18,*">
-      <Border Classes="card">
-        <WrapPanel ItemSpacing="10">
-          <TextBlock FontSize="26" FontWeight="SemiBold" Text="{Binding BetaKeyHeadline}" Classes.warn="{Binding BetaKeyWarning}" />
-          <TextBlock Text="{Binding BetaKeyLine}" VerticalAlignment="Center" />
-          <c:InfoTip Text="{Binding BetaKeyText}" />
-        </WrapPanel>
-      </Border>
-      <Border Grid.Column="2" Classes="card">
-        <WrapPanel ItemSpacing="10">
-          <TextBlock FontSize="26" FontWeight="SemiBold" Text="{Binding KeyDbHeadline}" />
-          <TextBlock Text="KEYDB.cfg" VerticalAlignment="Center" />
-          <c:InfoTip Text="{Binding KeyDbText}" />
-        </WrapPanel>
-      </Border>
+      <Grid Grid.Row="2" ColumnDefinitions="*,14,1.4*">
+        <Border Classes="card" Padding="18,16">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="h2" Text="Built with" Margin="0,0,0,8" />
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <Panel>
+                <TextBlock Classes="muted" Text="Press Check now to compare with the latest releases." IsVisible="{Binding !Dependencies.Count}" />
+                <ItemsControl ItemsSource="{Binding Dependencies}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DependencyRowViewModel">
+                      <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,7">
+                        <StackPanel>
+                          <Grid ColumnDefinitions="*,Auto,Auto">
+                            <StackPanel VerticalAlignment="Center">
+                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                              <TextBlock Classes="muted small" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Role}" ToolTip.Tip="{Binding Role}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Margin="10,0,4,0" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding Included}" HorizontalAlignment="Right" />
+                              <TextBlock Classes="small state" Classes.ok="{Binding IsCurrent}" Classes.hot="{Binding HasUpdate}" Classes.warn="{Binding HasError}" Text="{Binding StateLine}" HorizontalAlignment="Right" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Classes="sq" Width="34" Background="Transparent" ToolTip.Tip="Open the project's site" AutomationProperties.Name="Open the project's site"
+                                    Command="{Binding #Root.((vm:UpdatesViewModel)DataContext).OpenLinkCommand}" CommandParameter="{Binding ProjectUrl}"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Link}" /></Button>
+                          </Grid>
+                          <TextBlock Classes="warn small" Text="{Binding Error}" IsVisible="{Binding HasError}" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Panel>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="card" Padding="18,16">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,10">
+              <TextBlock Classes="h2" Text="What changed" />
+              <TextBlock Classes="muted small" VerticalAlignment="Center" Text="{Binding Summary}" />
+            </StackPanel>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <Panel>
+                <TextBlock Classes="muted" Text="Release notes show here when something newer is out." IsVisible="{Binding !Newer.Count}" />
+                <ItemsControl ItemsSource="{Binding Newer}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DependencyRowViewModel">
+                      <Border Classes="well"><SelectableTextBlock FontSize="13" Text="{Binding Changelog}" TextWrapping="Wrap" /></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Panel>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+      </Grid>
     </Grid>
-  </StackPanel>
+  </c:FillPage>
 </UserControl>
