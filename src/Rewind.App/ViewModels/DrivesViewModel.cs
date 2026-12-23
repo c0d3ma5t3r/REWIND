@@ -18,12 +18,47 @@ public sealed partial class DrivesViewModel : ViewModelBase
         _services = services;
         _navigate = navigate;
         Session = session;
+        Session.TitlesChanged += KeepTitle;
     }
 
     public DiscSession Session { get; }
 
     [ObservableProperty]
     public partial string? ActionMessage { get; set; }
+
+    /// <summary>The title whose tracks are listed: the main feature until another is chosen.</summary>
+    [ObservableProperty]
+    public partial TitleRowViewModel? SelectedTitle { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<TrackRow> AudioTracks { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<TrackRow> SubtitleTracks { get; set; } = [];
+
+    private TitleRowViewModel? _chosenTitle;
+
+    partial void OnSelectedTitleChanged(TitleRowViewModel? value)
+    {
+        // The list clears its selection while the titles are rebuilt; KeepTitle puts it back.
+        if (value is null) return;
+        _chosenTitle = value;
+        RefreshTracks();
+    }
+
+    private void KeepTitle()
+    {
+        var titles = Session.VisibleTitles;
+        SelectedTitle = titles.FirstOrDefault(t => ReferenceEquals(t, _chosenTitle)) ?? titles.FirstOrDefault(t => t.IsMain) ?? titles.FirstOrDefault();
+        if (SelectedTitle is null) RefreshTracks();
+    }
+
+    /// <summary>Also after the languages change in Settings.</summary>
+    public void RefreshTracks()
+    {
+        AudioTracks = SelectedTitle is { } a ? TrackRow.Audio(a.Title, _services.Settings) : [];
+        SubtitleTracks = SelectedTitle is { } s ? TrackRow.Subtitles(s.Title, _services.Settings) : [];
+    }
 
     [RelayCommand]
     private void Select(DriveCardViewModel card) => Session.Select(card);

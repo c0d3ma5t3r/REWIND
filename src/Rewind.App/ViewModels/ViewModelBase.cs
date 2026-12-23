@@ -7,14 +7,6 @@ public abstract class ViewModelBase : ObservableObject
 {
 }
 
-/// <summary>A screen that is planned for a later milestone.</summary>
-public sealed class PlaceholderViewModel(string title, string headline, string description) : ViewModelBase
-{
-    public string Title { get; } = title;
-    public string Headline { get; } = headline;
-    public string Description { get; } = description;
-}
-
 public sealed partial class NavItem(string key, string label, Geometry icon, ViewModelBase page) : ObservableObject
 {
     public string Key { get; } = key;

@@ -22,6 +22,12 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
         _ => Item.Title,
     };
 
+    /// <summary>What to call it beside its <see cref="Code"/>: an episode's name, "Movie", or an extra's name.</summary>
+    public string ListName => Item.Kind == LibraryItemKind.Episode ? Item.EpisodeName ?? string.Empty : ShortName;
+
+    /// <summary>"S01E02"; null for anything but an episode.</summary>
+    public string? Code => Item.Kind == LibraryItemKind.Episode ? ShortName : null;
+
     public string FileName => Path.GetFileName(Item.Path);
     public string SizeText => FormatSize(Item.SizeBytes);
     public string Folder => Path.GetDirectoryName(Item.Path) ?? string.Empty;
@@ -60,7 +66,27 @@ public sealed partial class LibraryViewModel : ViewModelBase
         _navigate = navigate;
     }
 
-    public ObservableCollection<LibraryRow> Rows { get; } = [];
+    public ObservableCollection<LibraryRow> MovieRows { get; } = [];
+    public ObservableCollection<LibraryRow> ShowRows { get; } = [];
+
+    /// <summary>"7 movies, 84.8 GB", beside each heading. Null hides the section.</summary>
+    [ObservableProperty] public partial string? MoviesText { get; set; }
+    [ObservableProperty] public partial string? ShowsText { get; set; }
+
+    [ObservableProperty] public partial bool NothingMatches { get; set; }
+
+    [ObservableProperty] public partial IReadOnlyList<LibrarySeason> Seasons { get; set; } = [];
+    [ObservableProperty] public partial bool HasSeveralSeasons { get; set; }
+
+    /// <summary>The season list's selection, which it clears whenever its seasons are swapped (see <see cref="ListSelection"/>).</summary>
+    public LibrarySeason? SeasonSelection
+    {
+        get => SelectedSeason;
+        set { if (value is not null) SelectedSeason = value; }
+    }
+
+    /// <summary>The chosen series' season whose episodes are listed.</summary>
+    [ObservableProperty] public partial LibrarySeason? SelectedSeason { get; set; }
 
     [ObservableProperty] public partial LibraryTitleViewModel? SelectedTitle { get; set; }
 
@@ -127,9 +153,22 @@ public sealed partial class LibraryViewModel : ViewModelBase
         if (oldValue is not null) oldValue.IsSelected = false;
         if (newValue is not null) newValue.IsSelected = true;
         OnPropertyChanged(nameof(HasSelection));
-        SelectedFiles = newValue?.Files ?? [];
         // Refreshing keeps the chosen episode when it is still there.
-        if (newValue is null || Selected is null || !newValue.Files.Contains(Selected)) Selected = newValue?.Files[0];
+        var season = newValue?.Seasons.FirstOrDefault(s => Selected is not null && s.Files.Contains(Selected)) ?? newValue?.Seasons[0];
+        Seasons = newValue?.Seasons ?? [];
+        HasSeveralSeasons = Seasons.Count > 1;
+        SelectedSeason = season;
+        OnPropertyChanged(nameof(SeasonSelection));
+        if (season is null) Selected = null;
+        OnPropertyChanged(nameof(ListSelection));
+    }
+
+    partial void OnSelectedSeasonChanged(LibrarySeason? value)
+    {
+        OnPropertyChanged(nameof(SeasonSelection));
+        SelectedFiles = value?.Files ?? [];
+        if (value is null) return;
+        if (Selected is null || !value.Files.Contains(Selected)) Selected = value.Files[0];
         OnPropertyChanged(nameof(ListSelection));
     }
 
@@ -186,11 +225,19 @@ public sealed partial class LibraryViewModel : ViewModelBase
         var shown = _titles
             .Where(t => (OnlyShows is null || t.Title.IsShow == OnlyShows) && words.All(w => t.Heading.Contains(w, StringComparison.OrdinalIgnoreCase)))
             .ToList();
-        Rows.Clear();
-        foreach (var row in shown.Chunk(Columns)) Rows.Add(new LibraryRow(row, Columns));
+        MoviesText = Fill(MovieRows, shown.Where(t => !t.Title.IsShow).ToList(), "movie");
+        ShowsText = Fill(ShowRows, shown.Where(t => t.Title.IsShow).ToList(), "show");
+        NothingMatches = _titles.Count > 0 && shown.Count == 0;
         // A refresh makes new covers: find the chosen one again by what it is.
         var keep = SelectedTitle?.Title;
-        SelectedTitle = keep is null ? null : shown.FirstOrDefault(t => t.Title.IsShow == keep.IsShow && t.Heading == SelectedTitle!.Heading);
+        SelectedTitle = (keep is null ? null : shown.FirstOrDefault(t => t.Title.IsShow == keep.IsShow && t.Heading == SelectedTitle!.Heading)) ?? shown.FirstOrDefault();
+    }
+
+    private string? Fill(ObservableCollection<LibraryRow> rows, List<LibraryTitleViewModel> titles, string what)
+    {
+        rows.Clear();
+        foreach (var row in titles.Chunk(Columns)) rows.Add(new LibraryRow(row, Columns));
+        return titles.Count == 0 ? null : $"{titles.Count} {what}{(titles.Count == 1 ? "" : "s")}, {LibraryItemViewModel.FormatSize(titles.Sum(t => t.Title.SizeBytes))}";
     }
 
     private async Task ProbeAsync(LibraryItemViewModel item)

@@ -88,6 +88,18 @@ public class LibraryTests : IDisposable
         Assert.Equal((title, year), LibraryScanner.SplitYear(name));
     }
 
+    [Theory]
+    [InlineData("RoseS01E01", "Doctor Who", "Rose")]
+    [InlineData("Doctor Who S01E01 Rose", "Doctor Who", "Rose")]
+    [InlineData("Doctor Who (2005) S01E01 - Rose", "Doctor Who", "Rose")]
+    [InlineData("Doctor Who S01E01", "Doctor Who", null)]
+    [InlineData("S01E01", "Doctor Who", null)]
+    public void Episode_names_come_from_the_file_name(string file, string series, string? name)
+    {
+        var item = new LibraryItem($"/x/{file}.mkv", LibraryItemKind.Episode, file, null, series, 1, 1, null, 0, default);
+        Assert.Equal(name, item.EpisodeName);
+    }
+
     [Fact]
     public void Ffprobe_json_gives_a_summary()
     {

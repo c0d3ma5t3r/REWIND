@@ -374,10 +374,8 @@ public sealed partial class RipViewModel : ViewModelBase
         var title = Session.AllTitles.FirstOrDefault(t => t.IsChecked && t.IsMain)?.Title
                     ?? Session.AllTitles.FirstOrDefault(t => t.IsChecked)?.Title;
         if (title is null) return;
-        var langs = _services.Settings.PreferredLanguages;
-        var commentary = _services.Settings.IncludeCommentary;
-        foreach (var a in title.Audio) AudioTracks.Add(new TrackRow(a.Label, TrackPreferences.IsPreferred(a, langs, commentary)));
-        foreach (var s in title.Subtitles) SubtitleTracks.Add(new TrackRow(s.Label, TrackPreferences.IsPreferred(s, langs, commentary)));
+        foreach (var a in TrackRow.Audio(title, _services.Settings)) AudioTracks.Add(a);
+        foreach (var s in TrackRow.Subtitles(title, _services.Settings)) SubtitleTracks.Add(s);
     }
 
     private void UpdatePreview()

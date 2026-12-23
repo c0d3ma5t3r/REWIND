@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Rewind.App.ViewModels"
+             xmlns:c="using:Rewind.App.Controls"
+             x:Class="Rewind.App.Views.BurnView"
+             x:DataType="vm:BurnViewModel">
+  <!-- The layout for the Burn milestone. Everything that would burn is disabled until then. -->
+  <c:FillPage>
+    <Grid RowDefinitions="Auto,*">
+      <DockPanel Margin="0,0,0,14">
+        <Border DockPanel.Dock="Right" Classes="badge"><TextBlock Text="Coming later" /></Border>
+        <TextBlock Classes="h1" Text="Burn" />
+      </DockPanel>
+
+      <c:SplitPanes Grid.Row="1">
+        <Border Classes="card" Padding="12">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="h2" Margin="10,6,10,8" Text="On this disc" />
+            <Button DockPanel.Dock="Bottom" IsEnabled="False"><StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Plus}" /><TextBlock Text="Add from the library" VerticalAlignment="Center" /></StackPanel></Button>
+            <TextBlock Classes="muted small" Margin="10,0" Text="No files yet. You will be able to pick rips from the library." />
+          </DockPanel>
+        </Border>
+
+        <StackPanel Grid.Column="2" Spacing="14">
+          <Border Classes="card">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <c:DiscArt Width="96" Height="96" IsBlank="True" />
+              <StackPanel Grid.Column="1" Margin="20,0" Spacing="4" VerticalAlignment="Center">
+                <TextBlock Classes="hero" FontSize="26" Text="{Binding DiscText}" />
+                <TextBlock Classes="muted small" Text="{Binding DriveText}" />
+              </StackPanel>
+              <Button Grid.Column="2" Classes="pri" VerticalAlignment="Center" IsEnabled="False"><StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Burn}" /><TextBlock Text="Burn" VerticalAlignment="Center" /></StackPanel></Button>
+            </Grid>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="10" IsEnabled="False">
+              <TextBlock Classes="h2" Text="Options" />
+              <StackPanel Spacing="5">
+                <TextBlock Classes="lbl" Text="Disc name" />
+                <TextBox AutomationProperties.Name="Disc name" />
+              </StackPanel>
+              <CheckBox Content="Check the disc afterwards" />
+              <CheckBox Content="Eject when done" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </c:SplitPanes>
+    </Grid>
+  </c:FillPage>
+</UserControl>

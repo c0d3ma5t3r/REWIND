@@ -149,28 +149,7 @@
     <Setter Property="MinHeight" Value="0" />
   </Style>
 
-  <!-- Drive cards: a button with an accent border when chosen. -->
-  <Style Selector="Button.tile">
-    <Setter Property="Background" Value="{DynamicResource CardBrush}" />
-    <Setter Property="BorderBrush" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="2" />
-    <Setter Property="CornerRadius" Value="14" />
-    <Setter Property="Padding" Value="16,13" />
-    <Setter Property="FontWeight" Value="Normal" />
-    <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="VerticalAlignment" Value="Stretch" />
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-  </Style>
-  <Style Selector="Button.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-    <Setter Property="Background" Value="{DynamicResource CardBrush}" />
-  </Style>
-  <Style Selector="Button.tile.selected"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Style>
-  <Style Selector="Button.tile.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-  </Style>
-
-  <!-- One line of the disc list on the Rip page. -->
+  <!-- One line of the disc list on the Rip page, or a drive on the Drives page. -->
   <Style Selector="Button.disc">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="CornerRadius" Value="10" />
@@ -275,31 +254,91 @@
   <Style Selector="ListBox.rail ListBoxItem:selected Border.badge"><Setter Property="Background" Value="{DynamicResource OnAccentBrush}" /></Style>
   <Style Selector="ListBox.rail ListBoxItem:selected Border.badge > TextBlock"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /></Style>
 
-  <!-- Settings sections, down the left side. -->
+  <!-- Settings sections: a list card on the left, the chosen section on the right. -->
   <Style Selector="TabControl.sections">
-    <Setter Property="TabStripPlacement" Value="Left" />
-    <Setter Property="Padding" Value="22,0,0,0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="ItemsPanel"><ItemsPanelTemplate><StackPanel Spacing="2" /></ItemsPanelTemplate></Setter>
+    <Setter Property="Template">
+      <ControlTemplate TargetType="TabControl">
+        <c:SplitPanes>
+          <Border Classes="card menu">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+            </ScrollViewer>
+          </Border>
+          <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled">
+            <ContentPresenter Name="PART_SelectedContentHost" VerticalAlignment="Top"
+                              Content="{TemplateBinding SelectedContent}" ContentTemplate="{TemplateBinding SelectedContentTemplate}" />
+          </ScrollViewer>
+        </c:SplitPanes>
+      </ControlTemplate>
+    </Setter>
   </Style>
+  <!-- Styles outrank values set inside a template, so these two are styles as well. -->
+  <Style Selector="TabControl.sections /template/ Border.menu"><Setter Property="Padding" Value="12" /></Style>
+  <Style Selector="c|SectionHead /template/ TextBlock.small"><Setter Property="TextWrapping" Value="NoWrap" /></Style>
+  <Style Selector="TabControl.sections /template/ ItemsPresenter#PART_ItemsPresenter"><Setter Property="Margin" Value="0" /></Style>
   <Style Selector="TabControl.sections > TabItem">
     <Setter Property="FontSize" Value="14" />
     <Setter Property="FontWeight" Value="Normal" />
-    <Setter Property="Width" Value="150" />
-    <Setter Property="MinHeight" Value="42" />
-    <Setter Property="Padding" Value="16,0" />
-    <Setter Property="Margin" Value="0,0,0,4" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="10,9" />
+    <Setter Property="Margin" Value="0" />
     <Setter Property="CornerRadius" Value="10" />
-    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </Style>
   <Style Selector="TabControl.sections > TabItem /template/ Border#PART_SelectedPipe"><Setter Property="Opacity" Value="0" /></Style>
   <Style Selector="TabControl.sections > TabItem:pointerover /template/ Border#PART_LayoutRoot">
-    <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+    <Setter Property="Background" Value="{DynamicResource InputBrush}" />
     <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
-  <Style Selector="TabControl.sections > TabItem:selected"><Setter Property="FontWeight" Value="SemiBold" /></Style>
-  <Style Selector="TabControl.sections > TabItem:selected /template/ Border#PART_LayoutRoot">
+  <Style Selector="TabControl.sections > TabItem:selected /template/ Border#PART_LayoutRoot, TabControl.sections > TabItem:selected:pointerover /template/ Border#PART_LayoutRoot">
     <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
     <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="c|SectionHead">
+    <Setter Property="Template">
+      <ControlTemplate TargetType="c:SectionHead">
+        <Grid ColumnDefinitions="Auto,*">
+          <Border Width="32" Height="32" CornerRadius="9" Background="{DynamicResource InputBrush}">
+            <c:Icon Width="17" Height="17" Data="{TemplateBinding Icon}" Foreground="{DynamicResource SupportBrush}" />
+          </Border>
+          <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="{TemplateBinding Title}" FontWeight="SemiBold" LineHeight="18" />
+            <TextBlock Classes="muted small" TextTrimming="CharacterEllipsis" Text="{TemplateBinding Summary}" />
+          </StackPanel>
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+
+  <!-- A segmented control made from a list, such as a series' seasons. It wraps when there are many. -->
+  <Style Selector="ListBox.seg">
+    <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="11" />
+    <Setter Property="Padding" Value="3" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ItemsPanel"><ItemsPanelTemplate><WrapPanel ItemSpacing="2" LineSpacing="2" /></ItemsPanelTemplate></Setter>
+  </Style>
+  <Style Selector="ListBox.seg ListBoxItem">
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="11,0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ListBox.seg ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="ListBox.seg ListBoxItem:selected /template/ ContentPresenter, ListBox.seg ListBoxItem:selected:pointerover /template/ ContentPresenter, ListBox.seg ListBoxItem:selected:focus /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
   </Style>
 
   <!-- Lists inside cards (chapters, a show's episodes). -->
@@ -310,6 +349,25 @@
   </Style>
   <Style Selector="ListBox.rows ListBoxItem:selected /template/ ContentPresenter, ListBox.rows ListBoxItem:selected:pointerover /template/ ContentPresenter, ListBox.rows ListBoxItem:selected:focus /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+  </Style>
+
+  <Style Selector="TextBox:disabled"><Setter Property="Opacity" Value="0.5" /></Style>
+  <Style Selector="TextBox:disabled /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+  </Style>
+
+  <!-- A round mark that fills in when its line is chosen, for lists that set something. -->
+  <Style Selector="ListBox.rows Ellipse.mark">
+    <Setter Property="Width" Value="15" />
+    <Setter Property="Height" Value="15" />
+    <Setter Property="Stroke" Value="{DynamicResource MutedBrush}" />
+    <Setter Property="StrokeThickness" Value="1.8" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ListBox.rows ListBoxItem:selected Ellipse.mark">
+    <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="StrokeThickness" Value="4.5" />
   </Style>
 
   <Style Selector="ProgressBar">

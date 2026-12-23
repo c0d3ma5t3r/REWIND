@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -82,6 +83,35 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial bool MakeMkvNoScan { get; set; }
     [ObservableProperty] public partial string MakeMkvCacheMegabytes { get; set; } = string.Empty;
     [ObservableProperty] public partial string? Message { get; set; }
+
+    /// <summary>What is set in each section now, under its name in the menu.</summary>
+    public string FoldersSummary => $"{MoviesRoot}, {ShowsRoot}";
+
+    public string QualitySummary => SaveLossless ? "Lossless" : $"{(SaveBoth ? "Lossless and smaller" : "Smaller")}, RF {BlurayQuality}, {EncodePreset}";
+
+    public string TracksSummary => $"{(ParseLanguages(PreferredLanguages) is { Count: > 0 } l ? string.Join(", ", l) : "All languages")}, {(IncludeCommentary ? "with" : "no")} commentary";
+
+    public string DrivesSummary => $"{(MaxParallelRips.Trim() is "" or "0" ? "One disc per drive" : $"{MaxParallelRips} at once")}, {(EjectWhenDone ? "eject when done" : "no eject")}";
+
+    public string KeysSummary => (AutoUpdateBetaKey, AutoUpdateKeyDb) switch
+    {
+        (true, true) => "Kept current every day",
+        (false, false) => "Updated by hand",
+        (true, false) => "MakeMKV key kept current",
+        _ => "KEYDB.cfg kept current",
+    };
+
+    public string AdvancedSummary => $"{(string.IsNullOrWhiteSpace(MakeMkvConPath) && string.IsNullOrWhiteSpace(MpvPath) ? "Built-in tools" : "Own tools")}, notifications {(NotifyOnEject ? "on" : "off")}";
+
+    private static readonly string[] Summaries =
+        [nameof(FoldersSummary), nameof(QualitySummary), nameof(TracksSummary), nameof(DrivesSummary), nameof(KeysSummary), nameof(AdvancedSummary)];
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(Message) || Summaries.Contains(e.PropertyName)) return;
+        foreach (var summary in Summaries) base.OnPropertyChanged(new PropertyChangedEventArgs(summary));
+    }
 
     public string SettingsPath => _services.SettingsStore.Path;
 

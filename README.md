@@ -12,6 +12,10 @@ REWIND is for discs you own.
 
 ![Drives screen](docs/screenshots/drives.png)
 
+The **Drives** screen lists every optical drive on the left with its disc and rip progress. The chosen
+disc is on the right with its titles; choosing a title shows its audio and subtitle tracks, with the ones
+a rip would skip crossed out.
+
 ## Status
 
 | Milestone | State |
@@ -95,18 +99,20 @@ Turn auto-rip off to choose titles and names for each disc yourself, as before.
 
 The **Player** plays the disc in the selected drive (Blu-ray: the longest title; DVD: the disc's main
 title) or any video file, in mpv's own window, which you can put full screen on any monitor. REWIND
-controls it over mpv's JSON IPC socket: pause, seek bar, ±10/30 s, chapter list and previous/next
-chapter, audio track, subtitles (or off) and volume, all following what mpv reports, so mpv's own keys
+controls it over mpv's JSON IPC socket: pause, seek bar, −10/+30 s, the chapter list down the left and
+previous/next chapter, audio track, subtitles (or off) and volume, all following what mpv reports, so mpv's own keys
 work too. Blu-ray keys come from MakeMKV's libmmbd through libbluray. A drive that is ripping can't be
 played until its rip is done.
 
 ![Library screen](docs/screenshots/library.png)
 
-The **Library** shows your Movies and Shows folders as covers, one per movie or series, recognised from
-their Jellyfin names (movies, extras, episodes), with a search box. Choosing one lists its files and reads its length, picture, audio and
-subtitle languages and chapters with `ffprobe`, which the AppImage includes (under `dotnet run`, install
-ffmpeg; without it the list still works, without those details). **Play** opens it in the Player and **Open folder** opens its folder in your file
-manager. Half-written rips are never listed.
+The **Library** shows your Movies and Shows folders as covers, each in its own section, one cover per
+movie or series, recognised from their Jellyfin names (movies, extras, episodes), with a search box. The
+chosen one is beside the covers: a series lists its episodes by season, with their names when the file
+names have them. The chosen file's length, picture, audio and subtitle languages and chapters are read
+with `ffprobe`, which the AppImage includes (under `dotnet run`, install ffmpeg; without it the list still
+works, without those details). **Play** opens it in the Player and the folder button opens its folder in
+your file manager. Half-written rips are never listed.
 
 ## TV episodes
 
@@ -185,14 +191,14 @@ smaller, but slower and not playable on some TVs).
 
 The **Updates** screen compares what REWIND is built with (MakeMKV, mpv, libbluray, HandBrake and
 Avalonia, pinned in `packaging/*/versions.env`) with their latest releases, once a day or on
-**Check now**, and shows the release notes of every newer version. The menu shows how many are newer.
+**Check now**, and shows the release notes of every newer version beside the list. The menu shows how many are newer.
 It uses only public sources that need no account: GitHub's releases API, libbluray's ChangeLog on
 code.videolan.org and makemkv.com's download page. REWIND doesn't update itself (it has no GitHub
 token, by choice): newer libraries arrive with the next REWIND release.
 
-The same screen counts down the MakeMKV beta key (the forum post says until when it is valid, and
+The top of the screen counts down the MakeMKV beta key (the forum post says until when it is valid, and
 REWIND fetches the next one by itself) and shows the installed KEYDB.cfg (disc count, date, SHA-256),
-with **Update keys now** to check both straight away.
+with **Update keys** to check both straight away.
 
 ## Install
 
