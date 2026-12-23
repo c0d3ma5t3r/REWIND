@@ -45,6 +45,20 @@ public class EpisodeGuideTests : IDisposable
     }
 
     [Fact]
+    public void After_the_last_episode_of_a_season_the_next_disc_starts_the_next_season()
+    {
+        var guide = DoctorWho();
+        Assert.Equal((3, 1), guide.NextAfter(new EpisodeSlot(2, 13)));
+
+        // A count left at S02E14 (as before this fix) rolls over too, past The Runaway Bride when no title fits it.
+        Assert.Equal(["S03E01", "S03E02"], guide.Assign(2, 14, [Min(44.8), Min(45.1)]).Select(m => m.Slot.Code));
+
+        // A disc that begins with the special picks it up, from either starting point.
+        Assert.Equal(["The Runaway Bride", "Smith and Jones"], guide.Assign(3, 1, [Min(59.5), Min(44.8)]).Select(m => m.Slot.Title));
+        Assert.Equal(["The Runaway Bride", "Smith and Jones"], guide.Assign(2, 14, [Min(59.5), Min(44.8)]).Select(m => m.Slot.Title));
+    }
+
+    [Fact]
     public void Scanned_disc_with_a_special_matches_from_its_titles()
     {
         var disc = Rewind.Core.Ripping.MakeMkv.MakeMkvInfoParser.Parse(FakeProcessRunner.Fixture("makemkv-info-dvd-tv-span.txt"));

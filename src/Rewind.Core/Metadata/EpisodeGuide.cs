@@ -83,7 +83,7 @@ public sealed class EpisodeGuide
     public IReadOnlyList<EpisodeMatch> Assign(int season, int episode, IReadOnlyList<TimeSpan> lengths)
     {
         var result = new List<EpisodeMatch>();
-        var i = IndexOf(season, episode);
+        var i = StartIndex(season, episode);
         if (i < 0) return Sequential(season, episode, lengths, this);
         foreach (var length in lengths)
         {
@@ -102,6 +102,43 @@ public sealed class EpisodeGuide
         }
         return result;
     }
+
+    /// <summary>
+    /// Where numbering from <paramref name="season"/> × <paramref name="episode"/> starts in airing order.
+    /// The episode after a season's last one (S02E14 after S02E13) means the season is over: it starts
+    /// right after S02E13, so a special and then S03E01 follow. Specials that aired just before the episode
+    /// are included, since a disc may begin with one; each is only taken when a title fits its length.
+    /// </summary>
+    private int StartIndex(int season, int episode)
+    {
+        var i = IndexOf(season, episode);
+        if (i < 0)
+        {
+            var previous = IndexOf(season, episode - 1);
+            if (previous < 0 || Slots.Skip(previous + 1).Any(x => x.Season == season)) return -1;
+            return previous + 1 < Slots.Count ? previous + 1 : -1;
+        }
+        while (i > 0 && Slots[i - 1].IsSpecial) i--;
+        return i;
+    }
+
+    /// <summary>
+    /// The regular episode after <paramref name="last"/> in airing order: S03E01 after S02E13, past any
+    /// special between them. Null at the end of the guide, or for an episode it doesn't list.
+    /// </summary>
+    public (int Season, int Episode)? NextAfter(EpisodeSlot last)
+    {
+        var i = IndexOf(last.Season, last.Episode);
+        if (i < 0) return null;
+        var next = Slots.Skip(i + 1).FirstOrDefault(x => !x.IsSpecial);
+        return next is null ? null : (next.Season, next.Episode);
+    }
+
+    /// <summary>Whether the guide lists this episode (a regular one, or a special it numbered).</summary>
+    public bool Lists(EpisodeSlot slot) => IndexOf(slot.Season, slot.Episode) >= 0;
+
+    /// <summary>How many regular episodes the guide lists for a season.</summary>
+    public int SeasonLength(int season) => Slots.Count(x => x.Season == season);
 
     /// <summary>Numbers titles one after another in one season, with titles from the guide when it has them.</summary>
     public static IReadOnlyList<EpisodeMatch> Sequential(int season, int episode, IReadOnlyList<TimeSpan> lengths, EpisodeGuide? guide = null) =>

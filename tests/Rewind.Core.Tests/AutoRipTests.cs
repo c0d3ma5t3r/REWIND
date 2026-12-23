@@ -31,6 +31,16 @@ public class AutoRipTests
     }
 
     [Fact]
+    public void Episodes_past_what_tvmaze_lists_hold_the_disc()
+    {
+        var plan = AutoRipPlanner.Plan("/dev/sr0", TvSpan(), Tv("Doctor Who", 2, 20, DoctorWho()), EpisodeFileStyle.TitleThenCode, saveClearMatches: true);
+
+        Assert.False(plan.Notes!.IsClear);
+        Assert.True(plan.Job!.HoldForReview);
+        Assert.Contains(plan.Notes.Flags, f => f.Contains("S02E20 isn't on TVmaze: season 2 has 13 episodes", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Without_auto_save_every_disc_is_held_with_its_suggestion()
     {
         var plan = AutoRipPlanner.Plan("/dev/sr0", TvSpan(), Tv("Doctor Who", 1, 13, DoctorWho()), EpisodeFileStyle.TitleThenCode, saveClearMatches: false);
