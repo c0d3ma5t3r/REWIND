@@ -86,6 +86,10 @@ public sealed partial class SessionProgress
         return set.Length > 0 ? set : discName;
     }
 
+    /// <summary>The disc's number in its box set: 5 for DR_WHO_COMPLETE_SERIES_2018_D5, null when the label has none.</summary>
+    public static int? DiscNumberOf(string discName) =>
+        DiscNumber().Match(discName.Trim()) is { Success: true, Index: > 0, Groups: var g } ? int.Parse(g[1].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
+
     /// <summary>Each episode the job saves, with its code and title, in order.</summary>
     public static IReadOnlyList<ProgressEpisode> EpisodesOf(RipJob job) =>
         job.Titles.SelectMany(t => t.BaseTargets.Select(target => (t, target)))
@@ -132,13 +136,16 @@ public sealed partial class SessionProgress
         if (listed) Update(job);
     }
 
-    /// <summary>Forgets the discs of one group, or every disc that is finished with.</summary>
-    public void Clear(string? group = null)
+    /// <summary>Forgets the discs of one group, or every disc, that are finished with.</summary>
+    /// <param name="isLive">Whether a rip is still under way or waiting for review. When given, discs of rips that were
+    /// interrupted for good go too.</param>
+    public void Clear(string? group = null, Func<string, bool>? isLive = null)
     {
         lock (_gate)
         {
             _discs.RemoveAll(d => (group is null || d.Group == group)
-                && d.State is DiscProgressState.Saved or DiscProgressState.Failed or DiscProgressState.Cancelled);
+                && (d.State is DiscProgressState.Saved or DiscProgressState.Failed or DiscProgressState.Cancelled
+                    || isLive is not null && !isLive(d.JobId)));
             Write();
         }
         Changed?.Invoke();
@@ -154,7 +161,7 @@ public sealed partial class SessionProgress
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    [GeneratedRegex(@"[ _.-]*(?:DISC|DISK|D)[ _.-]?0*\d{1,2}$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[ _.-]*(?:DISC|DISK|D)[ _.-]?0*(\d{1,2})$", RegexOptions.IgnoreCase)]
     private static partial Regex DiscNumber();
 
     [GeneratedRegex(@"S\d{2,}E\d{2,}", RegexOptions.IgnoreCase)]

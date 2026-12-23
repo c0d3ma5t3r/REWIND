@@ -21,5 +21,6 @@ public static class Icons
     public static Geometry Folder { get; } = Geometry.Parse("M3 6h6l2 2.5h10V19H3z");
     public static Geometry Search { get; } = Geometry.Parse("M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13M15.5 15.5L21 21");
     public static Geometry Link { get; } = Geometry.Parse("M14 4h6v6M20 4l-9 9M18 14v6H4V6h6");
+    public static Geometry Chevron { get; } = Geometry.Parse("M9 5l7 7l-7 7");
     public static Geometry Close { get; } = Geometry.Parse("M6 6l12 12M18 6L6 18");
 }

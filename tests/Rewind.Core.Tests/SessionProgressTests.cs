@@ -41,6 +41,10 @@ public class SessionProgressTests : IDisposable
 
         progress.Clear();
         Assert.Single(progress.All); // still reading: not cleared
+        progress.Clear(isLive: id => id == job.Id);
+        Assert.Single(progress.All);
+        progress.Clear(isLive: _ => false); // interrupted for good
+        Assert.Empty(progress.All);
     }
 
     [Fact]
@@ -51,6 +55,17 @@ public class SessionProgressTests : IDisposable
         Assert.Equal("INCEPTION", SessionProgress.SetOf(job.DiscName));
         Assert.Equal("Inception (2010)", SessionProgress.CoversOf(job));
     }
+
+    [Theory]
+    [InlineData("DR_WHO_COMPLETE_SERIES_2018_D1", 1)]
+    [InlineData("DR_WHO_COMPLETE_SERIES_2018_D12", 12)]
+    [InlineData("FRIENDS_S1_DISC_02", 2)]
+    [InlineData("Friends Season 1 Disc 3", 3)]
+    [InlineData("INCEPTION", null)]
+    [InlineData("BLADE_RUNNER_2049", null)]
+    [InlineData("D2", null)]
+    public void The_disc_number_comes_from_the_end_of_the_label(string label, int? number) =>
+        Assert.Equal(number, SessionProgress.DiscNumberOf(label));
 
     [Theory]
     [InlineData("DR_WHO_COMPLETE_SERIES_2018_D1", "DR_WHO_COMPLETE_SERIES_2018")]

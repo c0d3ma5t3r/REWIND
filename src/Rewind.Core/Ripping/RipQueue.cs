@@ -112,6 +112,9 @@ public sealed class RipJob
 
     /// <summary>What the background work (the smaller copy) is doing, while the drive reads on.</summary>
     public string? BackgroundStep { get; internal set; }
+
+    /// <summary>The smaller copy being made: which one, of how many, and how far it is (0 to 1).</summary>
+    public (int Number, int Total, double Fraction)? Encode { get; internal set; }
     public string? Error { get; internal set; }
     public DateTimeOffset? StartedAt { get; internal set; }
 
@@ -784,6 +787,7 @@ public sealed partial class RipQueue : IAsyncDisposable
         JobChanged?.Invoke(job);
         await _encodeSlots.WaitAsync(ct).ConfigureAwait(false);
         var number = job.NextEncodeNumber();
+        job.Encode = (number, total, 0);
         try
         {
             var lastReport = DateTimeOffset.MinValue;
@@ -791,6 +795,7 @@ public sealed partial class RipQueue : IAsyncDisposable
             {
                 if (DateTimeOffset.UtcNow - lastReport < TimeSpan.FromSeconds(1)) return;
                 lastReport = DateTimeOffset.UtcNow;
+                job.Encode = (number, total, f);
                 job.BackgroundStep = $"Making smaller copy {number} of {total} (HEVC) · {f * 100:0}%";
                 JobChanged?.Invoke(job);
             });
@@ -800,6 +805,7 @@ public sealed partial class RipQueue : IAsyncDisposable
         {
             _encodeSlots.Release();
             job.BackgroundStep = null;
+            job.Encode = null;
             JobChanged?.Invoke(job);
         }
     }

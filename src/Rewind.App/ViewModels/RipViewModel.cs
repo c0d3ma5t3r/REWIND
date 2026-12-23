@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
-using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Rewind.App.Services;
@@ -20,7 +19,6 @@ public sealed partial class RipViewModel : ViewModelBase
     private readonly AppServices _services;
     private readonly IDialogService _dialogs;
     private readonly Action<string> _navigate;
-    private readonly Dictionary<RipJob, RipJobViewModel> _jobVms = new();
     private DiscInfo? _filledFrom;
     private IReadOnlyList<PlannedTitle> _plan = Array.Empty<PlannedTitle>();
     private string? _episodeKey;
@@ -45,17 +43,15 @@ public sealed partial class RipViewModel : ViewModelBase
         {
             if (e.PropertyName is nameof(DiscSession.Disc)) FillFromDisc();
         };
-        services.RipQueue.JobChanged += job => Dispatcher.UIThread.Post(() => OnJobChanged(job));
-        services.RipQueue.JobsCleared += cleared => Dispatcher.UIThread.Post(() =>
-        {
-            foreach (var vm in Jobs.Where(v => cleared.Contains(v.Job)).ToList()) Jobs.Remove(vm);
-        });
+        Discs = new DiscListViewModel(services, session, autoRip);
         OnTitlesChanged();
     }
 
     public DiscSession Session { get; }
 
-    public ObservableCollection<RipJobViewModel> Jobs { get; } = new();
+    /// <summary>Every drive and disc in one list, and the one being looked at.</summary>
+    public DiscListViewModel Discs { get; }
+
     public ObservableCollection<string> OutputPaths { get; } = new();
     public ObservableCollection<TrackRow> AudioTracks { get; } = new();
     public ObservableCollection<TrackRow> SubtitleTracks { get; } = new();
@@ -91,7 +87,7 @@ public sealed partial class RipViewModel : ViewModelBase
     [ObservableProperty] public partial string FreeSpaceText { get; set; } = string.Empty;
     [ObservableProperty] public partial string? Problem { get; set; }
 
-    /// <summary>Auto-rip and the review list, at the top of this screen.</summary>
+    /// <summary>Auto-rip's switch, options and review list.</summary>
     public AutoRipViewModel AutoRip { get; }
 
     public string FormatName => Session.Disc?.Type == DiscType.Dvd ? "DVD" : "Blu-ray";
@@ -328,6 +324,7 @@ public sealed partial class RipViewModel : ViewModelBase
         Problem = null;
         if (Session.Disc is { } disc) AutoRip.Track(job, disc);
         _services.RipQueue.Enqueue(job);
+        Discs.ShowJob(job);
     }
 
     private void OnTitlesChanged()
@@ -468,21 +465,6 @@ public sealed partial class RipViewModel : ViewModelBase
         var need = (long)(_plan.Sum(p => p.Title.SizeBytes) * 1.02);
         var freeText = free is { } f ? $"{FreeSpace.Format(f)} free" : "free space unknown";
         FreeSpaceText = need > 0 ? $"Jellyfin naming · needs {FreeSpace.Format(need)} · {freeText}" : $"Jellyfin naming · {freeText}";
-    }
-
-    /// <summary>Takes saved, failed and cancelled rips off the queue.</summary>
-    [RelayCommand]
-    private void ClearFinishedJobs() => _services.RipQueue.ClearFinished();
-
-    private void OnJobChanged(RipJob job)
-    {
-        if (!_jobVms.TryGetValue(job, out var vm))
-        {
-            vm = new RipJobViewModel(job, _services.RipQueue);
-            _jobVms[job] = vm;
-            Jobs.Insert(0, vm);
-        }
-        vm.Refresh();
     }
 
     private static int? ParseInt(string? s) =>

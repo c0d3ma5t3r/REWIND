@@ -19,9 +19,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Session = new DiscSession(services);
 
         var player = new PlayerViewModel(services, Session, dialogs);
-        var drives = new DrivesViewModel(services, Session, player, Navigate);
+        var drives = new DrivesViewModel(services, Session, player, OpenFromDrives);
         var autoRip = new AutoRipViewModel(services, Session);
         var rip = new RipViewModel(services, Session, dialogs, Navigate, autoRip);
+        _ripPage = rip;
         var library = new LibraryViewModel(services, player, Navigate);
         var settings = new SettingsViewModel(services, dialogs);
         var updates = new UpdatesViewModel(services, () => UpdateKeysAsync(force: true));
@@ -63,6 +64,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         NavItems.First(n => n.Key == key).Badge = count > 0 ? count.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
 
     private readonly SettingsViewModel _settingsPage;
+    private readonly RipViewModel _ripPage;
     private readonly UpdatesViewModel _updatesPage;
 
     public DiscSession Session { get; }
@@ -152,6 +154,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _settingsPage.RefreshKeyDetails();
         _updatesPage.RefreshKeys();
         _settingsPage.Message = KeyStatus;
+    }
+
+    /// <summary>Rip on the Drives page opens the Rip page on that drive's disc.</summary>
+    private void OpenFromDrives(string key)
+    {
+        if (key == "rip") _ripPage.Discs.ShowSelectedDrive();
+        Navigate(key);
     }
 
     public void Navigate(string key)

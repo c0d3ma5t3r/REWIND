@@ -17,7 +17,7 @@ using Rewind.Core.Storage;
 namespace Rewind.App.ViewModels;
 
 /// <summary>
-/// Auto-rip, at the top of the Rip screen: every video disc inserted into any drive is read straight away
+/// Auto-rip, on the Rip screen: every video disc inserted into any drive is read straight away
 /// (each drive its own disc, in parallel) and ejected, as movies or as one TV show numbered on from disc
 /// to disc. Reading doesn't depend on the names, so each disc's files then wait on the review list with
 /// suggested names until they are saved (or, with "Save clear matches automatically", only when
@@ -65,9 +65,6 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         services.RipQueue.JobChanged += job => Dispatcher.UIThread.Post(() => OnJobChanged(job));
         services.RipQueue.DiscFinished += job => Dispatcher.UIThread.Post(() => _ = OnDiscFinishedAsync(job));
 
-        _progress.Changed += () => Dispatcher.UIThread.Post(RefreshProgress);
-        RefreshProgress();
-
         // Discs read but not yet saved when REWIND last closed.
         foreach (var job in services.RipQueue.RestoreHeld([s.MoviesRoot, s.ShowsRoot]))
             OnJobChanged(job);
@@ -78,33 +75,46 @@ public sealed partial class AutoRipViewModel : ViewModelBase
 
     public DiscSession Session { get; }
 
-    /// <summary>Each disc of the session (a box set, say) by show, and where it is up to. Kept across restarts.</summary>
-    public ObservableCollection<ProgressGroupViewModel> Progress { get; } = new();
+    /// <summary>Each disc of the session (a box set, say) and where it is up to. Kept across restarts.</summary>
+    internal SessionProgress Discs => _progress;
 
-    public bool HasProgress => Progress.Count > 0;
+    /// <summary>The folder a finished rip saved into, if it is still there.</summary>
+    internal string? FolderOf(string jobId) =>
+        _history.FilesOf(jobId).Select(Path.GetDirectoryName).FirstOrDefault(Directory.Exists);
 
-    private void RefreshProgress()
+    // The options in one line, shown while the panel is folded.
+    public string ShowSummary => !IsTv ? "Movies"
+        : string.IsNullOrWhiteSpace(SeriesTitle) ? "TV show"
+        : ParseInt(SeriesYear) is { } year ? $"{SeriesTitle.Trim()} ({year})" : SeriesTitle.Trim();
+
+    public string NextSummary => !IsTv ? "named from the disc label"
+        : string.Create(CultureInfo.InvariantCulture, $"next disc starts at S{NextSeasonValue:00}E{NextEpisodeValue:00}");
+
+    public string SavesSummary => _services.Settings.RipOutput switch
     {
-        var expanded = Progress.Where(g => g.IsExpanded).Select(g => g.Name).ToHashSet();
-        var groups = _progress.All.GroupBy(d => SessionProgress.SetOf(d.Disc)).OrderByDescending(g => g.Max(d => d.At)).ToList();
-        Progress.Clear();
-        foreach (var g in groups)
-        {
-            var discs = g.ToList();
-            var tv = discs.Any(d => d.Episodes is { Count: > 0 });
-            var next = tv && IsTv && SeriesTitle.Length > 0 ? $"next S{NextSeasonValue:00}E{NextEpisodeValue:00}" : null;
-            // The newest set opens; the others stay as the user left them.
-            var open = Progress.Count == 0 && expanded.Count == 0 || expanded.Contains(g.Key);
-            Progress.Add(new ProgressGroupViewModel(g.Key, next, discs.Select(d => new ProgressDiscRow(d)).ToList()) { IsExpanded = open });
-        }
-        OnPropertyChanged(nameof(HasProgress));
+        RipOutput.Smaller => "Smaller",
+        RipOutput.Both => "Lossless and smaller",
+        _ => "Lossless",
+    };
+
+    /// <summary>TV discs can't be read until the show has a name, so the options stay open for it.</summary>
+    public bool NeedsShowName => IsTv && string.IsNullOrWhiteSpace(SeriesTitle);
+
+    private void RefreshSummary()
+    {
+        OnPropertyChanged(nameof(ShowSummary));
+        OnPropertyChanged(nameof(NextSummary));
+        OnPropertyChanged(nameof(SavesSummary));
+        OnPropertyChanged(nameof(NeedsShowName));
     }
 
     [RelayCommand]
     private void ClearProgress()
     {
-        // Finished discs leave both lists: Progress and the queue.
-        _progress.Clear();
+        // Finished discs leave the list and the queue. Discs waiting for review or still in progress stay.
+        var live = _services.RipQueue.Jobs.Where(j => j.IsActive || j.IsHeld).Select(j => j.Id)
+            .Concat(Inbox.Select(i => i.Job.Id)).ToHashSet(StringComparer.Ordinal);
+        _progress.Clear(isLive: live.Contains);
         _services.RipQueue.ClearFinished();
     }
 
@@ -167,6 +177,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         OnPropertyChanged(nameof(SavesLossless));
         OnPropertyChanged(nameof(SavesSmaller));
         OnPropertyChanged(nameof(SavesBoth));
+        RefreshSummary();
     }
 
     /// <summary>Raised when this panel changes a setting that the Settings screen shows.</summary>
@@ -210,6 +221,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             if (!SetProperty(ref _isTv, value)) return;
             OnPropertyChanged(nameof(IsMovie));
             OnPropertyChanged(nameof(Destination));
+            RefreshSummary();
             _services.Settings.BatchTv = value;
             Save();
         }
@@ -255,7 +267,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     private void ShowEdited()
     {
         if (!_loaded) return;
-        RefreshProgress();
+        RefreshSummary();
         var s = _services.Settings;
         s.BatchSeriesTitle = SeriesTitle.Trim();
         s.BatchSeriesYear = ParseInt(SeriesYear);
@@ -348,6 +360,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         OnPropertyChanged(nameof(SavesBoth));
         OnPropertyChanged(nameof(Destination));
         OnPropertyChanged(nameof(ParallelText));
+        RefreshSummary();
     }
 
     /// <summary>A rip started by hand on the Rip screen: noted so the same disc is recognised later.</summary>

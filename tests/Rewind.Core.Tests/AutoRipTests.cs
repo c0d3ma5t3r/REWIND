@@ -136,6 +136,7 @@ public class AutoRipTests
             foreach (var f in files) File.WriteAllText(f, "x");
             history.Saved("job1", files, [lib]);
             Assert.Equal(RipHistoryStatus.StillSaved, new RipHistory(path).Check(TvSpan(), _ => false).Status);
+            Assert.Equal(files, history.FilesOf("job1"));
 
             File.Delete(files[0]);
             var check = history.Check(TvSpan(), _ => false);

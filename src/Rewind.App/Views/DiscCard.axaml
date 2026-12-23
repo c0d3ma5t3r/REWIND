@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Rewind.App.ViewModels"
+             xmlns:c="using:Rewind.App.Controls"
+             xmlns:rip="using:Rewind.Core.Ripping"
+             xmlns:views="using:Rewind.App.Views"
+             x:Class="Rewind.App.Views.DiscCard"
+             x:DataType="vm:DiscRowViewModel">
+  <!-- A disc being read, encoded or saved, or one that is done: its progress and what is on it. -->
+  <Border Classes="card">
+    <StackPanel Spacing="14">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="Cancel" ToolTip.Tip="Cancel this rip" Command="{Binding Job.CancelCommand}" IsVisible="{Binding IsActive}" />
+          <Button IsVisible="{Binding HasFolder}" ToolTip.Tip="{Binding Folder}"
+                  Command="{Binding $parent[views:RipView].((vm:RipViewModel)DataContext).Discs.OpenFolderCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Folder}" /><TextBlock Text="Open folder" VerticalAlignment="Center" /></StackPanel>
+          </Button>
+        </StackPanel>
+        <c:DiscArt Width="44" Height="44" />
+        <StackPanel Margin="14,0" VerticalAlignment="Center">
+          <TextBlock Classes="h2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Classes="muted small" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding FullName}" ToolTip.Tip="{Binding FullName}" />
+        </StackPanel>
+      </DockPanel>
+      <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" IsVisible="{Binding ShowBar}" />
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Classes="muted small" Text="{Binding When}" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding State}" Classes.ok="{Binding IsSaved}" Classes.warn="{Binding IsProblem}" FontWeight="Medium" />
+      </DockPanel>
+      <SelectableTextBlock Classes="muted" FontSize="13" Text="{Binding Detail}" TextWrapping="Wrap" IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Text="{Binding Subline}" TextWrapping="Wrap" IsVisible="{Binding !HasEpisodes}" />
+      <StackPanel Spacing="8" IsVisible="{Binding HasEpisodes}">
+        <TextBlock Classes="h3" Text="{Binding EpisodesHeading}" />
+        <ItemsControl ItemsSource="{Binding Episodes}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="24" RowSpacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="rip:ProgressEpisode">
+              <Grid ColumnDefinitions="Auto,*">
+                <TextBlock Classes="mono muted" Text="{Binding Code}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>
