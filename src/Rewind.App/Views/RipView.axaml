@@ -213,7 +213,10 @@
 
     <!-- Queue -->
     <StackPanel Spacing="12" IsVisible="{Binding Jobs.Count}">
-      <TextBlock Classes="h2" Text="Queue" />
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Clear finished" Command="{Binding ClearFinishedJobsCommand}" />
+        <TextBlock Classes="h2" Text="Queue" VerticalAlignment="Center" />
+      </DockPanel>
       <ItemsControl ItemsSource="{Binding Jobs}">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>

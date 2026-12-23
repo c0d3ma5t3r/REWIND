@@ -101,7 +101,12 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ClearProgress() => _progress.Clear();
+    private void ClearProgress()
+    {
+        // Finished discs leave both lists: Progress and the queue.
+        _progress.Clear();
+        _services.RipQueue.ClearFinished();
+    }
 
     /// <summary>What happened, newest first.</summary>
     public ObservableCollection<string> Log { get; } = new();
@@ -357,7 +362,6 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     {
         Log.Clear();
         Saved = Failed = Skipped = 0;
-        _services.RipQueue.ClearFinished();
     }
 
     /// <summary>Saves every disc on the list whose names check out; the others stay with their problem shown.</summary>
