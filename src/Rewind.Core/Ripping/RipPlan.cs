@@ -20,6 +20,9 @@ public sealed record PlannedTitle(TitleInfo Title, string TargetPath)
     /// <summary>Small files written next to a target once it is saved, such as a special's NFO, by target path.</summary>
     public IReadOnlyDictionary<string, Sidecar>? Sidecars { get; init; }
 
+    /// <summary>Each episode's title (such as "Rose"), by base target, for the progress list.</summary>
+    public IReadOnlyDictionary<string, string>? EpisodeNames { get; init; }
+
     /// <summary>The names the title (or each of its episodes) is saved under, before <see cref="Output"/> places them.</summary>
     public IReadOnlyList<string> BaseTargets => SplitTargets ?? [TargetPath];
 
@@ -148,6 +151,8 @@ public static class RipPlanner
         {
             string SlotPath(Metadata.EpisodeSlot e) => JellyfinNamer.EpisodePath(request.Root, series, e.Season, e.Episode,
                 episodeTitle: e.Title, style: request.EpisodeStyle);
+            Dictionary<string, string> Names(IEnumerable<Metadata.EpisodeSlot> es) =>
+                es.Where(e => !string.IsNullOrWhiteSpace(e.Title)).GroupBy(SlotPath).ToDictionary(g => g.Key, g => g.First().Title!);
             Dictionary<string, Sidecar>? Sidecars(IEnumerable<Metadata.EpisodeSlot> es)
             {
                 var specials = es.Where(e => e.IsSpecial).ToList();
@@ -161,12 +166,12 @@ public static class RipPlanner
                 if (used.Count == parts)
                 {
                     var targets = used.Select(SlotPath).ToList();
-                    return [new PlannedTitle(titles[0], targets[0]) { SplitTargets = targets, Sidecars = Sidecars(used) }];
+                    return [new PlannedTitle(titles[0], targets[0]) { SplitTargets = targets, Sidecars = Sidecars(used), EpisodeNames = Names(used) }];
                 }
             }
             else if (slots.Count >= titles.Count)
             {
-                return titles.Select((t, i) => new PlannedTitle(t, SlotPath(slots[i])) { Sidecars = Sidecars([slots[i]]) }).ToList();
+                return titles.Select((t, i) => new PlannedTitle(t, SlotPath(slots[i])) { Sidecars = Sidecars([slots[i]]), EpisodeNames = Names([slots[i]]) }).ToList();
             }
         }
 

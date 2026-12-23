@@ -15,10 +15,14 @@ public enum DiscProgressState
     Cancelled,
 }
 
-/// <param name="Group">The show's folder (such as "Doctor Who (2005)"), or "Movies".</param>
+/// <summary>One episode on a disc: "S01E01" and "Rose".</summary>
+public sealed record ProgressEpisode(string Code, string? Name);
+
+/// <param name="Group">The box set: the disc label without its disc number ("DR_WHO_COMPLETE_SERIES_2018").</param>
 /// <param name="Covers">What the disc holds: "S01E01–S01E05", or the movie's name.</param>
+/// <param name="Episodes">Each episode on the disc, in order (empty for a movie or before the names are known).</param>
 public sealed record DiscProgress(string JobId, string Group, string Disc, string Covers,
-    DiscProgressState State, string? Detail, DateTimeOffset At);
+    DiscProgressState State, string? Detail, DateTimeOffset At, IReadOnlyList<ProgressEpisode>? Episodes = null);
 
 /// <summary>
 /// Each disc of a long session (a box set, say) and where it is up to, grouped by show, so it's clear
@@ -72,31 +76,42 @@ public sealed partial class SessionProgress
         return codes.Count == 1 ? codes[0] : $"{codes[0]}–{codes[^1]}";
     }
 
-    /// <summary>The show's folder for an episode rip, else "Movies".</summary>
-    public static string GroupOf(RipJob job)
+    /// <summary>
+    /// The box set a disc belongs to: its label without the disc number, so DR_WHO_COMPLETE_SERIES_2018_D1
+    /// and _D2 go together ("_D2", "DISC 2", "DISC_02", "D2" at the end are dropped).
+    /// </summary>
+    public static string SetOf(string discName)
     {
-        var target = job.Titles.SelectMany(t => t.BaseTargets).FirstOrDefault(t => t.Length > 0);
-        if (target is null || !EpisodeCode().IsMatch(Path.GetFileName(target))) return "Movies";
-        var relative = Path.GetRelativePath(job.Root, target);
-        var first = relative.Split(Path.DirectorySeparatorChar)[0];
-        return first is ".." or "" ? "Shows" : first;
+        var set = DiscNumber().Replace(discName.Trim(), "").TrimEnd('_', '-', ' ', '.');
+        return set.Length > 0 ? set : discName;
     }
 
+    /// <summary>Each episode the job saves, with its code and title, in order.</summary>
+    public static IReadOnlyList<ProgressEpisode> EpisodesOf(RipJob job) =>
+        job.Titles.SelectMany(t => t.BaseTargets.Select(target => (t, target)))
+            .Where(x => x.target.Length > 0)
+            .Select(x => (Match: EpisodeCode().Match(Path.GetFileName(x.target)), x.t, x.target))
+            .Where(x => x.Match.Success)
+            .Select(x => new ProgressEpisode(x.Match.Value.ToUpperInvariant(), x.t.EpisodeNames?.GetValueOrDefault(x.target)))
+            .ToList();
+
     /// <summary>Notes a job's disc, or its new state. Writes only when something shown changes.</summary>
-    public void Update(RipJob job, string? group = null, string? covers = null)
+    public void Update(RipJob job, string? covers = null, IReadOnlyList<ProgressEpisode>? suggested = null)
     {
         var (state, detail) = StateOf(job);
         lock (_gate)
         {
             var i = _discs.FindIndex(d => d.JobId == job.Id);
             var before = i >= 0 ? _discs[i] : null;
-            // The group stays as first noted (auto-rip names it after the series), so a disc doesn't move once saved.
+            // Before a held disc's names are approved, its suggestion; then what it is saved as.
+            var episodes = EpisodesOf(job) is { Count: > 0 } named ? named : suggested ?? [];
             var entry = new DiscProgress(job.Id,
-                group ?? before?.Group ?? GroupOf(job),
+                SetOf(job.DiscName),
                 job.DiscName,
                 CoversOf(job) ?? covers ?? before?.Covers ?? "",
-                state, detail, before?.At ?? DateTimeOffset.Now);
-            if (before is not null && before with { At = entry.At } == entry) return;
+                state, detail, before?.At ?? DateTimeOffset.Now,
+                episodes.Count > 0 ? episodes : before?.Episodes);
+            if (before is not null && Same(before, entry)) return;
             if (i >= 0) _discs[i] = entry;
             else _discs.Add(entry);
             if (_discs.Count > Keep) _discs.RemoveRange(0, _discs.Count - Keep);
@@ -104,6 +119,10 @@ public sealed partial class SessionProgress
         }
         Changed?.Invoke();
     }
+
+    private static bool Same(DiscProgress a, DiscProgress b) =>
+        a with { Episodes = null } == b with { Episodes = null }
+        && (a.Episodes ?? []).SequenceEqual(b.Episodes ?? []);
 
     /// <summary>Only notes a job's new state if its disc is listed already.</summary>
     public void UpdateIfListed(RipJob job)
@@ -134,6 +153,9 @@ public sealed partial class SessionProgress
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
+
+    [GeneratedRegex(@"[ _.-]*(?:DISC|DISK|D)[ _.-]?0*\d{1,2}$", RegexOptions.IgnoreCase)]
+    private static partial Regex DiscNumber();
 
     [GeneratedRegex(@"S\d{2,}E\d{2,}", RegexOptions.IgnoreCase)]
     private static partial Regex EpisodeCode();

@@ -195,8 +195,8 @@
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:ProgressGroupViewModel">
-            <Border Classes="card" Padding="16,13">
-              <StackPanel Spacing="8">
+            <Expander IsExpanded="{Binding IsExpanded}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <Expander.Header>
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Right" Classes="muted small" VerticalAlignment="Center" Text="{Binding Summary}" />
                   <StackPanel Orientation="Horizontal" Spacing="12">
@@ -204,20 +204,33 @@
                     <TextBlock Classes="small" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Text="{Binding Next}" IsVisible="{Binding HasNext}" />
                   </StackPanel>
                 </DockPanel>
-                <ItemsControl ItemsSource="{Binding Discs}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:ProgressDiscRow">
-                      <Grid ColumnDefinitions="2*,1.4*,*,Auto" Margin="0,3" ToolTip.Tip="{Binding Detail}">
-                        <TextBlock Classes="small" Text="{Binding Disc}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="1" Classes="small mono" Text="{Binding Covers}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="2" Classes="small" Text="{Binding State}" Classes.warn="{Binding IsProblem}" Classes.ok="{Binding IsSaved}" />
-                        <TextBlock Grid.Column="3" Classes="muted small" Text="{Binding When}" />
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </Border>
+              </Expander.Header>
+              <ItemsControl ItemsSource="{Binding Discs}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ProgressDiscRow">
+                    <StackPanel Spacing="2" ToolTip.Tip="{Binding Detail}">
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Classes="muted small" Text="{Binding When}" />
+                        <TextBlock DockPanel.Dock="Right" Classes="small" Margin="0,0,14,0" Text="{Binding State}" Classes.warn="{Binding IsProblem}" Classes.ok="{Binding IsSaved}" />
+                        <TextBlock Classes="muted small" Text="{Binding Disc}" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+                      <TextBlock Classes="small" Text="{Binding Covers}" IsVisible="{Binding !HasEpisodes}" Margin="12,0,0,0" />
+                      <ItemsControl ItemsSource="{Binding Episodes}" Margin="12,0,0,0">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:ProgressEpisodeRow">
+                            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,1">
+                              <TextBlock Classes="small mono" Text="{Binding Code}" />
+                              <TextBlock Classes="small" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Expander>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
