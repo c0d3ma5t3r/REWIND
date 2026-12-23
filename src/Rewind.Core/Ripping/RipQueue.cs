@@ -309,10 +309,19 @@ public sealed partial class RipQueue : IAsyncDisposable
         }
     }
 
-    /// <summary>Removes finished jobs from <see cref="Jobs"/>.</summary>
+    /// <summary>Raised with the jobs <see cref="ClearFinished"/> took off the list.</summary>
+    public event Action<IReadOnlyList<RipJob>>? JobsCleared;
+
+    /// <summary>Removes saved, failed and cancelled jobs from <see cref="Jobs"/>. Discs waiting for review stay.</summary>
     public void ClearFinished()
     {
-        lock (_gate) _jobs.RemoveAll(j => !j.IsActive);
+        List<RipJob> cleared;
+        lock (_gate)
+        {
+            cleared = _jobs.Where(j => j.State is RipJobState.Done or RipJobState.Failed or RipJobState.Cancelled).ToList();
+            _jobs.RemoveAll(cleared.Contains);
+        }
+        if (cleared.Count > 0) JobsCleared?.Invoke(cleared);
     }
 
     /// <summary>

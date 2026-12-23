@@ -292,6 +292,25 @@ public class RipQueueTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_root, RipQueue.PartialFolderName)));
     }
 
+    [Fact]
+    public async Task Clear_finished_takes_off_saved_discs_but_keeps_ones_waiting_for_review()
+    {
+        await using var queue = new RipQueue(new FakeRipper(), Fast());
+        var saved = Job("/dev/sr0", "SAVED");
+        var held = new RipJob("/dev/sr1", "HELD", _root, [new PlannedTitle(T(0), "")]) { HoldForReview = true };
+        var all = WhenAll(queue, saved, held);
+        queue.Enqueue(saved);
+        queue.Enqueue(held);
+        await all;
+        IReadOnlyList<RipJob>? cleared = null;
+        queue.JobsCleared += c => cleared = c;
+
+        queue.ClearFinished();
+
+        Assert.Equal([saved], cleared);
+        Assert.Equal([held], queue.Jobs);
+    }
+
     /// <summary>Encodes the first few files, then hangs until cancelled (REWIND being closed).</summary>
     private sealed class StuckEncoder(int encodeBeforeStuck) : Transcode.IVideoEncoder
     {

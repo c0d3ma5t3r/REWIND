@@ -46,6 +46,10 @@ public sealed partial class RipViewModel : ViewModelBase
             if (e.PropertyName is nameof(DiscSession.Disc)) FillFromDisc();
         };
         services.RipQueue.JobChanged += job => Dispatcher.UIThread.Post(() => OnJobChanged(job));
+        services.RipQueue.JobsCleared += cleared => Dispatcher.UIThread.Post(() =>
+        {
+            foreach (var vm in Jobs.Where(v => cleared.Contains(v.Job)).ToList()) Jobs.Remove(vm);
+        });
         OnTitlesChanged();
     }
 
@@ -465,6 +469,10 @@ public sealed partial class RipViewModel : ViewModelBase
         var freeText = free is { } f ? $"{FreeSpace.Format(f)} free" : "free space unknown";
         FreeSpaceText = need > 0 ? $"Jellyfin naming · needs {FreeSpace.Format(need)} · {freeText}" : $"Jellyfin naming · {freeText}";
     }
+
+    /// <summary>Takes saved, failed and cancelled rips off the queue.</summary>
+    [RelayCommand]
+    private void ClearFinishedJobs() => _services.RipQueue.ClearFinished();
 
     private void OnJobChanged(RipJob job)
     {
