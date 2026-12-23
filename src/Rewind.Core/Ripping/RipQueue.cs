@@ -140,9 +140,17 @@ public sealed class RipJob
     internal long WrittenWeight => Interlocked.Read(ref _writtenWeight);
 
     private int _encodes;
+    private int _encodesBefore;
 
     /// <summary>Counts the job's smaller copies as they start, for "smaller copy 2 of 6".</summary>
-    internal int NextEncodeNumber() => Interlocked.Increment(ref _encodes) + Placed.Count(p => Titles.Any(t => t.Output.Encodes && t.BaseTargets.Contains(p)));
+    internal int NextEncodeNumber() => Interlocked.Increment(ref _encodes) + _encodesBefore;
+
+    /// <summary>
+    /// After an interruption, counts the smaller copies saved before it, so numbering carries on from them.
+    /// Only then: files saved in this run are already counted as their encodes start.
+    /// </summary>
+    internal void CountEarlierEncodes() =>
+        _encodesBefore = Placed.Count(p => Titles.Any(t => t.Output.Encodes && t.BaseTargets.Contains(p)));
 
     /// <summary>Estimated time left on the disc, from progress so far.</summary>
     public TimeSpan? Remaining

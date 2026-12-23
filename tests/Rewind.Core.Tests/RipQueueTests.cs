@@ -148,6 +148,37 @@ public class RipQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task Smaller_copies_count_one_to_the_total_as_episodes_are_saved()
+    {
+        RipJob? job = null;
+        // As with real encodes, which take far longer than saving: each episode is saved before the next encode starts.
+        var encoder = new FakeEncoder
+        {
+            BeforeEach = async before => { while (job!.Placed.Count < before) await Task.Delay(10); },
+        };
+        await using var queue = new RipQueue(new FakeRipper(), new RipQueueOptions
+        {
+            StartGap = TimeSpan.Zero, FreeSpace = _ => null, Encoder = encoder,
+        });
+        var output = new OutputPlan(Transcode.RipOutput.Smaller, _root);
+        job = new RipJob("/dev/sr0", "DISC", _root, Enumerable.Range(0, 4)
+            .Select(i => new PlannedTitle(T(i), Path.Combine(_root, "Show", "Season 01", $"Show S01E0{i + 1}.mkv")) { Output = output }).ToList());
+        var numbers = new List<string>();
+        var done = new TaskCompletionSource();
+        queue.JobChanged += j =>
+        {
+            if (j.Encode is { } e) lock (numbers) { var n = $"{e.Number} of {e.Total}"; if (!numbers.Contains(n)) numbers.Add(n); }
+            if (j.State is RipJobState.Done or RipJobState.Failed) done.TrySetResult();
+        };
+
+        queue.Enqueue(job);
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(RipJobState.Done, job.State);
+        Assert.Equal(["1 of 4", "2 of 4", "3 of 4", "4 of 4"], numbers);
+    }
+
+    [Fact]
     public async Task A_smaller_copy_alone_leaves_no_lossless_file_and_episodes_keep_their_nfo()
     {
         var ripper = new FakeRipper();
@@ -333,10 +364,14 @@ public class RipQueueTests : IDisposable
         public int Count;
         public DiscType? LastSource { get; private set; }
 
+        /// <summary>Runs before each encode, given how many started before it.</summary>
+        public Func<int, Task>? BeforeEach { get; init; }
+
         public async Task EncodeAsync(string input, string output, DiscType source, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
             LastSource = source;
-            Interlocked.Increment(ref Count);
+            var before = Interlocked.Increment(ref Count) - 1;
+            if (BeforeEach is not null) await BeforeEach(before);
             progress?.Report(0.5);
             await File.WriteAllTextAsync(output, "smaller of " + await File.ReadAllTextAsync(input, cancellationToken), cancellationToken);
         }

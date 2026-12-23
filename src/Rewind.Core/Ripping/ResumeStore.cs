@@ -61,6 +61,7 @@ internal static class ResumeStore
                 Step = "Carrying on after an interruption",
             };
             foreach (var placed in m.Placed) job.MarkPlaced(placed);
+            job.CountEarlierEncodes();
             yield return job;
         }
     }

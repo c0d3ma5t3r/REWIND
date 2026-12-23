@@ -513,14 +513,14 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     internal void RenumberAfter(ReviewItemViewModel item)
     {
         if (item.LastRegularEpisode() is not { } last) return;
-        var (season, episode) = (last.Season, last.Episode + 1);
+        var (season, episode) = GuideFor(item.SeriesTitle)?.NextAfter(last) ?? (last.Season, last.Episode + 1);
         var after = Inbox.SkipWhile(i => i != item).Skip(1)
             .Where(i => i.IsTv && string.Equals(i.SeriesTitle.Trim(), item.SeriesTitle.Trim(), StringComparison.OrdinalIgnoreCase));
         var count = 0;
         foreach (var next in after)
         {
             next.Renumber(season, episode, GuideFor(next.SeriesTitle));
-            if (next.LastRegularEpisode() is { } l) (season, episode) = (l.Season, l.Episode + 1);
+            if (next.LastRegularEpisode() is { } l) (season, episode) = GuideFor(next.SeriesTitle)?.NextAfter(l) ?? (l.Season, l.Episode + 1);
             count++;
         }
         if (IsTv && string.Equals(SeriesTitle.Trim(), item.SeriesTitle.Trim(), StringComparison.OrdinalIgnoreCase))

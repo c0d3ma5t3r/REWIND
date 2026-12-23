@@ -23,7 +23,7 @@ public sealed partial class DiscListViewModel : ViewModelBase
     private readonly DiscSession _session;
     private readonly AutoRipViewModel _autoRip;
     private readonly Dictionary<string, DiscRowViewModel> _rows = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, DiscGroupViewModel> _groups = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DiscGroupViewModel> _groups = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, RipJobViewModel> _jobs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DiscMedia> _media = new(StringComparer.Ordinal);
 
@@ -190,7 +190,7 @@ public sealed partial class DiscListViewModel : ViewModelBase
 
         var groups = new List<DiscGroupViewModel>();
         foreach (var set in listed.Concat(unlisted)
-                     .GroupBy(d => SessionProgress.DiscNumberOf(d.Disc) is null ? OtherDiscs : SessionProgress.SetOf(d.Disc))
+                     .GroupBy(d => SessionProgress.DiscNumberOf(d.Disc) is null ? OtherDiscs : SessionProgress.SetOf(d.Disc), StringComparer.OrdinalIgnoreCase)
                      .OrderByDescending(g => g.Max(d => d.At)))
         {
             var discs = set.OrderByDescending(d => d.At).ToList();
