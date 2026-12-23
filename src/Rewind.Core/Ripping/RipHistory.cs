@@ -97,6 +97,12 @@ public sealed class RipHistory
         if (i >= 0) _entries[i] = _entries[i] with { Files = files, Roots = roots };
     });
 
+    /// <summary>The files a rip saved, as far as known.</summary>
+    public IReadOnlyList<string> FilesOf(string jobId)
+    {
+        lock (_gate) return _entries.LastOrDefault(e => e.JobId == jobId)?.Files ?? [];
+    }
+
     /// <summary>The rip was discarded: the disc is ripped again when it is next inserted.</summary>
     public void Forget(string jobId) => Change(() => _entries.RemoveAll(e => e.JobId == jobId));
 

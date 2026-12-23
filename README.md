@@ -29,9 +29,16 @@ REWIND is for discs you own.
 There is no self-update: REWIND is installed by hand from this repository's releases, and it never
 needs a GitHub token.
 
+## The Rip screen
+
+The left side lists the drives, then every disc by box set with its state: reading, check names, encoding,
+saved. Click one to see it on the right: the titles and names to choose for a disc you rip by hand, the
+names to check for one that was read, or its progress and episodes. The list is kept when REWIND restarts.
+**Clear finished** takes saved, failed, cancelled and interrupted discs off it; their files stay.
+
 ## Auto-rip and the review list
 
-![Rip screen with auto-rip on and a disc on the review list](docs/screenshots/auto-rip-review.png)
+![Rip screen with auto-rip on and a disc whose names wait to be checked](docs/screenshots/auto-rip-review.png)
 
 One drive reads one disc at a time, and its read speed is the limit, so the way to back up a pile of
 discs faster is more drives. The rip queue keeps one worker per drive: each drive rips its own disc and
@@ -39,14 +46,14 @@ all drives run in parallel (Settings › Drives can cap how many).
 
 **Auto-rip**, the switch at the top right of the Rip screen, reads every video disc as soon as it is inserted
 and ejects it when done, as **Movies** (named from the disc label) or as one **TV show**. For a TV show,
-type the series (and year or IMDb id), set the season and episode the first disc starts at, and insert
+open **Options**, type the series (and year or IMDb id), set the season and episode the first disc starts at, and insert
 the discs in order: each disc's episodes are found (play-all titles left out, one long title split at
 chapters), numbered along TVmaze's airing order (into the next season, specials in Season 00), and
 **Next episode** moves past them so the next disc carries on. The show and next episode are kept in
 Settings, so a season can be ripped over several days.
 
 Reading a disc doesn't depend on its names, so names never hold up the drive: each disc's files wait,
-unnamed, on the **review list** with the suggested names. Check them, edit anything (movie or TV,
+unnamed, marked **Check names** in the list (the review list) with the suggested names. Check them, edit anything (movie or TV,
 titles, season and episode numbers), then **Save** (or **Save all**). Saving splits, encodes and copies
 in the background as any rip does. The list survives a restart: the files and their notes wait in a
 hidden `.rewind-partial` folder in the library.
@@ -65,7 +72,7 @@ A disc is marked for a look when:
 | A disc label that names nothing ("DVD_VIDEO") in a movie run | Asks for the movie's name |
 | The same disc inserted again | Skips it (turn auto-rip off to rip it again by hand) |
 
-If one disc's numbers were wrong, fix them and press **Number the discs after this one on from here**:
+If one disc's numbers were wrong, fix them and press **Renumber next discs**:
 the TV discs after it on the list, and the next disc to be inserted, are numbered on from it. Changing
 the series clears its year and IMDb id, so an id is never carried over to another show.
 

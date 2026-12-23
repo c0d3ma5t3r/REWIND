@@ -1,0 +1,184 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Rewind.App.ViewModels"
+             xmlns:c="using:Rewind.App.Controls"
+             xmlns:views="using:Rewind.App.Views"
+             x:Class="Rewind.App.Views.ManualRipView"
+             x:DataType="vm:RipViewModel">
+  <!-- Choosing titles and names by hand, for the disc in the selected drive. -->
+  <!-- Two columns; ManualRipView.axaml.cs stacks them when the window is narrow. -->
+  <Grid x:Name="Columns" ColumnDefinitions="*,14,*" RowDefinitions="Auto,Auto">
+    <!-- Left: titles and tracks -->
+    <Border Grid.Column="0" Classes="card" VerticalAlignment="Top">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,4">
+          <c:DiscArt Width="44" Height="44" />
+          <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+            <TextBlock Classes="h2" Text="{Binding Session.DiscName}" TextWrapping="Wrap" />
+            <TextBlock Classes="muted small" Text="{Binding Session.DiscSummary}" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="h3" Text="Titles" />
+        <ItemsControl ItemsSource="{Binding Session.VisibleTitles}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TitleRowViewModel">
+              <CheckBox IsChecked="{Binding IsChecked}">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="{Binding Number}" FontWeight="Medium" VerticalAlignment="Center" />
+                  <TextBlock Classes="muted" Text="{Binding Summary}" VerticalAlignment="Center" />
+                  <Border Classes="badge" IsVisible="{Binding IsMain}"><TextBlock Text="Main" /></Border>
+                </StackPanel>
+              </CheckBox>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Classes="plain" HorizontalAlignment="Left" IsVisible="{Binding Session.HiddenCount}" Command="{Binding Session.ToggleShortTitlesCommand}">
+          <TextBlock Classes="muted small" Text="{Binding Session.ShortTitlesText}" TextDecorations="Underline" />
+        </Button>
+
+        <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,6,0,0">
+          <TextBlock Classes="h3" Text="Audio" />
+          <c:InfoTip Text="The main title's tracks. Crossed-out ones are skipped, from your languages in Settings. MakeMKV applies its own rule when it rips: Settings, Tracks has a matching one to paste into it." />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding AudioTracks}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="7" LineSpacing="7" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TrackRow">
+                <Border Classes="badge" Classes.off="{Binding !Kept}" ToolTip.Tip="{Binding Mark}"><TextBlock Text="{Binding Label}" /></Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        <TextBlock Classes="h3" Text="Subtitles" Margin="0,6,0,0" />
+        <ItemsControl ItemsSource="{Binding SubtitleTracks}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="7" LineSpacing="7" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TrackRow">
+                <Border Classes="badge" Classes.off="{Binding !Kept}" ToolTip.Tip="{Binding Mark}"><TextBlock Text="{Binding Label}" /></Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <!-- Right: format, naming, destination -->
+    <StackPanel x:Name="RightColumn" Grid.Column="2" Spacing="14">
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <TextBlock Classes="h3" Text="Save as" />
+            <c:InfoTip Text="{Binding OutputNote}" />
+          </StackPanel>
+          <Border Classes="seg"><StackPanel Orientation="Horizontal" Spacing="2"><ToggleButton Content="Lossless" IsChecked="{Binding OutputLossless}" /><ToggleButton Content="Smaller" IsChecked="{Binding OutputSmaller}" /><ToggleButton Content="Both" IsChecked="{Binding OutputBoth}" /></StackPanel></Border>
+
+          <TextBlock Classes="h3" Text="Name" Margin="0,4,0,0" />
+          <Border Classes="seg"><StackPanel Orientation="Horizontal" Spacing="2"><ToggleButton Content="Movie" IsChecked="{Binding IsMovie}" /><ToggleButton Content="TV show" IsChecked="{Binding IsTv}" /></StackPanel></Border>
+
+          <Grid ColumnDefinitions="2*,10,*" RowDefinitions="Auto,10,Auto" IsVisible="{Binding IsMovie}">
+            <StackPanel Grid.Column="0" Spacing="5">
+              <TextBlock Classes="lbl" Text="Title" />
+              <TextBox Text="{Binding MovieTitle}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="5">
+              <TextBlock Classes="lbl" Text="Year" />
+              <TextBox Text="{Binding MovieYear}" PlaceholderText="2010" />
+            </StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="0" Spacing="5">
+              <TextBlock Classes="lbl" Text="Edition" />
+              <TextBox Text="{Binding Edition}" PlaceholderText="Optional" />
+            </StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="2" Spacing="5">
+              <TextBlock Classes="lbl" Text="IMDb id" />
+              <TextBox Text="{Binding ImdbId}" PlaceholderText="Optional" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Two rows of two, so the boxes keep their width when the window is narrow. -->
+          <Grid ColumnDefinitions="2*,10,*" RowDefinitions="Auto,10,Auto" IsVisible="{Binding IsTv}">
+            <StackPanel Grid.Column="0" Spacing="5">
+              <TextBlock Classes="lbl" Text="Series" />
+              <TextBox Text="{Binding SeriesTitle}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="5">
+              <TextBlock Classes="lbl" Text="Year" />
+              <TextBox Text="{Binding SeriesYear}" PlaceholderText="2018" />
+            </StackPanel>
+            <Grid Grid.Row="2" Grid.Column="0" ColumnDefinitions="*,10,*">
+              <StackPanel Grid.Column="0" Spacing="5">
+                <TextBlock Classes="lbl" Text="First season" />
+                <TextBox Text="{Binding Season}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <TextBlock Classes="lbl" Text="First episode" />
+                <TextBox Text="{Binding FirstEpisode}" />
+              </StackPanel>
+            </Grid>
+            <StackPanel Grid.Row="2" Grid.Column="2" Spacing="5">
+              <TextBlock Classes="lbl" Text="IMDb id" />
+              <TextBox Text="{Binding SeriesImdbId}" PlaceholderText="Optional" />
+            </StackPanel>
+          </Grid>
+
+          <StackPanel Spacing="10" IsVisible="{Binding IsTv}">
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+              <Button Content="Look up titles" ToolTip.Tip="Get the episode titles from TVmaze" Command="{Binding LookUpEpisodesCommand}" IsEnabled="{Binding !IsLookingUp}" />
+              <Button Content="Detect episodes" ToolTip.Tip="Find which titles on the disc are episodes" Command="{Binding DetectEpisodesCommand}" />
+            </WrapPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanSplit}">
+              <TextBlock Classes="lbl" Text="Episodes in this title" />
+              <TextBox Classes="num" Text="{Binding SplitInto}" PlaceholderText="1" />
+              <c:InfoTip Text="More than 1 splits the title at chapter marks, with no loss of quality." />
+            </StackPanel>
+            <TextBlock Classes="muted small" Text="{Binding EpisodeNote}" TextWrapping="Wrap" IsVisible="{Binding EpisodeNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <Grid ColumnDefinitions="64,6,64,8,*,8,60" IsVisible="{Binding Episodes.Count}">
+              <TextBlock Grid.Column="0" Classes="lbl" Text="Season" />
+              <TextBlock Grid.Column="2" Classes="lbl" Text="Episode" />
+              <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="Title" /><c:InfoTip Text="Season 0 means a special: it is saved in Season 00, with an NFO that says where it aired. Titles come from TVmaze (tvmaze.com), CC BY-SA." /></StackPanel>
+              <TextBlock Grid.Column="6" Classes="lbl" Text="Length" HorizontalAlignment="Right" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Episodes}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:EpisodeRowViewModel">
+                  <StackPanel Margin="0,3" Spacing="2">
+                    <Grid ColumnDefinitions="64,6,64,8,*,8,60">
+                      <TextBox Grid.Column="0" Classes="num" Text="{Binding Season}" AutomationProperties.Name="Season" />
+                      <TextBox Grid.Column="2" Classes="num" Text="{Binding Episode}" AutomationProperties.Name="Episode" />
+                      <TextBox Grid.Column="4" MinWidth="0" Text="{Binding Name}" PlaceholderText="Optional" AutomationProperties.Name="Episode title" />
+                      <TextBlock Grid.Column="6" Classes="small muted" Text="{Binding Length}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                    </Grid>
+                    <TextBlock Classes="small warn" Text="{Binding Warning}" IsVisible="{Binding HasWarning}" Margin="142,0,0,0" TextWrapping="Wrap" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Classes="plain" HorizontalAlignment="Left" Command="{Binding OpenTvMazeCommand}" ToolTip.Tip="Opens tvmaze.com. Episode data is CC BY-SA.">
+              <TextBlock Classes="muted small" Text="Titles from TVmaze, CC BY-SA" TextDecorations="Underline" />
+            </Button>
+          </StackPanel>
+
+          <DockPanel Margin="0,4,0,0">
+            <TextBlock DockPanel.Dock="Right" Classes="muted small" Text="{Binding FreeSpaceText}" VerticalAlignment="Center" />
+            <TextBlock Classes="h3" Text="Save to" />
+          </DockPanel>
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="sq" Margin="8,0,0,0" Command="{Binding ChangeRootCommand}" ToolTip.Tip="Choose another folder" AutomationProperties.Name="Choose another folder"><c:Icon Data="{x:Static c:Icons.Folder}" /></Button>
+            <Border Classes="well" Padding="12,0"><TextBlock Text="{Binding Root}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Root}" /></Border>
+          </DockPanel>
+          <Border Classes="well" IsVisible="{Binding #ShowPaths.IsChecked}">
+              <ItemsControl ItemsSource="{Binding OutputPaths}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <TextBlock Classes="mono" Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+          <TextBlock Classes="error" Text="{Binding Problem}" TextWrapping="Wrap" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <DockPanel>
+            <Button Classes="pri" Command="{Binding StartRipCommand}" DockPanel.Dock="Right"><StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Rip}" /><TextBlock Text="Start rip" VerticalAlignment="Center" /></StackPanel></Button>
+            <CheckBox x:Name="ShowPaths" Content="Show file names" />
+          </DockPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Grid>
+</UserControl>

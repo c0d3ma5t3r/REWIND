@@ -170,6 +170,59 @@
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
   </Style>
 
+  <!-- One line of the disc list on the Rip page. -->
+  <Style Selector="Button.disc">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="10,9" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.disc:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource InputBrush}" /></Style>
+  <Style Selector="Button.disc.selected /template/ ContentPresenter#PART_ContentPresenter, Button.disc.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+  </Style>
+  <Style Selector="Button.disc.selected ProgressBar"><Setter Property="Background" Value="{DynamicResource CardBorderBrush}" /></Style>
+  <Style Selector="TextBlock.state"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></Style>
+  <Style Selector="TextBlock.state.ok"><Setter Property="Foreground" Value="{DynamicResource OkBrush}" /></Style>
+  <Style Selector="TextBlock.state.warn"><Setter Property="Foreground" Value="{DynamicResource WarnBrush}" /></Style>
+  <Style Selector="TextBlock.state.hot"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /></Style>
+
+  <!-- A heading that folds what is under it, and a button that stays pressed while its panel is open. -->
+  <Style Selector="ToggleButton.fold, ToggleButton.soft">
+    <Setter Property="MinHeight" Value="38" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ToggleButton.soft">
+    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="ToggleButton.fold">
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ToggleButton.fold /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.fold:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.fold:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.fold:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.fold:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.soft /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.soft:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SoftBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.soft:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.soft:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SoftHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="ToggleButton.fold:checked c|Icon.chevron"><Setter Property="RenderTransform" Value="rotate(90deg)" /></Style>
+
   <!-- Library covers. -->
   <Style Selector="Button.cover">
     <Setter Property="Background" Value="Transparent" />

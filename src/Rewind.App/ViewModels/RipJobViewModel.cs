@@ -18,8 +18,8 @@ public sealed partial class RipJobViewModel : ObservableObject
 
     public RipJob Job { get; }
 
-    public string Title => $"{Job.DiscName} · {Job.Titles.Count} title{(Job.Titles.Count == 1 ? "" : "s")} · {Job.Device}"
-                           + (Job.Automatic ? " · auto-rip" : string.Empty);
+    /// <summary>The state at the last refresh, to tell a new state from a new percentage.</summary>
+    public DiscProgressState State { get; private set; }
 
     [ObservableProperty] public partial string Status { get; set; } = string.Empty;
     [ObservableProperty] public partial double Percent { get; set; }
@@ -33,6 +33,7 @@ public sealed partial class RipJobViewModel : ObservableObject
 
     public void Refresh()
     {
+        State = SessionProgress.StateOf(Job).State;
         Percent = Math.Round(Job.Fraction * 100, 1);
         WritePercent = Math.Round(Job.WriteFraction * 100, 1);
         IsActive = Job.IsActive;
@@ -51,7 +52,7 @@ public sealed partial class RipJobViewModel : ObservableObject
             RipJobState.Done => "Done",
             RipJobState.Failed => "Failed",
             RipJobState.Cancelled => Job.Step == "Discarded" ? "Discarded" : "Cancelled",
-            RipJobState.AwaitingReview => "Disc read · waiting on the review list",
+            RipJobState.AwaitingReview => "Disc read · its names wait to be checked",
             _ => Job.State.ToString(),
         };
 

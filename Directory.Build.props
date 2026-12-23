@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.15.2</Version>
+    <Version>0.16.0</Version>
     <Authors>c0d3ma5t3r</Authors>
     <Product>REWIND</Product>
   </PropertyGroup>
