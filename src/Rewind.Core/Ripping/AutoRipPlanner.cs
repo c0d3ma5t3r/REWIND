@@ -206,6 +206,11 @@ public static partial class AutoRipPlanner
                     flags.Add($"One long title ({Len(main.Duration)}) split at chapters into {notes.SplitInto} episodes: check the count (or is it a movie?).");
                 if (show.Guide is null)
                     flags.Add("No TVmaze match: episodes are numbered in order, without titles.");
+                // Numbered past what TVmaze lists: a season that ended, or a mixed volume. Never saved unasked.
+                if (show.Guide is { } guide && slots.FirstOrDefault(x => !x.IsSpecial && !guide.Lists(x)) is { } unknown)
+                    flags.Add(guide.SeasonLength(unknown.Season) is > 0 and var count
+                        ? $"{unknown.Code} isn't on TVmaze: season {unknown.Season} has {count} episodes. Is this disc from the next season?"
+                        : $"{unknown.Code} isn't on TVmaze. Check the season and episode numbers.");
                 foreach (var m in tv.Mismatches)
                     flags.Add($"{m.Slot.Code} is {Len(m.Length)}, but TVmaze lists {m.Slot.Runtime?.TotalMinutes:0} min.");
 

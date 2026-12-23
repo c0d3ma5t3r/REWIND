@@ -82,7 +82,9 @@ public static class BatchPlanner
 
         // The next disc starts after this disc's last regular episode (a special doesn't move the count).
         var last = matches.Select(m => m.Slot).LastOrDefault(s => !s.IsSpecial);
-        var (nextSeason, nextEpisode) = last is null ? (show.Season, show.NextEpisode) : (last.Season, last.Episode + 1);
+        // With TVmaze's list, the next disc rolls over into the next season (S02E13 → S03E01).
+        var (nextSeason, nextEpisode) = last is null ? (show.Season, show.NextEpisode)
+            : show.Guide?.NextAfter(last) ?? (last.Season, last.Episode + 1);
         var job = new RipJob(device, disc.DisplayName, showsRoot, plan) { Automatic = true };
         return new BatchTvPlan(job, nextSeason, nextEpisode, matches);
     }
