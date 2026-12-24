@@ -110,6 +110,10 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
     {
         var lengths = EpisodeLengths();
         var matches = guide?.Assign(season, episode, lengths) ?? EpisodeGuide.Sequential(season, episode, lengths);
+        // Specials count up from the library's Season 00 and other discs on their way, not TVmaze's list.
+        var series = new SeriesName(SeriesTitle.Trim(), int.TryParse(SeriesYear, NumberStyles.Integer, CultureInfo.InvariantCulture, out var year) ? year : null,
+            AutoRipViewModel.ImdbIdOrNull(SeriesImdbId));
+        matches = SpecialNumbers.Renumber(matches, _owner.TakenSpecials(SeriesTitle, except: this).Concat(_owner.SavedSpecials(series)));
         BuildRows(matches.Select(m => m.Slot).ToList(), matches.Select(m => m.LengthMatches).ToList());
         UpdatePreview();
     }
