@@ -63,6 +63,10 @@ public static class BatchPlanner
             : titles.Select(t => t.Duration).ToList();
         var matches = show.Guide?.Assign(show.Season, show.NextEpisode, lengths)
                       ?? Metadata.EpisodeGuide.Sequential(show.Season, show.NextEpisode, lengths);
+        // Specials count up from those already in the library (and on discs on their way), not TVmaze's list.
+        matches = Metadata.SpecialNumbers.Renumber(matches, (show.TakenSpecials ?? []).Concat(Metadata.SpecialNumbers.InFolders(
+            Metadata.SpecialNumbers.FolderOf(showsRoot, show.Series),
+            output == Transcode.RipOutput.Both ? Metadata.SpecialNumbers.FolderOf(losslessRoot ?? OutputPlan.DefaultLosslessRoot(showsRoot), show.Series) : null)));
 
         var plan = RipPlanner.Plan(new RipRequest
         {
@@ -91,8 +95,10 @@ public static class BatchPlanner
 }
 
 /// <summary>The show a batch of TV discs belongs to, and the episode the next inserted disc starts at.</summary>
+/// <param name="TakenSpecials">Season 00 numbers spoken for by discs not saved yet (being saved, or waiting for review).</param>
 public sealed record BatchShow(SeriesName Series, int Season, int NextEpisode,
-    Metadata.EpisodeGuide? Guide = null, EpisodeFileStyle Style = EpisodeFileStyle.TitleThenCode);
+    Metadata.EpisodeGuide? Guide = null, EpisodeFileStyle Style = EpisodeFileStyle.TitleThenCode,
+    IReadOnlyList<Metadata.TakenSpecial>? TakenSpecials = null);
 
 /// <summary>A planned TV disc, where the disc after it carries on, and how each title matched TVmaze.</summary>
 public sealed record BatchTvPlan(RipJob Job, int NextSeason, int NextEpisode, IReadOnlyList<Metadata.EpisodeMatch> Matches)

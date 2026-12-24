@@ -462,7 +462,8 @@ public sealed partial class AutoRipViewModel : ViewModelBase
                 }
                 await EnsureGuideAsync();
                 show = new BatchShow(new SeriesName(SeriesTitle.Trim(), ParseInt(SeriesYear), ImdbIdOrNull(SeriesImdbId)),
-                    Math.Max(0, ParseInt(Season) ?? 1), Math.Max(1, ParseInt(NextEpisode) ?? 1), _guide, s.EpisodeStyle);
+                    Math.Max(0, ParseInt(Season) ?? 1), Math.Max(1, ParseInt(NextEpisode) ?? 1), _guide, s.EpisodeStyle,
+                    TakenSpecials(SeriesTitle));
             }
 
             var settings = new AutoRipSettings(IsTv ? LibraryKind.TvShow : LibraryKind.Movie, s.MoviesRoot, s.ShowsRoot,
@@ -531,6 +532,34 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         AddLog(count > 0
             ? $"Renumbered {count} disc(s) after {item.DiscName}; the next disc starts at S{season:00}E{episode:00}."
             : $"The next disc starts at S{season:00}E{episode:00}.");
+    }
+
+    /// <summary>
+    /// Season 00 numbers of a show spoken for by discs not saved yet: being read or saved, or waiting for
+    /// review (except <paramref name="except"/>). Saved ones are read from the library folder.
+    /// </summary>
+    internal IReadOnlyList<TakenSpecial> TakenSpecials(string series, ReviewItemViewModel? except = null)
+    {
+        var name = series.Trim();
+        var inQueue = _services.RipQueue.Jobs
+            .Where(j => j.State is not (RipJobState.Failed or RipJobState.Cancelled))
+            .SelectMany(j => j.Titles.SelectMany(t => t.AllTargets))
+            .Where(p => Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(p))) is { } show
+                        && (show.Equals(name, StringComparison.OrdinalIgnoreCase) || show.StartsWith(name + " (", StringComparison.OrdinalIgnoreCase) || show.StartsWith(name + " [", StringComparison.OrdinalIgnoreCase)))
+            .Select(SpecialNumbers.FromPath).OfType<TakenSpecial>();
+        var held = Inbox.Where(i => i != except && i.IsTv && string.Equals(i.SeriesTitle.Trim(), name, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(i => i.Episodes.Select(r => r.ToSlot()))
+            .Where(slot => slot is { IsSpecial: true })
+            .Select(slot => new TakenSpecial(slot!.Episode, slot.Title));
+        return inQueue.Concat(held).ToList();
+    }
+
+    /// <summary>The Season 00 numbers already saved for a show, in its library folders.</summary>
+    internal IReadOnlyList<TakenSpecial> SavedSpecials(SeriesName series)
+    {
+        var s = _services.Settings;
+        return SpecialNumbers.InFolders(SpecialNumbers.FolderOf(s.ShowsRoot, series),
+            s.RipOutput == RipOutput.Both ? SpecialNumbers.FolderOf(s.EffectiveShowsLosslessRoot, series) : null);
     }
 
     private static int? ParseInt(string? s) =>

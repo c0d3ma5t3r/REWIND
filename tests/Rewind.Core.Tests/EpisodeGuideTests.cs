@@ -81,8 +81,46 @@ public class EpisodeGuideTests : IDisposable
         Assert.Equal((2, 4), (plan.NextSeason, plan.NextEpisode));
         Assert.Equal(5, plan.Job.Titles.Count);
         Assert.True(plan.Job.Automatic);
-        Assert.Contains(plan.Job.Titles, t => t.TargetPath.EndsWith("Season 00/TheChristmasInvasionS00E02.mkv", StringComparison.Ordinal));
+        Assert.Contains(plan.Job.Titles, t => t.TargetPath.EndsWith("Season 00/TheChristmasInvasionS00E01.mkv", StringComparison.Ordinal));
         Assert.NotNull(plan.Job.Titles.Single(t => t.TargetPath.Contains("Season 00", StringComparison.Ordinal)).Sidecars);
+    }
+
+    [Fact]
+    public void Specials_are_numbered_in_the_order_they_reach_the_library()
+    {
+        static EpisodeMatch Special(int tvmazeNumber, string title) => new(new EpisodeSlot(0, tvmazeNumber, title, AirsBeforeSeason: 3), Min(60), true);
+        var disc = new List<EpisodeMatch> { new(new EpisodeSlot(2, 13, "Doomsday"), Min(45), true), Special(3, "The Runaway Bride") };
+
+        // Nothing saved yet: the first special is S00E01, whatever TVmaze's count (Born Again, a minisode, was 1).
+        Assert.Equal(["S02E13", "S00E01"], SpecialNumbers.Renumber(disc, []).Select(m => m.Slot.Code));
+
+        // One saved and one waiting for review: the next is S00E03.
+        Assert.Equal("S00E03", SpecialNumbers.Renumber(disc,
+            [SpecialNumbers.FromPath("/s/Doctor Who (2005)/Season 00/TheChristmasInvasionS00E01.mkv")!, new TakenSpecial(2, "Voyage of the Damned")])[1].Slot.Code);
+
+        // Saved before under its title, in either naming style: it keeps its number.
+        Assert.Equal("S00E07", SpecialNumbers.Renumber(disc,
+            [SpecialNumbers.FromPath("/s/Doctor Who (2005)/Season 00/Doctor Who S00E07 The Runaway Bride.mkv")!, new TakenSpecial(9, "A Christmas Carol")])[1].Slot.Code);
+    }
+
+    [Fact]
+    public void Batch_numbers_specials_after_those_in_the_library_folder()
+    {
+        var root = Directory.CreateTempSubdirectory("rewind-specials").FullName;
+        try
+        {
+            var series = new Rewind.Core.Naming.SeriesName("Doctor Who", 2005);
+            Directory.CreateDirectory(SpecialNumbers.FolderOf(root, series));
+            File.WriteAllText(Path.Combine(SpecialNumbers.FolderOf(root, series), "AChristmasCarolS00E04.mkv"), "");
+            var disc = Rewind.Core.Ripping.MakeMkv.MakeMkvInfoParser.Parse(FakeProcessRunner.Fixture("makemkv-info-dvd-tv-span.txt"));
+
+            var plan = BatchPlanner.PlanTv("/dev/sr0", disc, root, new BatchShow(series, 1, 13, DoctorWho()))!;
+
+            var special = plan.Job.Titles.Single(t => t.TargetPath.Contains("Season 00", StringComparison.Ordinal));
+            Assert.EndsWith("TheChristmasInvasionS00E05.mkv", special.TargetPath, StringComparison.Ordinal);
+            Assert.Contains("<episode>5</episode>", special.Sidecars!.Values.Single().Content, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(root, true); }
     }
 
     [Fact]

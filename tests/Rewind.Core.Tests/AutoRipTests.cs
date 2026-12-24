@@ -47,7 +47,7 @@ public class AutoRipTests
 
         Assert.True(plan.Job!.HoldForReview);
         var notes = ReviewNotes.FromJson(plan.Job.ReviewData)!;
-        Assert.Equal(["S01E13", "S00E02", "S02E01", "S02E02", "S02E03"], notes.Episodes.Select(e => e.Code));
+        Assert.Equal(["S01E13", "S00E01", "S02E01", "S02E02", "S02E03"], notes.Episodes.Select(e => e.Code));
         var replanned = RipPlanner.Plan(notes.ToRequest(plan.Job.Titles.Select(t => t.Title).ToList()));
         Assert.Equal(5, replanned.Count);
     }
