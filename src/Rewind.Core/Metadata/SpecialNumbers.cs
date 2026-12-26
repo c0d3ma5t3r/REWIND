@@ -70,6 +70,10 @@ public static partial class SpecialNumbers
     public static string FolderOf(string root, SeriesName series) =>
         Path.Combine(root, JellyfinNamer.SeriesFolderName(series), JellyfinNamer.SeasonFolder(0));
 
+    /// <summary>Whether a special with this title is already in the library or on its way there.</summary>
+    public static bool IsTaken(string? title, IReadOnlyList<TakenSpecial>? taken) =>
+        title is not null && taken is not null && NumberOf(title, taken) is not null;
+
     private static int? NumberOf(string title, IEnumerable<TakenSpecial> used)
     {
         var compact = Squash(title);

@@ -61,12 +61,13 @@ public static class BatchPlanner
         var lengths = split is { } n
             ? Enumerable.Repeat(titles[0].Duration / n, n).ToList()
             : titles.Select(t => t.Duration).ToList();
-        var matches = show.Guide?.Assign(show.Season, show.NextEpisode, lengths)
+        var takenSpecials = (show.TakenSpecials ?? []).Concat(Metadata.SpecialNumbers.InFolders(
+            Metadata.SpecialNumbers.FolderOf(showsRoot, show.Series),
+            output == Transcode.RipOutput.Both ? Metadata.SpecialNumbers.FolderOf(losslessRoot ?? OutputPlan.DefaultLosslessRoot(showsRoot), show.Series) : null)).ToList();
+        var matches = show.Guide?.Assign(show.Season, show.NextEpisode, lengths, takenSpecials)
                       ?? Metadata.EpisodeGuide.Sequential(show.Season, show.NextEpisode, lengths);
         // Specials count up from those already in the library (and on discs on their way), not TVmaze's list.
-        matches = Metadata.SpecialNumbers.Renumber(matches, (show.TakenSpecials ?? []).Concat(Metadata.SpecialNumbers.InFolders(
-            Metadata.SpecialNumbers.FolderOf(showsRoot, show.Series),
-            output == Transcode.RipOutput.Both ? Metadata.SpecialNumbers.FolderOf(losslessRoot ?? OutputPlan.DefaultLosslessRoot(showsRoot), show.Series) : null)));
+        matches = Metadata.SpecialNumbers.Renumber(matches, takenSpecials);
 
         var plan = RipPlanner.Plan(new RipRequest
         {

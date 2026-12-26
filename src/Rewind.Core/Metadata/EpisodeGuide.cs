@@ -79,15 +79,21 @@ public sealed class EpisodeGuide
     /// when the title is about its length (a short special, such as a 7-minute mini-episode, is usually an
     /// extra rather than a title of its own), so a disc moves from S01E13 past it to S02E01.
     /// Past the guide's end, numbering goes on in the last season.
+    /// A special that aired before the first regular episode is passed over when it is in
+    /// <paramref name="taken"/>: an earlier disc had it, so a title of its length is the season's long opener
+    /// (The Day of the Doctor and Deep Breath, which follows it, both run 77 minutes).
     /// </summary>
-    public IReadOnlyList<EpisodeMatch> Assign(int season, int episode, IReadOnlyList<TimeSpan> lengths)
+    public IReadOnlyList<EpisodeMatch> Assign(int season, int episode, IReadOnlyList<TimeSpan> lengths,
+        IReadOnlyList<TakenSpecial>? taken = null)
     {
         var result = new List<EpisodeMatch>();
         var i = StartIndex(season, episode);
         if (i < 0) return Sequential(season, episode, lengths, this);
         foreach (var length in lengths)
         {
-            while (i < Slots.Count && Slots[i].IsSpecial && !FitsSpecial(Slots[i].Runtime, length)) i++;
+            var leadIn = result.All(r => r.Slot.IsSpecial);
+            while (i < Slots.Count && Slots[i].IsSpecial
+                   && (!FitsSpecial(Slots[i].Runtime, length) || (leadIn && SpecialNumbers.IsTaken(Slots[i].Title, taken)))) i++;
             if (i >= Slots.Count)
             {
                 var last = result.LastOrDefault()?.Slot ?? Slots[^1];

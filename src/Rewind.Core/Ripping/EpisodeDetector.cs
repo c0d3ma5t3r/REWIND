@@ -28,7 +28,8 @@ public sealed record EpisodeGuess(
 /// Finds the episodes on a TV disc. Most DVDs keep each episode in its own title, plus a "play all"
 /// title that strings them together; some have only the long title. Episodes are the titles of
 /// similar length, in disc order; a title as long as several others together is "play all" and is
-/// left out. A disc whose only long title has many chapters is offered for splitting at chapters.
+/// left out. A feature-length episode is much longer than the rest, so it is kept when "play all" is
+/// exactly as long as the episodes with it. A disc whose only long title has many chapters is offered for splitting at chapters.
 /// </summary>
 public static class EpisodeDetector
 {
@@ -53,7 +54,13 @@ public static class EpisodeDetector
         {
             var median = Median(rest.Select(t => t.Duration.TotalSeconds));
             var episodes = rest.Where(t => t.Duration.TotalSeconds >= median * 0.6 && t.Duration.TotalSeconds <= median * 1.6).ToList();
-            if (episodes.Count >= 2) return new EpisodeGuess(EpisodeLayout.SeparateTitles, episodes, playAll, 0);
+            if (episodes.Count >= 2)
+            {
+                var longer = distinct.Where(t => t.Duration.TotalSeconds > median * 1.6).ToList();
+                var featureLength = FeatureLengthEpisodes(episodes, longer);
+                return new EpisodeGuess(EpisodeLayout.SeparateTitles,
+                    episodes.Concat(featureLength).OrderBy(t => t.Id).ToList(), playAll.Except(featureLength).ToList(), 0);
+            }
         }
 
         // One long title holding everything: split it at chapters.
@@ -62,6 +69,27 @@ public static class EpisodeDetector
             return new EpisodeGuess(EpisodeLayout.OneTitle, [only], [], SuggestSplit(only));
 
         return EpisodeGuess.Nothing;
+    }
+
+    /// <summary>
+    /// The titles too long to pass as episodes that "play all" shows are episodes: its length is that of the
+    /// usual episodes and these together, to within a second a title. Doctor Who series 8 opens with a 1:16:43
+    /// episode among 47-minute ones. Empty when the usual episodes already fill "play all", or nothing adds up.
+    /// </summary>
+    private static IReadOnlyList<TitleInfo> FeatureLengthEpisodes(IReadOnlyList<TitleInfo> episodes, IReadOnlyList<TitleInfo> longer)
+    {
+        if (longer.Count < 2) return [];
+        var playAll = longer.MaxBy(t => t.Duration)!;
+        var candidates = longer.Where(t => t != playAll).Take(8).ToList();
+        var usual = episodes.Sum(t => t.Duration.TotalSeconds);
+        // Every combination of the few candidates, starting with none of them.
+        for (var mask = 0; mask < 1 << candidates.Count; mask++)
+        {
+            var chosen = candidates.Where((_, i) => (mask & (1 << i)) != 0).ToList();
+            var sum = usual + chosen.Sum(t => t.Duration.TotalSeconds);
+            if (Math.Abs(sum - playAll.Duration.TotalSeconds) <= episodes.Count + chosen.Count) return chosen;
+        }
+        return [];
     }
 
     /// <summary>True when the title is as long as two or more of the other titles together (±3%).</summary>

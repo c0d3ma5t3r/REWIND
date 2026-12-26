@@ -87,6 +87,39 @@ public class EpisodeTests : IDisposable
         Assert.Equal([0], guess.PlayAll.Select(t => t.Id));
     }
 
+    private static TitleInfo Hms(int id, string length) =>
+        new(id, null, TimeSpan.Parse(length, System.Globalization.CultureInfo.InvariantCulture), 1000 + id, 6, null, null, []);
+
+    [Fact]
+    public void A_feature_length_episode_is_kept_when_play_all_includes_it()
+    {
+        // Doctor Who series 8, disc 1 (DR_WHO_COMPLETE_SERIES_2018_D23): title 0 is Deep Breath.
+        var guess = EpisodeDetector.Detect(
+            [Hms(0, "1:16:43"), Hms(1, "0:47:07"), Hms(2, "0:46:34"), Hms(3, "0:48:07"), Hms(4, "3:38:31")]);
+
+        Assert.Equal([0, 1, 2, 3], guess.Episodes.Select(t => t.Id));
+        Assert.Equal([4], guess.PlayAll.Select(t => t.Id));
+        Assert.True(AutoRipPlanner.LooksLikeTv(guess));
+    }
+
+    [Fact]
+    public void An_episode_as_long_as_two_others_is_not_play_all()
+    {
+        var guess = EpisodeDetector.Detect([T(0, 90), T(1, 45), T(2, 45.5), T(3, 44.5), T(4, 225)]);
+
+        Assert.Equal([0, 1, 2, 3], guess.Episodes.Select(t => t.Id));
+        Assert.Equal([4], guess.PlayAll.Select(t => t.Id));
+    }
+
+    [Fact]
+    public void A_long_extra_that_play_all_leaves_out_is_not_an_episode()
+    {
+        var guess = EpisodeDetector.Detect([T(0, 80), T(1, 45), T(2, 46), T(3, 44), T(4, 135)]);
+
+        Assert.Equal([1, 2, 3], guess.Episodes.Select(t => t.Id));
+        Assert.Equal([4], guess.PlayAll.Select(t => t.Id));
+    }
+
     [Fact]
     public void Scanned_tv_dvd_finds_its_four_episodes()
     {
