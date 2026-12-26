@@ -428,9 +428,7 @@ public sealed partial class RipViewModel : ViewModelBase
         if (key == _episodeKey) return;
         _episodeKey = key;
 
-        IReadOnlyList<TakenSpecial> taken = _guide is null || request.Series is not { } series ? []
-            : AutoRip.TakenSpecials(series.Title).Concat(SpecialNumbers.InFolders(SpecialNumbers.FolderOf(request.Root, series))).ToList();
-        var matches = _guide?.Assign(request.Season, request.FirstEpisode, lengths, taken)
+        var matches = _guide?.Assign(request.Season, request.FirstEpisode, lengths, exactStart: true)
                       ?? EpisodeGuide.Sequential(request.Season, request.FirstEpisode, lengths);
         _rebuildingRows = true;
         try

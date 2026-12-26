@@ -82,17 +82,20 @@ public sealed class EpisodeGuide
     /// A special that aired before the first regular episode is passed over when it is in
     /// <paramref name="taken"/>: an earlier disc had it, so a title of its length is the season's long opener
     /// (The Day of the Doctor and Deep Breath, which follows it, both run 77 minutes).
+    /// With <paramref name="exactStart"/>, for a start the user typed, the first title is that episode
+    /// whatever its length, and specials before it aren't considered.
     /// </summary>
     public IReadOnlyList<EpisodeMatch> Assign(int season, int episode, IReadOnlyList<TimeSpan> lengths,
-        IReadOnlyList<TakenSpecial>? taken = null)
+        IReadOnlyList<TakenSpecial>? taken = null, bool exactStart = false)
     {
         var result = new List<EpisodeMatch>();
-        var i = StartIndex(season, episode);
+        var i = exactStart && IndexOf(season, episode) is >= 0 and var typed ? typed : StartIndex(season, episode);
         if (i < 0) return Sequential(season, episode, lengths, this);
         foreach (var length in lengths)
         {
             var leadIn = result.All(r => r.Slot.IsSpecial);
-            while (i < Slots.Count && Slots[i].IsSpecial
+            var isTyped = exactStart && result.Count == 0 && Slots[i].Season == season && Slots[i].Episode == episode;
+            while (!isTyped && i < Slots.Count && Slots[i].IsSpecial
                    && (!FitsSpecial(Slots[i].Runtime, length) || (leadIn && SpecialNumbers.IsTaken(Slots[i].Title, taken)))) i++;
             if (i >= Slots.Count)
             {

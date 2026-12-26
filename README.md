@@ -67,6 +67,7 @@ A disc is marked for a look when:
 | What can go wrong | What REWIND does |
 | --- | --- |
 | An episode's length doesn't match TVmaze | Names the episode and both lengths |
+| The first title is as long as a special that aired just before (or a long season opener) | Suggests the special, and names the episode it could be |
 | No TVmaze match | Numbers the episodes in order, without titles |
 | The disc label names another season ("…_S2_…") | Says so |
 | The disc label doesn't look like the series (another show mid-run) | Says so, and doesn't move **Next episode** on |
@@ -140,6 +141,7 @@ Shows/Dr Who [imdbid-tt12345]/Season 01/TheEndoftheWorldS01E02.mkv
 - **Discs that cross seasons:** every episode has its own season and episode number. Set the first
   one (say season 1, episode 13) and, after **Look up titles**, the rest follow TVmaze's
   airing order: into the next season, and through a special when a title is the special's length.
+  The first title is always the season and episode you typed.
   A title whose length is far from TVmaze's runtime is flagged. Every number and title can be edited.
 
   ![A disc that runs from series 1 into series 2](docs/screenshots/tv-span.png)
