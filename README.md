@@ -27,6 +27,7 @@ a rip would skip crossed out.
 | 4. Play: Player screen controlling mpv over IPC (discs and files), Library with ffprobe | Done |
 | 5. Updates and keys: version checks with changelogs, beta key countdown, KEYDB.cfg status | Done |
 | TV episodes: one MKV per episode, episode titles from TVmaze, split one long title at chapters | Done |
+| Episode check: compare each disc's subtitles with known ones before saving | Done |
 | 6. Transcode: save lossless, a smaller HEVC copy, or both | Done |
 | 7. Burn, 8. Embedded video, 9. 4K UHD | Planned |
 
@@ -82,8 +83,8 @@ the TV discs after it on the list, and the next disc to be inserted, are numbere
 the series clears its year and IMDb id, so an id is never carried over to another show.
 
 **Save clear matches automatically** (off by default) saves any disc with nothing marked straight away,
-so only the marked ones wait. A wrong order between episodes of the same length can't be seen from the
-disc, so leave it off until you trust the matching for a set.
+so only the marked ones wait. A wrong order between episodes of the same length can't be seen from their
+lengths; the [episode check](#episode-check) sees it, so set that up before turning this on.
 
 Turn auto-rip off to choose titles and names for each disc yourself, as before.
 
@@ -159,6 +160,43 @@ Shows/Dr Who [imdbid-tt12345]/Season 01/TheEndoftheWorldS01E02.mkv
   the drive. Splitting and saving each episode run in the background while the drive reads the next
   one, and several drives still rip in parallel.
 
+## Episode check
+
+![Three episodes confirmed by their subtitles and one that is another episode](docs/screenshots/episode-check.png)
+
+A disc doesn't say which episodes are on it, but its subtitles hold their dialogue. After a TV disc is
+read, by auto-rip or by hand, REWIND reads each episode's English subtitles and compares the wording with
+that episode's subtitles on [OpenSubtitles](https://www.opensubtitles.com/). The disc shows
+**Checking subtitles** meanwhile, and the drive carries on with the next one. Each episode is then:
+
+| Shown | Meaning |
+| --- | --- |
+| Confirmed by subtitles | The dialogue is that episode's. |
+| The subtitles are from S01E05 … | It is another episode. The disc waits under **Check names**; **Use matched episodes** corrects the numbers and titles. |
+| The subtitles don't match this episode | It is neither the suggested episode nor one REWIND could find near it. The disc waits. |
+| A note that it couldn't be compared | No English subtitles on the disc, none known for the episode, no downloads left today, or no network. It counts as not checked, and the disc is saved or held as it would be without the check. |
+
+When every episode on a disc is confirmed, its length warnings no longer hold it: with **Save clear matches
+automatically** on, it is saved. A disc ripped by hand is saved after the check unless something doesn't match.
+**Check subtitles** runs the check again.
+
+To set it up (without a key, nothing is checked):
+
+1. Make a free account on opensubtitles.com and create an API key (a "consumer") there;
+   **Settings › Episode check › Get a key** opens the page.
+2. Paste the key in **Settings › Episode check** and press **Save and test**.
+3. Optional: add the account's user name and password. Signed in, a free account gets about 20 downloads a
+   day instead of 5. Each episode is downloaded once and kept in `~/.cache/rewind/subtitles`. A disc
+   with a mismatch uses up to 6 more to look at the episodes around it.
+
+The key and password are kept unencrypted in `~/.config/rewind/opensubtitles.json`, which only your user
+can read, so use a password you use nowhere else. Only the series' IMDb id or name, the episode's
+number and its title are sent; the disc's subtitles stay on your computer.
+
+DVD and Blu-ray subtitles are pictures. REWIND decodes them itself and reads the text with
+[Tesseract](https://github.com/tesseract-ocr/tesseract), which the AppImage includes. The match counts shared
+three-word runs and ignores timing, so a few misread words don't matter.
+
 ## Lossless, smaller, or both
 
 ![Rip screen with the three save choices](docs/screenshots/rip-output.png)
@@ -205,7 +243,7 @@ with **Update keys** to check both straight away.
 
 ## Install
 
-REWIND is an AppImage, with makemkvcon and mpv inside. There are two ways to get it. The commands are
+REWIND is an AppImage, with makemkvcon, mpv and the other tools it uses inside. There are two ways to get it. The commands are
 for Ubuntu 24.04 or newer and Debian 13 or newer. Either way, REWIND keeps the MakeMKV beta key and the
 English KEYDB.cfg current by itself.
 
@@ -254,7 +292,7 @@ One run undoes `install-appimage.sh`, in three steps that can also be run alone
 
 - **`app`:** the installed `~/.local/bin/rewind` (only if it really is an AppImage), REWIND's own
   app-menu entry and icon, and the makemkvcon/mpv from `packaging/build.sh tools`. `--purge` also
-  deletes the settings in `~/.config/rewind`. MakeMKV's files in `~/.MakeMKV` (beta key, KEYDB.cfg)
+  deletes the settings in `~/.config/rewind` and the subtitles in `~/.cache/rewind`. MakeMKV's files in `~/.MakeMKV` (beta key, KEYDB.cfg)
   are shared with MakeMKV and are kept.
 - **`build`:** build output in the clone: `out/`, `bin/`, `obj/`.
 - **`deps`:** the build packages, and only the ones REWIND's installs added: the list
@@ -265,7 +303,7 @@ One run undoes `install-appimage.sh`, in three steps that can also be run alone
   - system packages (essential, required or important priority, udev, systemd), FUSE (every AppImage
     needs it to start), the desktop portals and p11-kit;
   - `flatpak`, while any Flatpak app is installed;
-  - the .NET SDK, mpv, MKVToolNix and ffmpeg, unless you answer yes to their own question (you may use them yourself).
+  - the .NET SDK, mpv, MKVToolNix, ffmpeg and Tesseract, unless you answer yes to their own question (you may use them yourself).
 
   Before removing anything it asks apt for a dry run (`apt-get -s remove`); if apt would remove even
   one package beyond the list, it stops and removes nothing. It never runs `apt autoremove`.
@@ -307,7 +345,7 @@ dotnet test --solution REWIND.slnx
 tools/fake-drives/run.sh                      # fake drives and makemkvcon, no hardware. REWIND_FAKE_TWO_DISCS=1: two discs
 ```
 
-Under `dotnet run`, REWIND uses `makemkvcon`, `mpv` and `mkvmerge` from your PATH (or the paths set in Settings).
+Under `dotnet run`, REWIND uses `makemkvcon`, `mpv`, `mkvmerge`, `mkvextract` and `tesseract` from your PATH (or the paths set in Settings).
 Your distribution's mpv works for files and DVDs; Blu-ray playback needs mpv with libbluray plus
 MakeMKV's libmmbd, which `build.sh tools mpv` provides. The packaging scripts:
 
@@ -319,7 +357,7 @@ MakeMKV's libmmbd, which `build.sh tools mpv` provides. The packaging scripts:
 | `packaging/publish.sh` | Builds the app as a self-contained linux-x64 program in `out/publish` (no .NET needed to run it). |
 | `packaging/makemkv/build.sh` | Downloads MakeMKV from makemkv.com, checks it against `makemkv/versions.env`, and builds it. See `makemkv/README.md` for the license. |
 | `packaging/mpv/build.sh` | Builds mpv 0.42.0, libbluray 1.5.1, libdvdcss and libplacebo from pinned tags (`mpv/versions.env`). |
-| `packaging/build-appimage.sh <version>` | Packs out/publish, MakeMKV, mpv and MKVToolNix (mkvmerge, mkvextract) into `out/REWIND-<version>-x86_64.AppImage`. Downloads appimagetool once. |
+| `packaging/build-appimage.sh <version>` | Packs out/publish, MakeMKV, mpv, MKVToolNix (mkvmerge, mkvextract) and Tesseract into `out/REWIND-<version>-x86_64.AppImage`. Downloads appimagetool once. |
 | `uninstall-appimage.sh` | Removes the installed app, build output and build packages (see Uninstall). |
 
 ## Releases
@@ -343,6 +381,8 @@ src/Rewind.Core          services, no UI
   Naming/                JellyfinNamer: movies, editions, IMDb ids, extras, episodes, Season 00
   Metadata/              TvMazeClient (episodes by series name or IMDb id), EpisodeGuide (airing
                          order with specials; matches disc titles by length)
+  Subtitles/             VobSubFile and PgsFile (subtitle pictures), DiscSubtitleReader (mkvextract, tesseract),
+                         OpenSubtitlesClient, DialogueMatcher, EpisodeChecker
   Playback/              MpvIpcClient (JSON IPC over a Unix socket), MpvPlayer (start, observe, control)
   Library/               LibraryScanner (Jellyfin layout), MediaProbe (ffprobe JSON)
   Updates/               PinnedVersions, release sources and parsers, UpdateChecker

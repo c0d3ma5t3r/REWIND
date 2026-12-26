@@ -36,7 +36,8 @@
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="24" RowSpacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="rip:ProgressEpisode">
-              <Grid ColumnDefinitions="Auto,*">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <c:Icon Grid.Column="2" Width="16" Height="16" Foreground="{DynamicResource OkBrush}" Data="{x:Static c:Icons.Check}" IsVisible="{Binding Confirmed}" ToolTip.Tip="Confirmed by subtitles" AutomationProperties.Name="Confirmed by subtitles" />
                 <TextBlock Classes="mono muted" Text="{Binding Code}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
               </Grid>

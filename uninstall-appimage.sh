@@ -10,7 +10,7 @@
 #   app    The installed REWIND (~/.local/bin/rewind, removed only if it really is an AppImage) and its
 #          app-menu entry and icon (only the entry REWIND wrote), the makemkvcon/mpv that
 #          "packaging/build.sh tools" put in ~/.local, and a REWIND Flatpak from an older version.
-#          --purge also deletes REWIND's settings (~/.config/rewind). MakeMKV's own files
+#          --purge also deletes REWIND's settings (~/.config/rewind) and downloads (~/.cache/rewind). MakeMKV's own files
 #          (~/.MakeMKV: beta key, KEYDB.cfg) are shared with MakeMKV and are kept.
 #   build  Build output (out/, bin/, obj/), and the Flatpak build cache and SDK an older version of
 #          REWIND's build installed.
@@ -20,7 +20,7 @@
 #          (or another installer) asked apt for by name; dependencies marked manual since; anything an
 #          installed package outside the list depends on or recommends; system packages (essential,
 #          required, important, udev, systemd); FUSE (other AppImages need it), the desktop portals and
-#          p11-kit; flatpak while Flatpak apps are installed; the .NET SDK, mpv, MKVToolNix and ffmpeg unless you answer
+#          p11-kit; flatpak while Flatpak apps are installed; the .NET SDK, mpv, MKVToolNix, ffmpeg and Tesseract unless you answer
 #          yes to their own question. A dry run (apt-get -s) must show apt removing
 #          nothing beyond the list, or nothing is removed. It never runs apt autoremove.
 set -euo pipefail
@@ -185,9 +185,9 @@ remove_deps() {
   mv "$work/next" "$work/set"
   while read -r p; do keep+=("$p"); done < "$work/used"
 
-  # 3. Tools you may use yourself (the .NET SDK for other projects, mpv as a player, MKVToolNix, ffmpeg): ask about them on
+  # 3. Tools you may use yourself (the .NET SDK for other projects, mpv as a player, MKVToolNix, ffmpeg, Tesseract): ask about them on
   #    their own, default keep. What they need then stays too.
-  local tools_re='^(dotnet-sdk-[0-9.]+|mpv|mkvtoolnix|ffmpeg)$' tools
+  local tools_re='^(dotnet-sdk-[0-9.]+|mpv|mkvtoolnix|ffmpeg|tesseract-ocr|tesseract-ocr-eng)$' tools
   tools="$(grep -E "$tools_re" "$work/set" | tr '\n' ' ' || true)"
   if [ -n "$tools" ]; then
     if [ "$yes" = 1 ] || [ "$dry_run" = 1 ] || ! confirm "Also remove ${tools% }, if you don't use them for anything else?"; then
@@ -287,6 +287,9 @@ remove_app() {
 
   if [ "$purge" = 1 ] && [ -d "${XDG_CONFIG_HOME:-$HOME/.config}/rewind" ]; then
     confirm "Delete REWIND's settings in ${XDG_CONFIG_HOME:-$HOME/.config}/rewind?" && rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/rewind"
+  fi
+  if [ "$purge" = 1 ] && [ -d "${XDG_CACHE_HOME:-$HOME/.cache}/rewind" ]; then
+    confirm "Delete REWIND's cache (downloaded subtitles) in ${XDG_CACHE_HOME:-$HOME/.cache}/rewind?" && rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/rewind"
   fi
   echo "A downloaded AppImage is one file: delete REWIND-<version>-x86_64.AppImage wherever you saved it."
 }

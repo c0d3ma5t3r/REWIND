@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs the bundled Tesseract (reads picture subtitles) with its bundled libraries and English data.
+dir="$(dirname "$(readlink -f "$0")")/.."
+export TESSDATA_PREFIX="$dir/tessdata"
+LD_LIBRARY_PATH="$dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" exec "$dir/bin/tesseract" "$@"

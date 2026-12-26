@@ -7,6 +7,7 @@ using Rewind.Core.Discs;
 using Rewind.Core.Metadata;
 using Rewind.Core.Naming;
 using Rewind.Core.Ripping;
+using Rewind.Core.Subtitles;
 
 namespace Rewind.App.ViewModels;
 
@@ -20,6 +21,10 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
     private readonly AutoRipViewModel _owner;
     private ReviewNotes _notes;
     private bool _rebuilding;
+    private CancellationTokenSource? _checking;
+
+    /// <summary>Something was changed by hand, so the disc is not saved unasked.</summary>
+    private bool _edited;
 
     public ReviewItemViewModel(AppServices services, AutoRipViewModel owner, RipJob job, ReviewNotes notes)
     {
@@ -40,6 +45,8 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
         BuildRows(notes.Episodes, notes.LengthMatches);
         _rebuilding = false;
         UpdatePreview();
+        // Not checked yet, also when REWIND was closed during the check.
+        if (notes is { CheckSubtitles: true, SubtitleChecks.Count: 0 }) _ = CheckSubtitlesAsync(saveAfter: true);
     }
 
     public RipJob Job { get; }
@@ -51,9 +58,22 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
 
     public string ReadText => Job.Device + (Job.DiscDoneAt is { } at ? $" · read {at.LocalDateTime:MMM d, HH:mm}" : "");
 
-    public IReadOnlyList<string> Flags => _notes.Flags;
+    /// <summary>Why the disc needs a look. Subtitles that confirm every episode settle all but a doubt about the show.</summary>
+    public IReadOnlyList<string> Flags => IsTv && !_notes.ShowInDoubt && Episodes.Count > 0 && Episodes.All(e => e.IsConfirmed) ? [] : _notes.Flags;
 
-    public bool HasFlags => _notes.Flags.Count > 0;
+    public bool HasFlags => Flags.Count > 0;
+
+    /// <summary>What the subtitle check is doing, or why it could not check some episodes.</summary>
+    [ObservableProperty] public partial string? CheckNote { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCheck))]
+    public partial bool IsChecking { get; set; }
+
+    public bool CanCheck => IsTv && !IsChecking && _services.Account.HasKey && Episodes.Count > 0;
+
+    /// <summary>The subtitles name other episodes than some rows do.</summary>
+    public bool CanUseMatches => IsTv && Episodes.Any(e => e.IsMismatch && e.Check?.Match is not null);
 
     public string? LeftOut => _notes.LeftOut.Count == 0 ? null : "Not read: " + string.Join("; ", _notes.LeftOut);
 
@@ -89,11 +109,13 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
         switch (e.PropertyName)
         {
             case nameof(IsTv):
+                _edited = true;
                 if (IsTv && Episodes.Count == 0 && CanBeTv) Renumber(_owner.NextSeasonValue, _owner.NextEpisodeValue, _owner.GuideFor(SeriesTitle));
                 UpdatePreview();
                 break;
             case nameof(MovieTitle) or nameof(MovieYear) or nameof(MovieImdbId)
                 or nameof(SeriesTitle) or nameof(SeriesYear) or nameof(SeriesImdbId):
+                _edited = true;
                 UpdatePreview();
                 break;
         }
@@ -109,13 +131,109 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
     public void Renumber(int season, int episode, EpisodeGuide? guide)
     {
         var lengths = EpisodeLengths();
-        var series = new SeriesName(SeriesTitle.Trim(), int.TryParse(SeriesYear, NumberStyles.Integer, CultureInfo.InvariantCulture, out var year) ? year : null,
-            AutoRipViewModel.ImdbIdOrNull(SeriesImdbId));
-        var taken = _owner.TakenSpecials(SeriesTitle, except: this).Concat(_owner.SavedSpecials(series)).ToList();
+        var taken = TakenSpecials();
         var matches = guide?.Assign(season, episode, lengths, taken) ?? EpisodeGuide.Sequential(season, episode, lengths);
         // Specials count up from the library's Season 00 and other discs on their way, not TVmaze's list.
         matches = SpecialNumbers.Renumber(matches, taken);
         BuildRows(matches.Select(m => m.Slot).ToList(), matches.Select(m => m.LengthMatches).ToList());
+        UpdatePreview();
+    }
+
+    private SeriesName Series() => new(SeriesTitle.Trim(), ParseInt(SeriesYear), AutoRipViewModel.ImdbIdOrNull(SeriesImdbId));
+
+    private List<TakenSpecial> TakenSpecials() =>
+        _owner.TakenSpecials(SeriesTitle, except: this).Concat(_owner.SavedSpecials(Series())).ToList();
+
+    [RelayCommand]
+    private Task CheckSubtitles() => CheckSubtitlesAsync(saveAfter: false);
+
+    /// <summary>
+    /// Compares the read files' subtitles with known ones, marks each episode, and saves the disc if it was
+    /// only waiting for this. One disc at a time, in the background; the drive reads on meanwhile.
+    /// </summary>
+    private async Task CheckSubtitlesAsync(bool saveAfter)
+    {
+        if (IsChecking || !IsTv) return;
+        using var cancel = _checking = CancellationTokenSource.CreateLinkedTokenSource(_services.Closing);
+        IsChecking = true;
+        CheckNote = "Waiting to check the subtitles…";
+        _owner.CheckingChanged(this);
+        try
+        {
+            var checks = _services.Account.HasKey ? await CompareAsync(cancel.Token) : [];
+            cancel.Token.ThrowIfCancellationRequested();
+            _notes = _notes with { SubtitleChecks = checks };
+            // The same rows, now with their marks: anything typed meanwhile stays.
+            var slots = Episodes.Select(r => r.ToSlot()).ToList();
+            if (slots.All(s => s is not null)) BuildRows(slots.Select(s => s!).ToList(), _notes.LengthMatches);
+            CheckNote = NoteFor(checks);
+            UpdatePreview();
+            if (checks.Count > 0)
+                _owner.AddLog($"{DiscName}: {Episodes.Count(e => e.IsConfirmed)} of {Episodes.Count} episodes confirmed by subtitles"
+                              + (Episodes.Count(e => e.IsMismatch) is > 0 and var wrong ? $", {wrong} named wrong: check the names." : ".")
+                              + (CheckNote is { } note ? " " + note.Replace(Environment.NewLine, " ", StringComparison.Ordinal) : ""));
+        }
+        catch (OperationCanceledException)
+        {
+            // Saved, discarded, or REWIND is closing (then it is checked at the next start).
+            CheckNote = null;
+            saveAfter = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            CheckNote = $"Could not check the subtitles: {ex.Message}";
+        }
+        finally
+        {
+            _checking = null;
+            IsChecking = false;
+            _owner.CheckingChanged(this);
+        }
+        if (saveAfter && !_edited && Job.IsHeld && Current() is { CanSaveUnasked: true }) Save();
+    }
+
+    private async Task<IReadOnlyList<EpisodeCheck>> CompareAsync(CancellationToken ct)
+    {
+        await _owner.CheckSlot.WaitAsync(ct);
+        try
+        {
+            var slots = Episodes.Select(r => r.ToSlot()).OfType<EpisodeSlot>().ToList();
+            var paths = _notes.EpisodeTitleIds.Select(id => Job.HeldFiles.GetValueOrDefault(id)).OfType<string>().ToList();
+            if (slots.Count != Episodes.Count || paths.Count == 0) return [];
+            var split = _notes.SplitInto is >= 2 && paths.Count == 1;
+            if (!split && paths.Count != slots.Count) return [];
+            var files = split ? [new EpisodeFile(paths[0], slots)] : paths.Select((p, i) => new EpisodeFile(p, [slots[i]])).ToList();
+
+            var (series, guide) = await _owner.GuideAsync(Series(), ct);
+            var progress = new Progress<string>(step => { if (IsChecking) CheckNote = step + "…"; });
+            return await Task.Run(() => _services.EpisodeChecker.CheckAsync(series, guide, files, progress, ct), ct);
+        }
+        finally
+        {
+            _owner.CheckSlot.Release();
+        }
+    }
+
+    /// <summary>Why episodes could not be compared, once when it is the same for all.</summary>
+    private string? NoteFor(IReadOnlyList<EpisodeCheck> checks)
+    {
+        var notes = checks.Select((c, i) => (c.Note, Code: i < Episodes.Count ? Episodes[i].ToSlot()?.Code : null)).Where(n => n.Note is not null).ToList();
+        if (notes.Count == 0) return null;
+        return notes.Select(n => n.Note).Distinct().Count() == 1 && notes.Count == checks.Count
+            ? $"Not checked by subtitles. {notes[0].Note}"
+            : string.Join(Environment.NewLine, notes.Select(n => $"{n.Code} not checked. {n.Note}"));
+    }
+
+    /// <summary>Names the rows after the episodes their subtitles are from.</summary>
+    [RelayCommand]
+    private void UseMatches()
+    {
+        var lengths = EpisodeLengths();
+        var slots = Episodes.Select(r => r.IsMismatch && r.Check?.Match is { } m ? m : r.ToSlot()).ToList();
+        if (slots.Any(s => s is null)) return;
+        _edited = true;
+        var matches = SpecialNumbers.Renumber(slots.Select((s, i) => new EpisodeMatch(s!, i < lengths.Count ? lengths[i] : TimeSpan.Zero, null)).ToList(), TakenSpecials());
+        BuildRows(matches.Select(m => m.Slot).ToList(), []);
         UpdatePreview();
     }
 
@@ -139,7 +257,8 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
             {
                 var length = i < lengths.Count ? lengths[i] : TimeSpan.Zero;
                 var match = i < matches.Count ? matches[i] : null;
-                Episodes.Add(new EpisodeRowViewModel(new EpisodeMatch(slots[i], length, match), OnEpisodeEdited));
+                Episodes.Add(new EpisodeRowViewModel(new EpisodeMatch(slots[i], length, match), OnEpisodeEdited,
+                    i < _notes.SubtitleChecks.Count ? _notes.SubtitleChecks[i] : null));
             }
         }
         finally
@@ -151,6 +270,7 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
     private void OnEpisodeEdited()
     {
         if (_rebuilding) return;
+        _edited = true;
         UpdatePreview();
     }
 
@@ -190,6 +310,10 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
     {
         OutputPaths.Clear();
         Problem = null;
+        OnPropertyChanged(nameof(Flags));
+        OnPropertyChanged(nameof(HasFlags));
+        OnPropertyChanged(nameof(CanCheck));
+        OnPropertyChanged(nameof(CanUseMatches));
         if (Current() is not { } notes) return;
         var plan = Plan(notes);
         var shownFrom = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(notes.Root)) ?? notes.Root;
@@ -209,13 +333,16 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
             Problem = "Nothing to save: check the titles.";
             return;
         }
+        _owner.ShowProgress(Job, notes);
         var problems = _services.RipQueue.Approve(Job, notes.Root, plan);
         Problem = problems.Count > 0 ? string.Join(Environment.NewLine, problems) : null;
+        if (problems.Count == 0) _checking?.Cancel();
     }
 
     [RelayCommand]
     private void Discard()
     {
+        _checking?.Cancel();
         _services.RipQueue.Discard(Job);
         _owner.Forget(Job);
         _owner.AddLog($"Discarded {Job.DiscName}.");

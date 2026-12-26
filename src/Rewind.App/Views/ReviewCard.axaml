@@ -73,11 +73,17 @@
               <TextBox Grid.Column="4" MinWidth="0" Text="{Binding Name}" PlaceholderText="Optional" AutomationProperties.Name="Episode title" />
               <TextBlock Grid.Column="6" Classes="small muted" Text="{Binding Length}" VerticalAlignment="Center" HorizontalAlignment="Right" />
             </Grid>
+            <TextBlock Classes="small ok" Text="Confirmed by subtitles" IsVisible="{Binding IsConfirmed}" Margin="142,0,0,0" />
             <TextBlock Classes="small warn" Text="{Binding Warning}" IsVisible="{Binding HasWarning}" Margin="142,0,0,0" TextWrapping="Wrap" />
           </StackPanel>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+        <TextBlock Classes="small muted" Text="{Binding CheckNote}" TextWrapping="Wrap" IsVisible="{Binding CheckNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Use matched episodes" ToolTip.Tip="Name each episode after the one its subtitles are from" Command="{Binding UseMatchesCommand}" IsVisible="{Binding CanUseMatches}" />
+          <Button Content="Check subtitles" ToolTip.Tip="Compare the dialogue with known subtitles of each episode" Command="{Binding CheckSubtitlesCommand}" IsVisible="{Binding CanCheck}" />
+        </StackPanel>
       </StackPanel>
 
       <Border Classes="well" IsVisible="{Binding #ShowPaths.IsChecked}">

@@ -109,6 +109,36 @@
           </StackPanel>
         </Border>
       </TabItem>
+      <TabItem AutomationProperties.Name="Episode check">
+        <TabItem.Header><c:SectionHead Icon="{x:Static c:Icons.Subtitles}" Title="Episode check" Summary="{Binding SubtitlesSummary}" /></TabItem.Header>
+        <Border Classes="card" VerticalAlignment="Top">
+          <StackPanel Spacing="16">
+            <TextBlock Classes="h2" Text="Episode check" HorizontalAlignment="Left" />
+            <StackPanel Orientation="Horizontal" Spacing="8"><CheckBox IsChecked="{Binding CheckEpisodeSubtitles}" Content="Confirm episodes by their subtitles" /><c:InfoTip Text="After a TV disc is read, its English subtitles are compared with known ones from OpenSubtitles. A disc with a wrong name waits under Check names." /></StackPanel>
+            <StackPanel Spacing="5">
+              <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="OpenSubtitles API key" /><c:InfoTip Text="Free: make an account on opensubtitles.com, then a consumer under API consumers. Without a key nothing is checked." /></StackPanel>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Get a key" Command="{Binding OpenKeyPageCommand}" />
+                <TextBox Text="{Binding SubtitlesApiKey}" PasswordChar="•" AutomationProperties.Name="OpenSubtitles API key" />
+              </DockPanel>
+            </StackPanel>
+            <Grid ColumnDefinitions="*,16,*">
+              <StackPanel Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="User name" /><c:InfoTip Text="Signing in raises the free downloads from about 5 to 20 a day. Each episode is downloaded once and kept." /></StackPanel>
+                <TextBox Text="{Binding SubtitlesUser}" PlaceholderText="Optional" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="Password" /><c:InfoTip Text="Kept unencrypted in ~/.config/rewind/opensubtitles.json, which only you can read. Use a password you use nowhere else." /></StackPanel>
+                <TextBox Text="{Binding SubtitlesPassword}" PasswordChar="•" PlaceholderText="Optional" />
+              </StackPanel>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Content="Save and test" Command="{Binding TestSubtitlesCommand}" />
+              <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding SubtitlesTest}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </TabItem>
       <TabItem AutomationProperties.Name="Drives">
         <TabItem.Header><c:SectionHead Icon="{x:Static c:Icons.Drives}" Title="Drives" Summary="{Binding DrivesSummary}" /></TabItem.Header>
         <Border Classes="card" VerticalAlignment="Top">

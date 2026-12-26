@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Rewind.App.Services;
 using Rewind.Core.Keys;
 using Rewind.Core.Ripping;
+using Rewind.Core.Subtitles;
 
 namespace Rewind.App.ViewModels;
 
@@ -84,6 +85,46 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial string MakeMkvCacheMegabytes { get; set; } = string.Empty;
     [ObservableProperty] public partial string? Message { get; set; }
 
+    [ObservableProperty] public partial bool CheckEpisodeSubtitles { get; set; } = true;
+    [ObservableProperty] public partial string SubtitlesApiKey { get; set; } = string.Empty;
+    [ObservableProperty] public partial string SubtitlesUser { get; set; } = string.Empty;
+    [ObservableProperty] public partial string SubtitlesPassword { get; set; } = string.Empty;
+    [ObservableProperty] public partial string? SubtitlesTest { get; set; }
+
+    public string SubtitlesSummary => !CheckEpisodeSubtitles ? "Off"
+        : string.IsNullOrWhiteSpace(SubtitlesApiKey) ? "Needs an OpenSubtitles key" : "By subtitles";
+
+    private void SaveAccount()
+    {
+        _services.Settings.CheckEpisodeSubtitles = CheckEpisodeSubtitles;
+        _services.Account = new OpenSubtitlesAccount(SubtitlesApiKey.Trim(), SubtitlesUser.Trim(), SubtitlesPassword);
+        _services.Account.Save();
+    }
+
+    /// <summary>Saves this section alone and asks OpenSubtitles whether the key and login work.</summary>
+    [RelayCommand]
+    private async Task TestSubtitles()
+    {
+        SubtitlesTest = "Asking OpenSubtitles…";
+        try
+        {
+            SaveAccount();
+            _services.SaveSettings();
+            SubtitlesTest = await _services.OpenSubtitles.TestAsync(_services.Closing);
+        }
+        catch (SubtitleSourceException ex) { SubtitlesTest = ex.Message; }
+        catch (OperationCanceledException) { SubtitlesTest = null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SubtitlesTest = $"Could not save settings: {ex.Message}"; }
+    }
+
+    [RelayCommand]
+    private void OpenKeyPage()
+    {
+        if (_services.Runner.Resolve("xdg-open") is not { } open) return;
+        try { _services.Runner.StartDetached(new Rewind.Core.Processes.ProcessSpec(open, OpenSubtitlesClient.KeyUrl)); }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { SubtitlesTest = $"Open {OpenSubtitlesClient.KeyUrl} in a browser."; }
+    }
+
     /// <summary>What is set in each section now, under its name in the menu.</summary>
     public string FoldersSummary => $"{MoviesRoot}, {ShowsRoot}";
 
@@ -104,7 +145,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public string AdvancedSummary => $"{(string.IsNullOrWhiteSpace(MakeMkvConPath) && string.IsNullOrWhiteSpace(MpvPath) ? "Built-in tools" : "Own tools")}, notifications {(NotifyOnEject ? "on" : "off")}";
 
     private static readonly string[] Summaries =
-        [nameof(FoldersSummary), nameof(QualitySummary), nameof(TracksSummary), nameof(DrivesSummary), nameof(KeysSummary), nameof(AdvancedSummary)];
+        [nameof(FoldersSummary), nameof(QualitySummary), nameof(TracksSummary), nameof(SubtitlesSummary), nameof(DrivesSummary), nameof(KeysSummary), nameof(AdvancedSummary)];
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
@@ -217,6 +258,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         s.MakeMkvCacheMegabytes = cacheMb;
         try
         {
+            SaveAccount();
             _services.SaveSettings();
             Message = "Saved.";
             Saved?.Invoke();
@@ -303,6 +345,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
         EjectWhenDone = s.EjectWhenDone;
         MakeMkvNoScan = s.MakeMkvNoScan;
         MakeMkvCacheMegabytes = s.MakeMkvCacheMegabytes.ToString(CultureInfo.InvariantCulture);
+        CheckEpisodeSubtitles = s.CheckEpisodeSubtitles;
+        SubtitlesApiKey = _services.Account.ApiKey;
+        SubtitlesUser = _services.Account.UserName;
+        SubtitlesPassword = _services.Account.Password;
+        SubtitlesTest = null;
         Message = null;
     }
 

@@ -48,6 +48,29 @@ public class SessionProgressTests : IDisposable
     }
 
     [Fact]
+    public void Episodes_confirmed_by_subtitles_stay_confirmed_once_saved_under_those_numbers()
+    {
+        var root = Path.Combine(_dir, "Shows");
+        var show = Path.Combine(root, "Doctor Who (2005)", "Season 01");
+        var job = new RipJob("/dev/sr0", "DOCTOR_WHO_S1_D1", root, [new PlannedTitle(T(1), ""), new PlannedTitle(T(2), "")]);
+        var path = Path.Combine(_dir, "progress.json");
+        var progress = new SessionProgress(path);
+        progress.Update(job, "S01E01–S01E02",
+            [new("S01E01", "Rose") { Confirmed = true }, new("S01E02", "The End of the World") { Confirmed = true }]);
+
+        // The names are approved, with the second episode changed by hand.
+        job.Replan(root,
+        [
+            new PlannedTitle(T(1), Path.Combine(show, "RoseS01E01.mkv")),
+            new PlannedTitle(T(2), Path.Combine(show, "The Unquiet DeadS01E03.mkv")),
+        ]);
+        progress.Update(job);
+
+        var episodes = Assert.Single(new SessionProgress(path).All).Episodes!;
+        Assert.Equal([("S01E01", true), ("S01E03", false)], episodes.Select(e => (e.Code, e.Confirmed)));
+    }
+
+    [Fact]
     public void A_movie_goes_under_movies()
     {
         var root = Path.Combine(_dir, "Movies");

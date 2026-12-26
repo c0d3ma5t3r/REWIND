@@ -79,6 +79,17 @@ done
 cp /usr/share/doc/mkvtoolnix/copyright "$mk/licenses/"
 "$root/packaging/appimage/bundle-libs.sh" "$mk/lib" "$mk/bin/"*
 
+# Tesseract reads picture subtitles, to confirm episodes. It lives in usr/lib/tesseract with its libraries
+# and English data, from the tesseract-ocr packages (packaging/deps/apt.txt).
+ts="$appdir/usr/lib/tesseract"
+mkdir -p "$ts/bin" "$ts/lib" "$ts/wrap" "$ts/tessdata" "$ts/licenses"
+cp -L "$(command -v tesseract)" "$ts/bin/tesseract"
+tessdata="$(tesseract --list-langs 2>&1 | sed -n 's/.*"\(.*\)".*/\1/p')"
+cp -L "$tessdata/eng.traineddata" "$ts/tessdata/"
+cp /usr/share/doc/tesseract-ocr/copyright "$ts/licenses/"
+"$root/packaging/appimage/bundle-libs.sh" "$ts/lib" "$ts/bin/tesseract"
+install -m755 "$root/packaging/appimage/tesseract-wrapper" "$ts/wrap/tesseract"
+
 if [ "${REWIND_NO_HANDBRAKE:-}" != 1 ]; then
   # HandBrakeCLI (the smaller copies) lives in usr/lib/handbrake with its libraries, behind a wrapper.
   hb="$appdir/usr/lib/handbrake"

@@ -322,9 +322,45 @@ public sealed partial class RipViewModel : ViewModelBase
             return;
         }
         Problem = null;
-        if (Session.Disc is { } disc) AutoRip.Track(job, disc);
+        // Episodes are held until their subtitles are compared, then saved under these names unless one is wrong.
+        var notes = HeldForCheck();
+        if (notes is not null)
+            job = new RipJob(card.Device, Session.DiscName, Root, _plan.Select(p => new PlannedTitle(p.Title, string.Empty)).ToList())
+            {
+                HoldForReview = true,
+                ReviewData = notes.ToJson(),
+            };
+        if (Session.Disc is { } disc) AutoRip.Track(job, disc, notes);
         _services.RipQueue.Enqueue(job);
         Discs.ShowJob(job);
+    }
+
+    /// <summary>The names on this page as notes for the review list, when the episodes are to be checked by their subtitles.</summary>
+    private ReviewNotes? HeldForCheck()
+    {
+        var slots = Episodes.Select(r => r.ToSlot()).ToList();
+        if (!IsTv || !_services.ChecksEpisodes || slots.Count == 0 || slots.Any(s => s is null)) return null;
+        var s = _services.Settings;
+        return new ReviewNotes
+        {
+            Kind = LibraryKind.TvShow,
+            DiscLabel = Session.DiscName,
+            Source = Session.Disc?.Type ?? DiscType.BluRay,
+            MoviesRoot = s.MoviesRoot,
+            ShowsRoot = Root,
+            Output = Output,
+            MoviesLosslessRoot = s.EffectiveMoviesLosslessRoot,
+            ShowsLosslessRoot = LosslessRoot,
+            EpisodeStyle = s.EpisodeStyle,
+            SeriesTitle = SeriesTitle,
+            SeriesYear = ParseInt(SeriesYear),
+            SeriesImdbId = ImdbIdOrNull(SeriesImdbId),
+            EpisodeTitleIds = _plan.Select(p => p.Title.Id).ToList(),
+            SplitInto = _plan is [{ SplitTargets.Count: > 1 and var parts }] ? parts : null,
+            Episodes = slots.Select(x => x!).ToList(),
+            CheckSubtitles = true,
+            SaveAfterCheck = true,
+        };
     }
 
     private void OnTitlesChanged()
