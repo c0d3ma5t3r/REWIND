@@ -128,7 +128,8 @@ Shows/Dr Who [imdbid-tt12345]/Season 01/TheEndoftheWorldS01E02.mkv
 
 - **Finding episodes:** most TV DVDs keep each episode in its own title. REWIND checks the titles of
   similar length, in disc order, and leaves out the "play all" title (one as long as the episodes
-  together), menus, short extras and duplicate titles. **Detect episodes** runs it again.
+  together), menus, short extras and duplicate titles. A feature-length episode is kept when "play all"
+  is exactly as long as the episodes with it. **Detect episodes** runs it again.
 - **One long title:** some discs hold all the episodes in one title. Set **Episodes in this title**
   and REWIND rips it once, then splits it at the chapter marks nearest each equal share of the
   running time, with `mkvmerge` (MKVToolNix, inside the AppImage). Cuts fall on chapter marks, so

@@ -59,6 +59,26 @@ public class EpisodeGuideTests : IDisposable
     }
 
     [Fact]
+    public void A_long_season_opener_is_not_taken_for_a_special_already_saved()
+    {
+        // TVmaze's runtimes: 77 for The Day of the Doctor, 45 for Deep Breath, which really runs 1:16:43.
+        var guide = new EpisodeGuide(
+        [
+            new TvEpisode(7, 13, "The Name of the Doctor", 45), new TvEpisode(7, null, "The Day of the Doctor", 77),
+            new TvEpisode(7, null, "The Time of the Doctor", 60), new TvEpisode(8, 1, "Deep Breath", 45),
+            new TvEpisode(8, 2, "Into the Dalek", 45),
+        ]);
+        TakenSpecial[] saved = [new(11, "TheDayoftheDoctor")];
+
+        Assert.Equal(["S08E01", "S08E02"], guide.Assign(8, 1, [Min(76.7), Min(47.1)], saved).Select(m => m.Slot.Code));
+        Assert.Equal(["S08E01", "S08E02"], guide.Assign(7, 14, [Min(76.7), Min(47.1)], saved).Select(m => m.Slot.Code));
+        // Not saved yet: the disc may well begin with it.
+        Assert.Equal("The Day of the Doctor", guide.Assign(8, 1, [Min(76.7), Min(47.1)])[0].Slot.Title);
+        // A disc that runs through it still has it, saved before or not.
+        Assert.Equal("The Day of the Doctor", guide.Assign(7, 13, [Min(45), Min(76.7)], saved)[1].Slot.Title);
+    }
+
+    [Fact]
     public void Scanned_disc_with_a_special_matches_from_its_titles()
     {
         var disc = Rewind.Core.Ripping.MakeMkv.MakeMkvInfoParser.Parse(FakeProcessRunner.Fixture("makemkv-info-dvd-tv-span.txt"));

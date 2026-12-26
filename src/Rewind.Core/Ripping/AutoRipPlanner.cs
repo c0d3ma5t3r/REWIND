@@ -260,10 +260,14 @@ public static partial class AutoRipPlanner
         return new AutoRipPlan(job, notes, null, nextSeason, nextEpisode);
     }
 
-    /// <summary>A run of episode-length titles: three or more, none over 70 minutes.</summary>
+    /// <summary>
+    /// A run of episode-length titles: three or more, none over 70 minutes unless a "play all" title shows
+    /// that the disc holds episodes.
+    /// </summary>
     public static bool LooksLikeTv(EpisodeGuess guess) =>
-        guess.Layout == EpisodeLayout.SeparateTitles && guess.Episodes.Count >= 3
-        && guess.Episodes.All(t => t.Duration <= TimeSpan.FromMinutes(70));
+        guess.Layout == EpisodeLayout.SeparateTitles
+        && guess.Episodes.Count(t => t.Duration <= TimeSpan.FromMinutes(70)) >= 3
+        && (guess.PlayAll.Count > 0 || guess.Episodes.All(t => t.Duration <= TimeSpan.FromMinutes(70)));
 
     /// <summary>Labels that name nothing: "DVD_VIDEO", "DISC_1", "BDROM".</summary>
     public static bool IsGeneric(string? label)
