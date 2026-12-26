@@ -211,6 +211,9 @@ public static partial class AutoRipPlanner
                     flags.Add(guide.SeasonLength(unknown.Season) is > 0 and var count
                         ? $"{unknown.Code} isn't on TVmaze: season {unknown.Season} has {count} episodes. Is this disc from the next season?"
                         : $"{unknown.Code} isn't on TVmaze. Check the season and episode numbers.");
+                // The disc starts with a special, going by length alone: a feature-length season opener looks the same.
+                if (show.Season > 0 && slots[0].IsSpecial)
+                    flags.Add($"The first title ({Len(tv.Matches[0].Length)}) matches the special {slots[0].Title} by length. If it's a long first episode instead, it's S{show.Season:00}E{show.NextEpisode:00} and the ones after it move up by one.");
                 foreach (var m in tv.Mismatches)
                     flags.Add($"{m.Slot.Code} is {Len(m.Length)}, but TVmaze lists {m.Slot.Runtime?.TotalMinutes:0} min.");
 

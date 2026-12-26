@@ -18,6 +18,14 @@ public class EpisodeGuideTests : IDisposable
     private static EpisodeGuide DoctorWho() =>
         new(TvMazeClient.ParseEpisodes(string.Join('\n', FakeProcessRunner.Fixture("tvmaze-doctor-who-episodes.json"))));
 
+    /// <summary>TVmaze's runtimes: 77 for The Day of the Doctor, 45 for Deep Breath, which really runs 1:16:43.</summary>
+    private static EpisodeGuide Series7To8() => new(
+    [
+        new TvEpisode(7, 13, "The Name of the Doctor", 45), new TvEpisode(7, null, "The Day of the Doctor", 77),
+        new TvEpisode(7, null, "The Time of the Doctor", 60), new TvEpisode(8, 1, "Deep Breath", 45),
+        new TvEpisode(8, 2, "Into the Dalek", 45), new TvEpisode(8, 3, "Robot of Sherwood", 45), new TvEpisode(8, 4, "Listen", 45),
+    ]);
+
     private static TimeSpan Min(double m) => TimeSpan.FromMinutes(m);
 
     [Fact]
@@ -61,13 +69,7 @@ public class EpisodeGuideTests : IDisposable
     [Fact]
     public void A_long_season_opener_is_not_taken_for_a_special_already_saved()
     {
-        // TVmaze's runtimes: 77 for The Day of the Doctor, 45 for Deep Breath, which really runs 1:16:43.
-        var guide = new EpisodeGuide(
-        [
-            new TvEpisode(7, 13, "The Name of the Doctor", 45), new TvEpisode(7, null, "The Day of the Doctor", 77),
-            new TvEpisode(7, null, "The Time of the Doctor", 60), new TvEpisode(8, 1, "Deep Breath", 45),
-            new TvEpisode(8, 2, "Into the Dalek", 45),
-        ]);
+        var guide = Series7To8();
         TakenSpecial[] saved = [new(11, "TheDayoftheDoctor")];
 
         Assert.Equal(["S08E01", "S08E02"], guide.Assign(8, 1, [Min(76.7), Min(47.1)], saved).Select(m => m.Slot.Code));
@@ -76,6 +78,34 @@ public class EpisodeGuideTests : IDisposable
         Assert.Equal("The Day of the Doctor", guide.Assign(8, 1, [Min(76.7), Min(47.1)])[0].Slot.Title);
         // A disc that runs through it still has it, saved before or not.
         Assert.Equal("The Day of the Doctor", guide.Assign(7, 13, [Min(45), Min(76.7)], saved)[1].Slot.Title);
+    }
+
+    [Fact]
+    public void A_typed_start_decides_the_first_title_whatever_its_length()
+    {
+        var guide = Series7To8();
+        // Series 8 disc 1, with The Day of the Doctor (77 minutes) not in the library.
+        var matches = guide.Assign(8, 1, [Min(76.7), Min(47.1), Min(46.6), Min(48.1)], exactStart: true);
+
+        Assert.Equal(["S08E01", "S08E02", "S08E03", "S08E04"], matches.Select(m => m.Slot.Code));
+        Assert.Equal(["Deep Breath", "Into the Dalek", "Robot of Sherwood", "Listen"], matches.Select(m => m.Slot.Title));
+        // Specials after the start are still matched, and a special can be the start itself.
+        Assert.Equal("The Day of the Doctor", guide.Assign(7, 13, [Min(45), Min(76.7)], exactStart: true)[1].Slot.Title);
+        Assert.Equal(["S00E01", "S00E02"], guide.Assign(0, 1, [Min(45), Min(60)], exactStart: true).Select(m => m.Slot.Code));
+    }
+
+    [Fact]
+    public void Auto_rip_holds_a_disc_whose_first_title_could_be_a_special_or_a_long_opener()
+    {
+        TitleInfo T(int id, double minutes) => new(id, null, Min(minutes), 1_000_000 + id, 6, null, null, []);
+        var disc = new DiscInfo(DiscType.Dvd, "DR_WHO_COMPLETE_SERIES_2018_D23", null, [T(0, 76.7), T(1, 47.1), T(2, 46.6), T(3, 48.1), T(4, 218.5)]);
+        var settings = new AutoRipSettings(LibraryKind.TvShow, "/lib/Movies", "/lib/Shows",
+            Show: new BatchShow(new Rewind.Core.Naming.SeriesName("Dr Who", 2005), 8, 1, Series7To8()));
+
+        var plan = AutoRipPlanner.Plan("/dev/sr0", disc, settings, Rewind.Core.Naming.EpisodeFileStyle.TitleThenCode, saveClearMatches: true);
+
+        Assert.True(plan.Job!.HoldForReview);
+        Assert.Contains(plan.Notes!.Flags, f => f.Contains("The Day of the Doctor", StringComparison.Ordinal) && f.Contains("S08E01", StringComparison.Ordinal));
     }
 
     [Fact]
