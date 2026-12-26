@@ -72,7 +72,35 @@ public sealed record ReviewNotes
     /// </summary>
     public bool ShowInDoubt { get; init; }
 
+    /// <summary>Compare the episodes' subtitles with known ones once the disc is read.</summary>
+    public bool CheckSubtitles { get; init; }
+
+    /// <summary>What the subtitles said, parallel to <see cref="Episodes"/>; empty until they are checked.</summary>
+    public IReadOnlyList<Subtitles.EpisodeCheck> SubtitleChecks { get; init; } = [];
+
+    /// <summary>
+    /// The disc is only held for the subtitle check, and saved after it when <see cref="CanSaveUnasked"/>:
+    /// clear matches when the setting allows it, and rips named by hand.
+    /// </summary>
+    public bool SaveAfterCheck { get; init; }
+
     public bool IsClear => Flags.Count == 0;
+
+    /// <summary>
+    /// After the check: nothing contradicts the names, and either nothing was flagged before or the
+    /// subtitles confirm every episode, which settles doubts about lengths and numbering. A disc that may
+    /// be of another show still waits, since the discs after it depend on the answer.
+    /// </summary>
+    public bool CanSaveUnasked
+    {
+        get
+        {
+            if (!SaveAfterCheck || Kind != LibraryKind.TvShow || Episodes.Count == 0) return false;
+            var states = Episodes.Select((e, i) => i < SubtitleChecks.Count ? SubtitleChecks[i].StateFor(e) : Subtitles.EpisodeCheckState.Unknown).ToList();
+            if (states.Contains(Subtitles.EpisodeCheckState.Mismatch)) return false;
+            return IsClear || (!ShowInDoubt && states.All(s => s == Subtitles.EpisodeCheckState.Confirmed));
+        }
+    }
 
     public string Root => Kind == LibraryKind.TvShow ? ShowsRoot : MoviesRoot;
 
@@ -134,11 +162,12 @@ public sealed record AutoRipPlan(RipJob? Job, ReviewNotes? Notes, string? SkipRe
 /// hold the files for a look before they are named: episode lengths that don't match TVmaze, no TVmaze
 /// match, a disc label naming another season or series, a disc that looks like a movie in a TV run (or
 /// TV in a movie run), or one long title split at chapters. Reading the disc doesn't depend on the names,
-/// so a held disc is read anyway, with the titles either reading would need.
+/// so a held disc is read anyway, with the titles either reading would need. With the subtitle check on,
+/// every TV disc is held until its episodes' subtitles have been compared.
 /// </summary>
 public static partial class AutoRipPlanner
 {
-    public static AutoRipPlan Plan(string device, DiscInfo disc, AutoRipSettings settings, EpisodeFileStyle style, bool saveClearMatches)
+    public static AutoRipPlan Plan(string device, DiscInfo disc, AutoRipSettings settings, EpisodeFileStyle style, bool saveClearMatches, bool checkSubtitles = false)
     {
         if (disc.MainFeature is not { } main) return AutoRipPlan.Skip("no titles found");
         var label = disc.Name ?? disc.VolumeLabel ?? string.Empty;
@@ -236,8 +265,9 @@ public static partial class AutoRipPlanner
             }
         }
 
-        notes = notes with { Flags = flags, LeftOut = leftOut };
-        var hold = !(saveClearMatches && notes.IsClear);
+        var check = checkSubtitles && notes.Kind == LibraryKind.TvShow;
+        notes = notes with { Flags = flags, LeftOut = leftOut, CheckSubtitles = check, SaveAfterCheck = check && saveClearMatches };
+        var hold = check || !(saveClearMatches && notes.IsClear);
 
         // Held: read every title either reading needs. Clear and saved straight away: the suggested plan.
         var readIds = notes.MovieTitleIds.Concat(notes.EpisodeTitleIds).Distinct().ToList();

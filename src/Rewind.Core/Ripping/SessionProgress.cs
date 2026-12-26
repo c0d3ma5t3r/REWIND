@@ -16,7 +16,11 @@ public enum DiscProgressState
 }
 
 /// <summary>One episode on a disc: "S01E01" and "Rose".</summary>
-public sealed record ProgressEpisode(string Code, string? Name);
+public sealed record ProgressEpisode(string Code, string? Name)
+{
+    /// <summary>The subtitles on the disc are this episode's.</summary>
+    public bool Confirmed { get; init; }
+}
 
 /// <param name="Group">The box set: the disc label without its disc number ("DR_WHO_COMPLETE_SERIES_2018").</param>
 /// <param name="Covers">What the disc holds: "S01E01–S01E05", or the movie's name.</param>
@@ -109,6 +113,9 @@ public sealed partial class SessionProgress
             var before = i >= 0 ? _discs[i] : null;
             // Before a held disc's names are approved, its suggestion; then what it is saved as.
             var episodes = EpisodesOf(job) is { Count: > 0 } named ? named : suggested ?? [];
+            // The job's own names don't say what the subtitles confirmed: keep it for the same episodes.
+            if (before?.Episodes is { } earlier && !ReferenceEquals(episodes, suggested))
+                episodes = episodes.Select(e => earlier.Any(b => b.Confirmed && b.Code == e.Code) ? e with { Confirmed = true } : e).ToList();
             var entry = new DiscProgress(job.Id,
                 SetOf(job.DiscName),
                 job.DiscName,

@@ -13,6 +13,7 @@ using Rewind.Core.Metadata;
 using Rewind.Core.Naming;
 using Rewind.Core.Ripping;
 using Rewind.Core.Storage;
+using Rewind.Core.Subtitles;
 
 namespace Rewind.App.ViewModels;
 
@@ -364,10 +365,55 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     }
 
     /// <summary>A rip started by hand on the Rip screen: noted so the same disc is recognised later.</summary>
-    public void Track(RipJob job, DiscInfo disc)
+    /// <param name="notes">Its names, when it is held for the subtitle check.</param>
+    public void Track(RipJob job, DiscInfo disc, ReviewNotes? notes = null)
     {
         _discs[job] = disc;
-        _progress.Update(job);
+        if (notes is null) _progress.Update(job);
+        else ShowProgress(job, notes);
+    }
+
+    internal void ShowProgress(RipJob job, ReviewNotes notes)
+    {
+        var tv = notes.Kind == LibraryKind.TvShow;
+        _progress.Update(job,
+            tv && notes.Episodes.Count > 0
+                ? notes.Episodes.Count == 1 ? notes.Episodes[0].Code : $"{notes.Episodes[0].Code}–{notes.Episodes[^1].Code}"
+                : notes.MovieTitle,
+            tv ? notes.Episodes.Select((e, i) => new ProgressEpisode(e.Code, e.Title)
+            {
+                Confirmed = i < notes.SubtitleChecks.Count && notes.SubtitleChecks[i].StateFor(e) == EpisodeCheckState.Confirmed,
+            }).ToList() : null);
+    }
+
+    /// <summary>Subtitles are checked one disc at a time: it reads whole files and uses the CPU.</summary>
+    internal SemaphoreSlim CheckSlot { get; } = new(1, 1);
+
+    /// <summary>Raised when a disc's subtitle check starts or ends.</summary>
+    public event Action? ChecksChanged;
+
+    internal void CheckingChanged(ReviewItemViewModel _) => ChecksChanged?.Invoke();
+
+    private readonly Dictionary<string, (string? ImdbId, EpisodeGuide Guide)> _guides = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>TVmaze's guide for a series, and the series with its IMDb id if it had none. No guide when TVmaze can't be reached.</summary>
+    internal async Task<(SeriesName Series, EpisodeGuide? Guide)> GuideAsync(SeriesName series, CancellationToken cancellationToken)
+    {
+        var key = $"{series.Title}|{series.ImdbId}";
+        if (!_guides.TryGetValue(key, out var known))
+        {
+            try
+            {
+                var tvmaze = new TvMazeClient(_services.Http);
+                if (await tvmaze.FindShowAsync(series.Title, series.ImdbId, cancellationToken) is not { } show) return (series, null);
+                known = _guides[key] = (show.ImdbId, new EpisodeGuide(await tvmaze.EpisodesAsync(show.Id, cancellationToken)));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException || ex is TaskCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                return (series, null);
+            }
+        }
+        return (series with { ImdbId = series.ImdbId ?? known.ImdbId }, known.Guide);
     }
 
     [RelayCommand]
@@ -381,7 +427,8 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     [RelayCommand]
     private void SaveAll()
     {
-        foreach (var item in Inbox.ToList()) item.SaveCommand.Execute(null);
+        // A disc whose subtitles are being checked may turn out to be named wrong.
+        foreach (var item in Inbox.Where(i => !i.IsChecking).ToList()) item.SaveCommand.Execute(null);
     }
 
     private void Save()
@@ -469,7 +516,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             var settings = new AutoRipSettings(IsTv ? LibraryKind.TvShow : LibraryKind.Movie, s.MoviesRoot, s.ShowsRoot,
                 s.BatchTitles, TimeSpan.FromMinutes(s.MinTitleMinutes), show, s.RipOutput,
                 s.EffectiveMoviesLosslessRoot, s.EffectiveShowsLosslessRoot);
-            var plan = AutoRipPlanner.Plan(card.Device, disc, settings, s.EpisodeStyle, SaveClearMatches);
+            var plan = AutoRipPlanner.Plan(card.Device, disc, settings, s.EpisodeStyle, SaveClearMatches, _services.ChecksEpisodes);
             if (plan.Job is not { } job || plan.Notes is not { } notes)
             {
                 Skip(card, disc.DisplayName, plan.SkipReason ?? "nothing to rip");
@@ -485,16 +532,12 @@ public sealed partial class AutoRipViewModel : ViewModelBase
 
             _discs[job] = disc;
             _services.RipQueue.Enqueue(job);
-            _progress.Update(job,
-                notes.Kind == LibraryKind.TvShow && notes.Episodes.Count > 0
-                    ? notes.Episodes.Count == 1 ? notes.Episodes[0].Code : $"{notes.Episodes[0].Code}–{notes.Episodes[^1].Code}"
-                    : notes.MovieTitle,
-                notes.Kind == LibraryKind.TvShow ? notes.Episodes.Select(e => new ProgressEpisode(e.Code, e.Title)).ToList() : null);
+            ShowProgress(job, notes);
             var what = notes.Kind == LibraryKind.TvShow && notes.Episodes.Count > 0
                 ? $"{notes.SeriesTitle} {notes.Episodes[0].Code}–{notes.Episodes[^1].Code}"
                 : notes.MovieTitle;
             AddLog($"{card.Device}: reading {disc.DisplayName} as {what} ({FreeSpace.Format(job.RequiredBytes)})"
-                   + (job.HoldForReview ? notes.IsClear ? "; it will wait on the review list." : $"; held for a look: {notes.Flags[0]}" : "."));
+                   + (job.HoldForReview ? notes is { IsClear: true, SaveAfterCheck: true } ? "; it is saved once its subtitles are checked." : notes.IsClear ? "; it will wait on the review list." : $"; held for a look: {notes.Flags[0]}" : "."));
             if (plan.NextEpisode is { } next && plan.NextSeason is { } season)
             {
                 Season = season.ToString(CultureInfo.InvariantCulture);
@@ -671,7 +714,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
 
         if (ok)
         {
-            AddLog($"{job.Device}: finished reading {job.DiscName}" + (job.IsHeld ? "; its names are waiting for review." : "."));
+            AddLog($"{job.Device}: finished reading {job.DiscName}" + (IsBeingChecked(job) ? "; its subtitles are being checked." : job.IsHeld ? "; its names are waiting for review." : "."));
             if (_discs.TryRemove(job, out var disc)) _history.Add(disc, job.Id);
         }
 
@@ -685,8 +728,11 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         if (EjectWhenDone)
             await EjectAsync(job.Device,
                 ok ? $"{job.DiscName} is read" : $"{job.DiscName} failed",
-                ok ? (job.IsHeld ? "Its names are waiting for review. " : "") + NextDiscHint() : job.Error);
+                ok ? (IsBeingChecked(job) ? "Its subtitles are being checked. " : job.IsHeld ? "Its names are waiting for review. " : "") + NextDiscHint() : job.Error);
     }
+
+    private static bool IsBeingChecked(RipJob job) =>
+        job.IsHeld && ReviewNotes.FromJson(job.ReviewData) is { CheckSubtitles: true, SubtitleChecks.Count: 0 };
 
     private async Task EjectAsync(string device, string? title = null, string? body = null)
     {

@@ -104,6 +104,12 @@ public sealed class AppSettings
     /// </summary>
     public bool AutoSaveClearMatches { get; set; }
 
+    /// <summary>
+    /// Compare each TV episode's subtitles with known ones before it is saved. Needs an OpenSubtitles API
+    /// key (kept in opensubtitles.json); without one nothing is checked.
+    /// </summary>
+    public bool CheckEpisodeSubtitles { get; set; } = true;
+
     public Rewind.Core.Ripping.BatchTitles BatchTitles { get; set; } = Rewind.Core.Ripping.BatchTitles.MainFeature;
 
     /// <summary>Batch mode rips TV discs of one show instead of movies.</summary>

@@ -3,6 +3,7 @@ using Rewind.Core.Processes;
 using Rewind.Core.Ripping;
 using Rewind.Core.Ripping.MakeMkv;
 using Rewind.Core.Settings;
+using Rewind.Core.Subtitles;
 
 namespace Rewind.App.Services;
 
@@ -36,6 +37,11 @@ public sealed class AppServices : IAsyncDisposable
         Probe = new Rewind.Core.Library.MediaProbe(Runner);
         Version = typeof(AppServices).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
         Http = Rewind.Core.Keys.KeySetup.CreateHttpClient(Version);
+        Account = OpenSubtitlesAccount.Load();
+        // REWIND_OPENSUBTITLES_URL points at a fake server, for testing without an account.
+        var api = Environment.GetEnvironmentVariable("REWIND_OPENSUBTITLES_URL") is { Length: > 0 } url ? new Uri(url) : null;
+        OpenSubtitles = new OpenSubtitlesClient(Http, () => Account, Version, baseUri: api);
+        EpisodeChecker = new EpisodeChecker(new DiscSubtitleReader(Runner), OpenSubtitles);
     }
 
     public string Version { get; }
@@ -51,10 +57,25 @@ public sealed class AppServices : IAsyncDisposable
     public Rewind.Core.Playback.MpvPlayer Player { get; }
     public Rewind.Core.Library.MediaProbe Probe { get; }
 
+    /// <summary>The OpenSubtitles key and login; replaced when Settings are saved.</summary>
+    public OpenSubtitlesAccount Account { get; set; }
+
+    public OpenSubtitlesClient OpenSubtitles { get; }
+    public EpisodeChecker EpisodeChecker { get; }
+
+    /// <summary>Whether TV discs wait for their episodes to be compared with known subtitles.</summary>
+    public bool ChecksEpisodes => Settings.CheckEpisodeSubtitles && Account.HasKey;
+
+    /// <summary>Cancelled when REWIND closes, to stop background work outside the rip queue.</summary>
+    public CancellationToken Closing => _closing.Token;
+
+    private readonly CancellationTokenSource _closing = new();
+
     public void SaveSettings() => SettingsStore.Save(Settings);
 
     public async ValueTask DisposeAsync()
     {
+        await _closing.CancelAsync();
         Http.Dispose();
         await DriveMonitor.DisposeAsync();
         await RipQueue.DisposeAsync();

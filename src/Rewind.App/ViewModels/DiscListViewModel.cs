@@ -46,6 +46,7 @@ public sealed partial class DiscListViewModel : ViewModelBase
         });
         autoRip.Discs.Changed += () => Dispatcher.UIThread.Post(Sync);
         autoRip.Inbox.CollectionChanged += (_, _) => Sync();
+        autoRip.ChecksChanged += Sync;
         autoRip.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(AutoRipViewModel.IsOn)) return;
@@ -71,7 +72,7 @@ public sealed partial class DiscListViewModel : ViewModelBase
     public partial DiscRowViewModel? Selected { get; private set; }
 
     public bool HasNoDrives => _session.Drives.Count == 0;
-    public bool HasFinished => _rows.Values.Any(r => r.Drive is null && !r.NeedsReview && !r.IsActive);
+    public bool HasFinished => _rows.Values.Any(r => r.Drive is null && r.Review is null && !r.IsActive);
 
     // What the right-hand side shows for the selected row.
     public bool ShowsForm => !_autoRip.IsOn && Selected?.Drive?.Disc is not null;
@@ -244,7 +245,7 @@ public sealed partial class DiscListViewModel : ViewModelBase
         {
             { Drive: { } d } when !auto && d.Drive.Media.IsVideoDisc => 0,
             { NeedsReview: true } => 1,
-            { IsActive: true } => 2,
+            { IsActive: true } or { Review: not null } => 2,
             { Drive: not null } => 3,
             _ => 4,
         };

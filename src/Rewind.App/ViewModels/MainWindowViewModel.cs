@@ -47,8 +47,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         SelectedNav = NavItems[0];
         SetBadge("updates", updates.UpdateCount);
         updates.UpdateCountChanged += n => SetBadge("updates", n);
-        SetBadge("rip", autoRip.Inbox.Count);
-        autoRip.Inbox.CollectionChanged += (_, _) => SetBadge("rip", autoRip.Inbox.Count);
+        // Discs whose subtitles are still being checked don't need anyone yet.
+        void ShowWaiting() => SetBadge("rip", autoRip.Inbox.Count(i => !i.IsChecking));
+        ShowWaiting();
+        autoRip.Inbox.CollectionChanged += (_, _) => ShowWaiting();
+        autoRip.ChecksChanged += ShowWaiting;
 
         Session.PropertyChanged += (_, e) =>
         {

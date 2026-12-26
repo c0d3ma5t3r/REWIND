@@ -55,7 +55,8 @@ public sealed partial class DiscRowViewModel(string key, Action<DiscRowViewModel
     [NotifyPropertyChangedFor(nameof(HasFolder))]
     public partial string? Folder { get; private set; }
 
-    public bool NeedsReview => Review is not null;
+    /// <summary>Its names wait for a look, and not for the subtitle check.</summary>
+    public bool NeedsReview => Review is { IsChecking: false };
     public bool HasEpisodes => Episodes.Count > 0;
     public bool HasFolder => Folder is not null;
     public bool IsActive => Job?.IsActive == true;
@@ -89,6 +90,7 @@ public sealed partial class DiscRowViewModel(string key, Action<DiscRowViewModel
         When = disc.At.LocalDateTime.ToString("MMM d, HH:mm", System.Globalization.CultureInfo.CurrentCulture);
         Job = job;
         Review = review;
+        OnPropertyChanged(nameof(NeedsReview));
         if (!Episodes.SequenceEqual(disc.Episodes ?? [])) Episodes = disc.Episodes ?? [];
         // A rip that was under way in an earlier run and could not be carried on.
         var lost = job is null && review is null
@@ -113,7 +115,7 @@ public sealed partial class DiscRowViewModel(string key, Action<DiscRowViewModel
         State = state switch
         {
             DiscProgressState.Reading => job?.State == RipJobState.Queued ? "Waiting" : $"Reading {Percent:0}%",
-            DiscProgressState.WaitingForReview => "Check names",
+            DiscProgressState.WaitingForReview => Review?.IsChecking == true ? "Checking subtitles" : "Check names",
             DiscProgressState.Saving => "Saving",
             DiscProgressState.Encoding => encode is { } c ? $"Encoding {c.Number} of {c.Total}" : "Waiting to encode",
             DiscProgressState.Saved => "Saved",

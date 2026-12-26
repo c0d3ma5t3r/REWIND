@@ -25,6 +25,8 @@ public static class Icons
     public static Geometry Key { get; } = Geometry.Parse("M8 11a4 4 0 1 0 0 8a4 4 0 0 0 0-8M11 12l8-8M16 7l3 3");
     public static Geometry Tracks { get; } = Geometry.Parse("M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H4zM17 14h3v6h-3z");
     public static Geometry Quality { get; } = Geometry.Parse("M3 5h18v14H3zM7 5v14M17 5v14M3 12h18");
+    public static Geometry Subtitles { get; } = Geometry.Parse("M3 5h18v14H3zM7 11h3M13 11h4M7 15h6M16 15h1");
+    public static Geometry Check { get; } = Geometry.Parse("M5 12.5l5 5L19 7");
     public static Geometry Plus { get; } = Geometry.Parse("M12 5v14M5 12h14");
     public static Geometry Close { get; } = Geometry.Parse("M6 6l12 12M18 6L6 18");
 }
