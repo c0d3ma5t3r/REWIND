@@ -124,18 +124,18 @@
             </StackPanel>
             <Grid ColumnDefinitions="*,16,*">
               <StackPanel Spacing="5">
-                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="User name" /><c:InfoTip Text="Signing in raises the free downloads from about 5 to 20 a day. Each episode is downloaded once and kept." /></StackPanel>
-                <TextBox Text="{Binding SubtitlesUser}" PlaceholderText="Optional" />
+                <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="User name" /><c:InfoTip Text="Optional: the key works without it. Your opensubtitles.com user name, not your email address. Signing in raises the free downloads from about 5 to 20 a day." /></StackPanel>
+                <TextBox Text="{Binding SubtitlesUser}" PlaceholderText="Optional, not your email" />
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="5">
                 <StackPanel Orientation="Horizontal" Spacing="7"><TextBlock Classes="lbl" Text="Password" /><c:InfoTip Text="Kept unencrypted in ~/.config/rewind/opensubtitles.json, which only you can read. Use a password you use nowhere else." /></StackPanel>
                 <TextBox Text="{Binding SubtitlesPassword}" PasswordChar="•" PlaceholderText="Optional" />
               </StackPanel>
             </Grid>
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <Button Content="Save and test" Command="{Binding TestSubtitlesCommand}" />
+            <DockPanel>
+              <Button DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,0,10,0" Content="Save and test" Command="{Binding TestSubtitlesCommand}" />
               <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding SubtitlesTest}" TextWrapping="Wrap" />
-            </StackPanel>
+            </DockPanel>
           </StackPanel>
         </Border>
       </TabItem>
