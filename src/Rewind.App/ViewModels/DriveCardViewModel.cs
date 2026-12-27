@@ -10,6 +10,10 @@ public sealed partial class DriveCardViewModel : ObservableObject
 {
     public DriveCardViewModel(OpticalDrive drive) => Drive = drive;
 
+    /// <summary>Counts up with each look at the drives that found a new disc, so discs can be put in the order they went in.
+    /// Discs found together share a number.</summary>
+    public int InsertedAt { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Name), nameof(Device), nameof(BusLabel), nameof(IsUsb), nameof(MediaText), nameof(Headline), nameof(Subline), nameof(Place), nameof(IsBlank), nameof(IsBlankOrEmpty))]
     public partial OpticalDrive Drive { get; set; }

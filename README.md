@@ -74,6 +74,9 @@ A disc is marked for a look when:
 | An episode's length doesn't match TVmaze | Names the episode and both lengths |
 | The first title is as long as a special that aired just before (or a long season opener) | Suggests the special, and names the episode it could be |
 | No TVmaze match | Numbers the episodes in order, without titles |
+| A disc of the box set before it hasn't been read (it is disc 3, and disc 2 is missing) | Says so, and numbers it on from that disc once it is read |
+| Discs put in at the same moment whose labels don't say which comes first | Says so |
+| An episode another disc of the box set already has | Names that disc |
 | The disc label names another season ("…_S2_…") | Says so |
 | The disc label doesn't look like the series (another show mid-run) | Says so, and doesn't move **Next episode** on |
 | A movie in a TV run (no episodes found) | Suggests a movie, reads the main feature, doesn't move **Next episode** on |
@@ -81,6 +84,12 @@ A disc is marked for a look when:
 | One long title split at chapters | Asks you to check the count |
 | A disc label that names nothing ("DVD_VIDEO") in a movie run | Asks for the movie's name |
 | The same disc inserted again | Skips it (turn auto-rip off to rip it again by hand) |
+
+**With several drives**, it doesn't matter which disc is read first. Discs whose labels end in a disc number
+("…_D1", "…_DISC_2") are numbered in that order: a disc waits while an earlier one is still being scanned in
+another drive, and one that goes in late, or again after a failed read, gets its own place, with the waiting discs
+after it numbered on from it. Discs without a number in the label go by when they were inserted, so insert those
+one after another. Discs that are already saved are never renamed.
 
 When names and episodes don't line up, correct what is wrong (the series, or the number of the first wrong
 episode) and press **Re-check**. It looks the show up on TVmaze again, keeps the numbers you typed and the
@@ -353,6 +362,7 @@ or `software` overrides that setting for one run. Each run logs to `~/.local/sta
 dotnet run --project src/Rewind.App
 dotnet test --solution REWIND.slnx
 tools/fake-drives/run.sh                      # fake drives and makemkvcon, no hardware. REWIND_FAKE_TWO_DISCS=1: two discs
+tools/fake-drives/boxset/simulate.py       # auto-rip a fake box set in three drives and check every episode (needs Xvfb)
 ```
 
 Under `dotnet run`, REWIND uses `makemkvcon`, `mpv`, `mkvmerge`, `mkvextract` and `tesseract` from your PATH (or the paths set in Settings).

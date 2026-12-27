@@ -114,6 +114,17 @@ public sealed class RipJob
         lock (_placed) _placed.Add(path);
     }
 
+    /// <summary>
+    /// For a disc read again after a rip of it failed half way: the files that rip had already saved stay,
+    /// and their titles are not read or saved a second time.
+    /// </summary>
+    public void KeepSaved(IEnumerable<string> files)
+    {
+        var targets = Titles.SelectMany(t => t.AllTargets).ToHashSet(StringComparer.Ordinal);
+        foreach (var file in files.Where(f => targets.Contains(f) && File.Exists(f))) MarkPlaced(file);
+        CountEarlierEncodes();
+    }
+
     internal void Replan(string root, IReadOnlyList<PlannedTitle> titles)
     {
         Root = root;
@@ -685,6 +696,14 @@ public sealed partial class RipQueue : IAsyncDisposable
                 var planned = job.Titles[i];
                 var weight = Math.Max(1, planned.Title.SizeBytes);
                 job.CurrentIndex = i;
+                if (!job.HoldForReview && planned.AllTargets.All(job.IsPlaced))
+                {
+                    foreach (var done in planned.AllTargets) job.AddSaved(done);
+                    job.AddWritten(weight);
+                    doneWeight += weight;
+                    job.Fraction = (double)doneWeight / totalWeight;
+                    continue;
+                }
                 var titleDir = Path.Combine(ripPartial, planned.Title.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
                 // Reported synchronously on makemkvcon's output thread, so updates stay in order.

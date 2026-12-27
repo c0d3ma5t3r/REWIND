@@ -644,6 +644,28 @@ public class RipQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task A_disc_read_again_keeps_the_episodes_its_failed_rip_saved()
+    {
+        await using var queue = new RipQueue(new FakeRipper(), Fast());
+        var titles = Enumerable.Range(1, 2).Select(n => new PlannedTitle(T(n), Episode(n))).ToList();
+        Directory.CreateDirectory(Path.GetDirectoryName(Episode(1))!);
+        File.WriteAllText(Episode(1), "saved by the failed rip");
+        var again = new RipJob("/dev/sr0", "DISC", _root, titles);
+        Assert.NotEmpty(queue.Check(again));
+
+        again.KeepSaved([Episode(1), "/somewhere/else.mkv"]);
+        Assert.Empty(queue.Check(again));
+        var done = WhenAll(queue, again);
+        queue.Enqueue(again);
+        await done;
+
+        Assert.Equal(RipJobState.Done, again.State);
+        Assert.Equal("saved by the failed rip", File.ReadAllText(Episode(1)));
+        Assert.True(File.Exists(Episode(2)));
+        Assert.Equal([Episode(1), Episode(2)], again.SavedFiles);
+    }
+
+    [Fact]
     public async Task A_failed_rip_frees_the_drive_and_reports_the_disc_finished()
     {
         var ripper = new FakeRipper { FailOn = "/dev/sr0" };

@@ -33,6 +33,13 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     /// <summary>The disc each drive was last queued for, so one disc is ripped once; cleared when the tray empties.</summary>
     private readonly Dictionary<string, DiscMedia> _handled = new(StringComparer.Ordinal);
 
+    /// <summary>Scanned discs waiting for their turn to be planned (see <see cref="PlanWaitingAsync"/>), by drive.</summary>
+    private readonly Dictionary<string, DiscInfo> _waiting = new(StringComparer.Ordinal);
+    private bool _planningLine;
+
+    /// <summary>The next episode (or the show) was typed since the last disc, so the next disc starts there.</summary>
+    private bool _nextTyped;
+
     private readonly HashSet<RipJob> _counted = new();
 
     /// <summary>The disc each job reads, so a finished read goes into the history of ripped discs.</summary>
@@ -62,6 +69,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         UpdateShowNote();
 
         session.DiscScanned += OnDiscScanned;
+        session.ScanEnded += card => { _ = PlanWaitingAsync(); };
         services.DriveMonitor.DrivesChanged += drives => Dispatcher.UIThread.Post(() => OnDrivesChanged(drives));
         services.RipQueue.JobChanged += job => Dispatcher.UIThread.Post(() => OnJobChanged(job));
         services.RipQueue.DiscFinished += job => Dispatcher.UIThread.Post(() => _ = OnDiscFinishedAsync(job));
@@ -140,7 +148,17 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             _services.Settings.BatchRipOnInsert = value;
             Save();
             AddLog(value ? "Auto-rip on: discs are read as soon as they are inserted." : "Auto-rip off.");
-            if (value) QueueWaitingDiscs();
+            if (value)
+            {
+                QueueWaitingDiscs();
+                return;
+            }
+            foreach (var card in Session.Drives.Where(c => _waiting.ContainsKey(c.Device)))
+            {
+                _handled.Remove(card.Device);
+                card.QueueStatus = null;
+            }
+            _waiting.Clear();
         }
     }
 
@@ -257,13 +275,31 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             SeriesImdbId = string.Empty;
             SeriesYear = string.Empty;
         }
+        if (_loaded && !IsLookingUp) _nextTyped = true;
         ShowEdited();
     }
 
     partial void OnSeriesYearChanged(string value) => ShowEdited();
     partial void OnSeriesImdbIdChanged(string value) => ShowEdited();
-    partial void OnSeasonChanged(string value) => ShowEdited();
-    partial void OnNextEpisodeChanged(string value) => ShowEdited();
+    partial void OnSeasonChanged(string value) => NextEdited();
+    partial void OnNextEpisodeChanged(string value) => NextEdited();
+
+    private void NextEdited()
+    {
+        if (_loaded) _nextTyped = true;
+        ShowEdited();
+    }
+
+    /// <summary>Moves the next episode on, after a disc was numbered.</summary>
+    /// <param name="lastDisc">The label of the last disc in order.</param>
+    private void MoveNext(int season, int episode, string lastDisc)
+    {
+        _services.Settings.BatchLastDisc = lastDisc;
+        Season = season.ToString(CultureInfo.InvariantCulture);
+        NextEpisode = episode.ToString(CultureInfo.InvariantCulture);
+        _nextTyped = false;
+        Save();
+    }
 
     private void ShowEdited()
     {
@@ -447,6 +483,11 @@ public sealed partial class AutoRipViewModel : ViewModelBase
 
     private void OnDrivesChanged(IReadOnlyList<OpticalDrive> drives)
     {
+        // A disc taken out (or a drive unplugged) no longer holds up the discs after it.
+        foreach (var gone in _waiting.Keys.Where(k => drives.FirstOrDefault(d => d.Device == k)?.Media.IsVideoDisc != true).ToList())
+            _waiting.Remove(gone);
+        foreach (var gone in _handled.Keys.Where(k => drives.All(d => d.Device != k)).ToList())
+            _handled.Remove(gone);
         foreach (var d in drives.Where(d => !d.Media.IsVideoDisc))
         {
             _handled.Remove(d.Device);
@@ -455,6 +496,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             if (card is { QueueStatus: not null } && !_services.RipQueue.IsDriveBusy(d.Device) && IsOn)
                 card.QueueStatus = d.Media.Kind == MediaKind.None ? "Ready for the next disc" : null;
         }
+        _ = PlanWaitingAsync();
     }
 
     private void OnDiscScanned(DriveCardViewModel card, DiscInfo disc)
@@ -466,12 +508,148 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         // background, so the next disc is read meanwhile.
         if (_services.RipQueue.Jobs.Any(j => j.Device == card.Device && j.State is RipJobState.Queued or RipJobState.Ripping)) return;
         _handled[card.Device] = media;
-        _ = QueueDiscAsync(card, disc);
+        _waiting[card.Device] = disc;
+        _ = PlanWaitingAsync();
     }
 
     /// <summary>
-    /// Plans a disc (a TV disc from where the last one ended), queues it, and moves the next episode on.
-    /// Discs are numbered in the order their scans finish, so insert them in order.
+    /// Plans the scanned discs in the order of <see cref="DiscOrder"/>. A TV disc waits while a disc that
+    /// comes before it is still being scanned in another drive, since how many episodes that one holds says
+    /// where this one starts. Movies don't depend on each other.
+    /// </summary>
+    private async Task PlanWaitingAsync()
+    {
+        if (_planningLine) return;
+        _planningLine = true;
+        try
+        {
+            while (NextInLine() is { } next)
+            {
+                _waiting.Remove(next.Card.Device);
+                await QueueDiscAsync(next.Card, next.Disc);
+            }
+        }
+        finally
+        {
+            _planningLine = false;
+        }
+    }
+
+    private (DriveCardViewModel Card, DiscInfo Disc)? NextInLine()
+    {
+        // Another disc was put in the drive meanwhile: the scan it waited with is not this disc's.
+        foreach (var stale in Session.Drives.Where(c => _waiting.TryGetValue(c.Device, out var d) && c.Disc != d).ToList())
+            _waiting.Remove(stale.Device);
+
+        var line = DiscOrder.Sort(Session.Drives.Where(c => c.Drive.Media.IsVideoDisc && (_waiting.ContainsKey(c.Device) || (c.IsScanning && !IsHandled(c)))),
+            LabelOf, c => c.InsertedAt);
+        var first = IsTv ? line.FirstOrDefault() : line.FirstOrDefault(c => _waiting.ContainsKey(c.Device));
+        if (first is null) return null;
+        if (_waiting.TryGetValue(first.Device, out var disc)) return (first, disc);
+        foreach (var card in line.Where(c => _waiting.ContainsKey(c.Device)))
+            card.QueueStatus = $"Waiting for {LabelOf(first)} in {first.Device}, to number the episodes in order";
+        return null;
+    }
+
+    private bool IsHandled(DriveCardViewModel card) => _handled.TryGetValue(card.Device, out var media) && media == card.Drive.Media;
+
+    /// <summary>The disc's label as udev reads it, which is known before the disc is scanned.</summary>
+    private static string LabelOf(DriveCardViewModel card) => card.Drive.Media.Label ?? card.Disc?.DisplayName ?? card.MediaText;
+
+    /// <summary>A disc on the list, with its rip and review entry while it has them.</summary>
+    private sealed record ListedDisc(DiscProgress Progress, RipJob? Job, ReviewItemViewModel? Item)
+    {
+        public string Label => Progress.Disc;
+
+        /// <summary>Being read, to wait for review afterwards: its names can still change.</summary>
+        public bool IsHeldLater => Item is null && Job is { HoldForReview: true, State: RipJobState.Queued or RipJobState.Ripping or RipJobState.AwaitingReview };
+
+        public ReviewNotes? Notes => IsHeldLater ? ReviewNotes.FromJson(Job!.ReviewData) : null;
+
+        public IReadOnlyList<EpisodeSlot> Regular =>
+            (Item is { IsTv: true } ? Item.Episodes.Select(r => r.ToSlot()) : (Progress.Episodes ?? []).Select(e => DiscOrder.ParseCode(e.Code)))
+            .OfType<EpisodeSlot>().Where(e => !e.IsSpecial).ToList();
+
+        public NumberedDisc Numbered => new(Label, Regular.FirstOrDefault(), Regular.LastOrDefault(),
+            Item?.InOrderDoubt ?? Notes?.Flags.Any(DiscOrder.IsDoubt) ?? false);
+    }
+
+    /// <summary>Every disc on the list, in the order they were numbered.</summary>
+    private List<ListedDisc> ListedDiscs()
+    {
+        var jobs = _services.RipQueue.Jobs.ToDictionary(j => j.Id, StringComparer.Ordinal);
+        return _progress.All.Select(d => new ListedDisc(d, jobs.GetValueOrDefault(d.JobId), Inbox.FirstOrDefault(i => i.Job.Id == d.JobId))).ToList();
+    }
+
+    /// <summary>
+    /// The discs after one of a box set, by disc number, each only once (the newest rip of it).
+    /// </summary>
+    private List<ListedDisc> DiscsAfter(string label, int number) => ListedDiscs()
+        .Select(d => (Disc: d, Number: DiscOrder.InSetOf(label, d.Label)))
+        .Where(d => d.Number > number).GroupBy(d => d.Number).OrderBy(g => g.Key).Select(g => g.Last().Disc).ToList();
+
+    /// <summary>
+    /// Numbers discs that wait for review, or will once they are read, on from a start. Discs already saved
+    /// (or being saved) keep their names, and the ones after them carry on from those.
+    /// </summary>
+    /// <param name="settled">Whether the start is certain, so the discs' doubts about their order go.</param>
+    /// <param name="all">Also discs whose names were typed or confirmed by subtitles.</param>
+    private (int Season, int Episode, int Count) RenumberOn(IEnumerable<ListedDisc> discs, int season, int episode, bool settled, bool all)
+    {
+        var count = 0;
+        foreach (var disc in discs)
+        {
+            var last = disc.Regular.LastOrDefault();
+            if (disc.Item is { IsTv: true } item && (all || !item.IsSettled))
+            {
+                item.Renumber(season, episode, GuideFor(item.SeriesTitle), settled);
+                last = item.LastRegularEpisode();
+                count++;
+            }
+            else if (disc.IsHeldLater && disc.Notes is { Kind: LibraryKind.TvShow } notes)
+            {
+                var job = disc.Job!;
+                notes = AutoRipPlanner.Renumber(notes, notes.EpisodeLengths(job.Titles.Select(t => t.Title).ToList()), season, episode, GuideFor(notes.SeriesTitle),
+                    TakenSpecials(notes.SeriesTitle, job).Concat(SavedSpecials(new SeriesName(notes.SeriesTitle, notes.SeriesYear, notes.SeriesImdbId))).ToList(), settled);
+                job.ReviewData = notes.ToJson();
+                RipQueue.SaveReviewData(job);
+                ShowProgress(job, notes);
+                last = notes.Episodes.LastOrDefault(e => !e.IsSpecial);
+                count++;
+            }
+            if (last is not null) (season, episode) = After(last);
+        }
+        return (season, episode, count);
+    }
+
+    private (int Season, int Episode) After(EpisodeSlot last) => _guide?.NextAfter(last) ?? (last.Season, last.Episode + 1);
+
+    /// <summary>
+    /// The episodes of a box set's other discs whose names no longer change by themselves, so a disc numbered
+    /// over them is held. Not those of failed rips, or of saved ones whose files are gone.
+    /// </summary>
+    private Dictionary<string, string> UsedEpisodes(string label)
+    {
+        var used = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (SessionProgress.DiscNumberOf(label) is not { } number) return used;
+        foreach (var disc in ListedDiscs().Where(d => DiscOrder.InSetOf(label, d.Label) is { } n && n != number))
+        {
+            if (disc.IsHeldLater || disc.Item is { IsSettled: false }) continue;
+            if (disc.Progress.State is DiscProgressState.Failed or DiscProgressState.Cancelled) continue;
+            if (disc.Progress.State == DiscProgressState.Saved && !_history.FilesOf(disc.Progress.JobId).Any(File.Exists)) continue;
+            foreach (var e in disc.Regular) used[e.Code] = disc.Label;
+        }
+        return used;
+    }
+
+    /// <summary>Discs found in the drives at the same moment, whose labels don't tell which comes first.</summary>
+    private string? LoadedTogether(DriveCardViewModel card) =>
+        Session.Drives.FirstOrDefault(c => c != card && c.InsertedAt == card.InsertedAt && c.Drive.Media.IsVideoDisc && !DiscOrder.SameSet(LabelOf(c), LabelOf(card))) is { } other
+            ? $"{DiscOrder.DoubtPrefix}{LabelOf(other)} in {other.Device} was put in at the same time, and the labels don't say which comes first."
+            : null;
+
+    /// <summary>
+    /// Plans a disc (a TV disc from where the one before it ended), queues it, and moves the next episode on.
     /// </summary>
     private async Task QueueDiscAsync(DriveCardViewModel card, DiscInfo disc, bool force = false)
     {
@@ -501,6 +679,11 @@ public sealed partial class AutoRipViewModel : ViewModelBase
 
             var s = _services.Settings;
             BatchShow? show = null;
+            DiscStart? start = null;
+            var label = disc.DisplayName;
+            var fingerprint = RipHistory.Fingerprint(disc);
+            var failedBefore = _discs.Where(d => d.Key.State is RipJobState.Failed or RipJobState.Cancelled && RipHistory.Fingerprint(d.Value) == fingerprint)
+                .Select(d => d.Key).ToList();
             if (IsTv)
             {
                 if (string.IsNullOrWhiteSpace(SeriesTitle))
@@ -509,14 +692,24 @@ public sealed partial class AutoRipViewModel : ViewModelBase
                     return;
                 }
                 await EnsureGuideAsync();
+                start = DiscOrder.StartFor(label, (NextSeasonValue, NextEpisodeValue), _nextTyped,
+                    ListedDiscs().Select(d => d.Numbered), s.BatchLastDisc, _guide);
+                // Without a disc number, the same disc after a failed read is told by its titles.
+                if (!_nextTyped && SessionProgress.DiscNumberOf(label) is null
+                    && ListedDiscs().LastOrDefault(d => d.Job is { } j && failedBefore.Contains(j))?.Regular.FirstOrDefault() is { } first)
+                    start = new DiscStart(first.Season, first.Episode, IsLate: true);
                 show = new BatchShow(new SeriesName(SeriesTitle.Trim(), ParseInt(SeriesYear), ImdbIdOrNull(SeriesImdbId)),
-                    Math.Max(0, ParseInt(Season) ?? 1), Math.Max(1, ParseInt(NextEpisode) ?? 1), _guide, s.EpisodeStyle,
+                    start.Season, start.Episode, _guide, s.EpisodeStyle,
                     TakenSpecials(SeriesTitle));
             }
 
             var settings = new AutoRipSettings(IsTv ? LibraryKind.TvShow : LibraryKind.Movie, s.MoviesRoot, s.ShowsRoot,
                 s.BatchTitles, TimeSpan.FromMinutes(s.MinTitleMinutes), show, s.RipOutput,
-                s.EffectiveMoviesLosslessRoot, s.EffectiveShowsLosslessRoot);
+                s.EffectiveMoviesLosslessRoot, s.EffectiveShowsLosslessRoot)
+            {
+                OrderDoubt = start?.Doubt ?? LoadedTogether(card),
+                UsedEpisodes = UsedEpisodes(label),
+            };
             var plan = AutoRipPlanner.Plan(card.Device, disc, settings, s.EpisodeStyle, SaveClearMatches, _services.ChecksEpisodes);
             if (plan.Job is not { } job || plan.Notes is not { } notes)
             {
@@ -524,6 +717,8 @@ public sealed partial class AutoRipViewModel : ViewModelBase
                 return;
             }
 
+            // Read again after it failed half way: the episodes saved then stay as they are.
+            job.KeepSaved(failedBefore.SelectMany(j => j.SavedFiles));
             var problems = _services.RipQueue.Check(job);
             if (problems.Count > 0)
             {
@@ -541,8 +736,17 @@ public sealed partial class AutoRipViewModel : ViewModelBase
                    + (job.HoldForReview ? notes is { IsClear: true, SaveAfterCheck: true } ? "; it is saved once its subtitles are checked." : notes.IsClear ? "; it will wait on the review list." : $"; held for a look: {notes.Flags[0]}" : "."));
             if (plan.NextEpisode is { } next && plan.NextSeason is { } season)
             {
-                Season = season.ToString(CultureInfo.InvariantCulture);
-                NextEpisode = next.ToString(CultureInfo.InvariantCulture);
+                var last = label;
+                var numbered = SessionProgress.DiscNumberOf(label);
+                if (start is { IsLate: true } && numbered is { } number && DiscsAfter(label, number) is { Count: > 0 } after)
+                {
+                    // It went in after later discs of its box set: those carry on from it.
+                    (season, next, var count) = RenumberOn(after, season, next, settled: start.Doubt is null, all: false);
+                    last = after[^1].Label;
+                    if (count > 0) AddLog($"{disc.DisplayName} comes before {count} disc(s) read earlier: their episodes are numbered on from it.");
+                }
+                // An unnumbered disc read again has its old place: the next disc still follows the last one.
+                if (start is not { IsLate: true } || numbered is not null) MoveNext(season, next, last);
             }
         }
         finally
@@ -558,21 +762,18 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     internal void RenumberAfter(ReviewItemViewModel item)
     {
         if (item.LastRegularEpisode() is not { } last) return;
+        ShowProgress(item.Job, item.Notes);
         var (season, episode) = GuideFor(item.SeriesTitle)?.NextAfter(last) ?? (last.Season, last.Episode + 1);
-        var after = Inbox.SkipWhile(i => i != item).Skip(1)
-            .Where(i => i.IsTv && string.Equals(i.SeriesTitle.Trim(), item.SeriesTitle.Trim(), StringComparison.OrdinalIgnoreCase));
-        var count = 0;
-        foreach (var next in after)
-        {
-            next.Renumber(season, episode, GuideFor(next.SeriesTitle));
-            if (next.LastRegularEpisode() is { } l) (season, episode) = GuideFor(next.SeriesTitle)?.NextAfter(l) ?? (l.Season, l.Episode + 1);
-            count++;
-        }
-        if (IsTv && string.Equals(SeriesTitle.Trim(), item.SeriesTitle.Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            Season = season.ToString(CultureInfo.InvariantCulture);
-            NextEpisode = episode.ToString(CultureInfo.InvariantCulture);
-        }
+        // In the order of the discs, not of the list: with several drives a later disc can be read first.
+        var listed = ListedDiscs();
+        bool SameShow(ListedDisc d) => (d.Item is { IsTv: true } i ? i.SeriesTitle : d.Notes is { Kind: LibraryKind.TvShow } n ? n.SeriesTitle : null) is { } series
+            ? AutoRipPlanner.SameName(series, item.SeriesTitle)
+            : DiscOrder.SameSet(d.Label, item.DiscName) && d.Progress.State is not (DiscProgressState.Failed or DiscProgressState.Cancelled);
+        var after = DiscOrder.Sort(listed.Where(d => d.Item == item || SameShow(d)), d => d.Label, d => listed.IndexOf(d))
+            .SkipWhile(d => d.Item != item).Skip(1).ToList();
+        (season, episode, var count) = RenumberOn(after, season, episode, settled: true, all: true);
+        if (IsTv && AutoRipPlanner.SameName(SeriesTitle, item.SeriesTitle))
+            MoveNext(season, episode, after.Count > 0 ? after[^1].Label : item.DiscName);
         AddLog(count > 0
             ? $"Renumbered {count} disc(s) after {item.DiscName}; the next disc starts at S{season:00}E{episode:00}."
             : $"The next disc starts at S{season:00}E{episode:00}.");
@@ -582,7 +783,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     /// Season 00 numbers of a show spoken for by discs not saved yet: being read or saved, or waiting for
     /// review (except <paramref name="except"/>). Saved ones are read from the library folder.
     /// </summary>
-    internal IReadOnlyList<TakenSpecial> TakenSpecials(string series, ReviewItemViewModel? except = null)
+    internal IReadOnlyList<TakenSpecial> TakenSpecials(string series, RipJob? except = null)
     {
         var name = series.Trim();
         var inQueue = _services.RipQueue.Jobs
@@ -591,11 +792,14 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             .Where(p => Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(p))) is { } show
                         && (show.Equals(name, StringComparison.OrdinalIgnoreCase) || show.StartsWith(name + " (", StringComparison.OrdinalIgnoreCase) || show.StartsWith(name + " [", StringComparison.OrdinalIgnoreCase)))
             .Select(SpecialNumbers.FromPath).OfType<TakenSpecial>();
-        var held = Inbox.Where(i => i != except && i.IsTv && string.Equals(i.SeriesTitle.Trim(), name, StringComparison.OrdinalIgnoreCase))
+        var held = Inbox.Where(i => i.Job != except && i.IsTv && string.Equals(i.SeriesTitle.Trim(), name, StringComparison.OrdinalIgnoreCase))
             .SelectMany(i => i.Episodes.Select(r => r.ToSlot()))
             .Where(slot => slot is { IsSpecial: true })
             .Select(slot => new TakenSpecial(slot!.Episode, slot.Title));
-        return inQueue.Concat(held).ToList();
+        // Held discs still being read: their names are only in their notes yet.
+        var reading = ListedDiscs().Where(d => d.Job != except && d.Notes is { Kind: LibraryKind.TvShow } n && AutoRipPlanner.SameName(n.SeriesTitle, name))
+            .SelectMany(d => d.Notes!.Episodes).Where(e => e.IsSpecial).Select(e => new TakenSpecial(e.Episode, e.Title));
+        return inQueue.Concat(held).Concat(reading).ToList();
     }
 
     /// <summary>The Season 00 numbers already saved for a show, in its library folders.</summary>
