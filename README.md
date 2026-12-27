@@ -78,6 +78,12 @@ A disc is marked for a look when:
 | A disc label that names nothing ("DVD_VIDEO") in a movie run | Asks for the movie's name |
 | The same disc inserted again | Skips it (turn auto-rip off to rip it again by hand) |
 
+When names and episodes don't line up, correct what is wrong (the series, or the number of the first wrong
+episode) and press **Re-check**. It looks the show up on TVmaze again, keeps the numbers you typed and the
+episodes confirmed by their subtitles, numbers and names the rows after them to follow on, and compares the
+subtitles again when the [episode check](#episode-check) is set up. A changed series gets its own year and
+IMDb id. It uses the files already read, so the disc isn't needed, and nothing is saved until you press **Save**.
+
 If one disc's numbers were wrong, fix them and press **Renumber next discs**:
 the TV discs after it on the list, and the next disc to be inserted, are numbered on from it. Changing
 the series clears its year and IMDb id, so an id is never carried over to another show.
@@ -178,7 +184,7 @@ that episode's subtitles on [OpenSubtitles](https://www.opensubtitles.com/). The
 
 When every episode on a disc is confirmed, its length warnings no longer hold it: with **Save clear matches
 automatically** on, it is saved. A disc ripped by hand is saved after the check unless something doesn't match.
-**Check subtitles** runs the check again.
+[**Re-check**](#auto-rip-and-the-review-list) runs the check again.
 
 To set it up (without a key, nothing is checked):
 

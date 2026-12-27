@@ -20,6 +20,15 @@ public sealed record AutoRipSettings(
     string? MoviesLosslessRoot = null,
     string? ShowsLosslessRoot = null);
 
+/// <summary>What was typed by hand on an episode's row, so that lining the disc up again keeps it.</summary>
+[Flags]
+public enum TypedByHand
+{
+    None = 0,
+    Number = 1,
+    Title = 2,
+}
+
 /// <summary>
 /// An auto-ripped disc's suggested names and why it needs a look, kept with the held files (as JSON in
 /// <see cref="RipJob.ReviewData"/>) and edited on the review list before the files are saved.
@@ -59,6 +68,12 @@ public sealed record ReviewNotes
 
     /// <summary>Whether each episode's length matches TVmaze (null: unknown), parallel to <see cref="Episodes"/>.</summary>
     public IReadOnlyList<bool?> LengthMatches { get; init; } = [];
+
+    /// <summary>What was typed by hand, parallel to <see cref="Episodes"/>.</summary>
+    public IReadOnlyList<TypedByHand> Typed { get; init; } = [];
+
+    /// <summary>The series name the episodes were last looked up under; null when it is still <see cref="SeriesTitle"/>.</summary>
+    public string? LookedUpSeries { get; init; }
 
     /// <summary>Why the disc needs a look; empty when the suggestion is a clear match.</summary>
     public IReadOnlyList<string> Flags { get; init; } = [];
@@ -232,26 +247,12 @@ public static partial class AutoRipPlanner
                     LengthMatches = tv.Matches.Select(m => m.LengthMatches).ToList(),
                 };
                 if (guess.Layout == EpisodeLayout.OneTitle)
-                    flags.Add($"One long title ({Len(main.Duration)}) split at chapters into {notes.SplitInto} episodes: check the count (or is it a movie?).");
-                if (show.Guide is null)
-                    flags.Add("No TVmaze match: episodes are numbered in order, without titles.");
-                // Numbered past what TVmaze lists: a season that ended, or a mixed volume. Never saved unasked.
-                if (show.Guide is { } guide && slots.FirstOrDefault(x => !x.IsSpecial && !guide.Lists(x)) is { } unknown)
-                    flags.Add(guide.SeasonLength(unknown.Season) is > 0 and var count
-                        ? $"{unknown.Code} isn't on TVmaze: season {unknown.Season} has {count} episodes. Is this disc from the next season?"
-                        : $"{unknown.Code} isn't on TVmaze. Check the season and episode numbers.");
+                    flags.Add($"{OneTitleFlag}({Len(main.Duration)}) split at chapters into {notes.SplitInto} episodes: check the count (or is it a movie?).");
                 // The disc starts with a special, going by length alone: a feature-length season opener looks the same.
                 if (show.Season > 0 && slots[0].IsSpecial)
-                    flags.Add($"The first title ({Len(tv.Matches[0].Length)}) matches the special {slots[0].Title} by length. If it's a long first episode instead, it's S{show.Season:00}E{show.NextEpisode:00} and the ones after it move up by one.");
-                foreach (var m in tv.Mismatches)
-                    flags.Add($"{m.Slot.Code} is {Len(m.Length)}, but TVmaze lists {m.Slot.Runtime?.TotalMinutes:0} min.");
-
-                var seasons = slots.Where(x => !x.IsSpecial).Select(x => x.Season).Distinct().ToList();
-                if (SeasonInLabel(label) is { } labelSeason && seasons.Count > 0 && !seasons.Contains(labelSeason))
-                    flags.Add($"The disc label \"{label}\" says season {labelSeason}, but the next episode is {slots[0].Code}.");
-                var otherSeries = !IsGeneric(label) && !LabelMatchesSeries(label, show.Series.Title);
-                if (otherSeries)
-                    flags.Add($"The disc label \"{label}\" doesn't look like {show.Series.Title}. Is it another series?");
+                    flags.Add($"{FirstTitleFlag}({Len(tv.Matches[0].Length)}) matches the special {slots[0].Title} by length. If it's a long first episode instead, it's S{show.Season:00}E{show.NextEpisode:00} and the ones after it move up by one.");
+                flags.AddRange(NameFlags(label, show.Series.Title, show.Guide, tv.Matches));
+                var otherSeries = LooksLikeAnotherSeries(label, show.Series.Title);
 
                 if (!otherSeries)
                 {
@@ -292,6 +293,70 @@ public static partial class AutoRipPlanner
         }
         return new AutoRipPlan(job, notes, null, nextSeason, nextEpisode);
     }
+
+    // Doubts only a look at the disc settles, kept when its names are looked up again.
+    private const string OneTitleFlag = "One long title ";
+    private const string FirstTitleFlag = "The first title ";
+
+    /// <summary>What looks off about the names given to a TV disc's titles.</summary>
+    private static List<string> NameFlags(string label, string series, EpisodeGuide? guide, IReadOnlyList<EpisodeMatch> matches)
+    {
+        var flags = new List<string>();
+        var slots = matches.Select(m => m.Slot).ToList();
+        if (guide is null) flags.Add("No TVmaze match: episodes are numbered in order, without titles.");
+        // Numbered past what TVmaze lists: a season that ended, or a mixed volume. Never saved unasked.
+        if (guide is not null && slots.FirstOrDefault(x => !x.IsSpecial && !guide.Lists(x)) is { } unknown)
+            flags.Add(guide.SeasonLength(unknown.Season) is > 0 and var count
+                ? $"{unknown.Code} isn't on TVmaze: season {unknown.Season} has {count} episodes. Is this disc from the next season?"
+                : $"{unknown.Code} isn't on TVmaze. Check the season and episode numbers.");
+        foreach (var m in matches.Where(m => m.LengthMatches == false))
+            flags.Add($"{m.Slot.Code} is {Len(m.Length)}, but TVmaze lists {m.Slot.Runtime?.TotalMinutes:0} min.");
+
+        var seasons = slots.Where(x => !x.IsSpecial).Select(x => x.Season).Distinct().ToList();
+        if (SeasonInLabel(label) is { } labelSeason && seasons.Count > 0 && !seasons.Contains(labelSeason))
+            flags.Add($"The disc label \"{label}\" says season {labelSeason}, but the next episode is {slots[0].Code}.");
+        if (LooksLikeAnotherSeries(label, series))
+            flags.Add($"The disc label \"{label}\" doesn't look like {series}. Is it another series?");
+        return flags;
+    }
+
+    private static bool LooksLikeAnotherSeries(string label, string series) => !IsGeneric(label) && !LabelMatchesSeries(label, series);
+
+    /// <summary>
+    /// A held TV disc's notes with its episodes lined up with TVmaze again (<see cref="EpisodeGuide.Realign"/>),
+    /// after its series or some of its numbers were corrected, and with the doubts that are left. What the
+    /// subtitles said is kept while the series is the same.
+    /// </summary>
+    /// <param name="notes">The notes as they are on the list now.</param>
+    /// <param name="lengths">The length of each episode, parallel to <see cref="ReviewNotes.Episodes"/>.</param>
+    public static ReviewNotes Realign(ReviewNotes notes, EpisodeGuide guide, IReadOnlyList<TimeSpan> lengths, IReadOnlyList<TakenSpecial> taken)
+    {
+        var sameSeries = notes.LookedUpSeries is null || SameName(notes.LookedUpSeries, notes.SeriesTitle);
+        var checks = sameSeries ? notes.SubtitleChecks : [];
+        var rows = notes.Episodes.Select((slot, i) =>
+        {
+            var typed = i < notes.Typed.Count ? notes.Typed[i] : TypedByHand.None;
+            var confirmed = i < checks.Count && checks[i].StateFor(slot) == Subtitles.EpisodeCheckState.Confirmed;
+            return new EpisodeRow(slot, i < lengths.Count ? lengths[i] : TimeSpan.Zero, confirmed || typed.HasFlag(TypedByHand.Number), typed.HasFlag(TypedByHand.Title));
+        }).ToList();
+        var matches = guide.Realign(rows, taken);
+
+        var firstStays = rows.Count > 0 && !rows[0].IsFixed && matches[0].Slot.Code == rows[0].Slot.Code;
+        var flags = notes.Flags.Where(f => f.StartsWith(OneTitleFlag, StringComparison.Ordinal)
+                                           || (firstStays && f.StartsWith(FirstTitleFlag, StringComparison.Ordinal))).ToList();
+        flags.AddRange(NameFlags(notes.DiscLabel, notes.SeriesTitle, guide, matches));
+        return notes with
+        {
+            Episodes = matches.Select(m => m.Slot).ToList(),
+            LengthMatches = matches.Select(m => m.LengthMatches).ToList(),
+            SubtitleChecks = checks,
+            Flags = flags,
+            ShowInDoubt = LooksLikeAnotherSeries(notes.DiscLabel, notes.SeriesTitle),
+            LookedUpSeries = notes.SeriesTitle,
+        };
+    }
+
+    public static bool SameName(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// A run of episode-length titles: three or more, none over 70 minutes unless a "play all" title shows

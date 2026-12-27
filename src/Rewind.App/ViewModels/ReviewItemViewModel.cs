@@ -31,7 +31,7 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
         _services = services;
         _owner = owner;
         Job = job;
-        _notes = notes;
+        _notes = notes with { LookedUpSeries = notes.LookedUpSeries ?? notes.SeriesTitle };
         Read = job.Titles.Select(t => t.Title).ToList();
 
         _rebuilding = true;
@@ -42,7 +42,7 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
         SeriesTitle = notes.SeriesTitle;
         SeriesYear = notes.SeriesYear?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         SeriesImdbId = notes.SeriesImdbId ?? string.Empty;
-        BuildRows(notes.Episodes, notes.LengthMatches);
+        BuildRows(notes.Episodes, notes.LengthMatches, notes.Typed);
         _rebuilding = false;
         UpdatePreview();
         // Not checked yet, also when REWIND was closed during the check.
@@ -67,10 +67,13 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
     [ObservableProperty] public partial string? CheckNote { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanCheck))]
+    [NotifyPropertyChangedFor(nameof(CanRecheck))]
     public partial bool IsChecking { get; set; }
 
-    public bool CanCheck => IsTv && !IsChecking && _services.Account.HasKey && Episodes.Count > 0;
+    /// <summary>Re-check was pressed and is still at it, so the disc stays the one shown.</summary>
+    public bool IsRechecking { get; private set; }
+
+    public bool CanRecheck => IsTv && !IsChecking && Episodes.Count > 0;
 
     /// <summary>The subtitles name other episodes than some rows do.</summary>
     public bool CanUseMatches => IsTv && Episodes.Any(e => e.IsMismatch && e.Check?.Match is not null);
@@ -144,8 +147,84 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
     private List<TakenSpecial> TakenSpecials() =>
         _owner.TakenSpecials(SeriesTitle, except: this).Concat(_owner.SavedSpecials(Series())).ToList();
 
+    /// <summary>
+    /// After something was corrected: looks the series up again, lines the episodes up with it from the rows
+    /// that are certain (typed by hand, or confirmed by their subtitles), then compares the subtitles again.
+    /// It uses the files already read, and never saves the disc.
+    /// </summary>
     [RelayCommand]
-    private Task CheckSubtitles() => CheckSubtitlesAsync(saveAfter: false);
+    private async Task Recheck()
+    {
+        if (IsChecking || Current() is not { Kind: LibraryKind.TvShow }) return;
+        _edited = true;
+        IsRechecking = true;
+        try { await LineUpAndCheckAsync(); }
+        finally { IsRechecking = false; }
+    }
+
+    private async Task LineUpAndCheckAsync()
+    {
+        string? note;
+        using (var cancel = _checking = CancellationTokenSource.CreateLinkedTokenSource(_services.Closing))
+        {
+            IsChecking = true;
+            CheckNote = "Looking up the episodes…";
+            _owner.CheckingChanged(this);
+            try
+            {
+                note = await LineUpAsync(cancel.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                CheckNote = null;
+                return;
+            }
+            finally
+            {
+                _checking = null;
+                IsChecking = false;
+                _owner.CheckingChanged(this);
+            }
+        }
+        if (_services.Account.HasKey) await CheckSubtitlesAsync(saveAfter: false);
+        else CheckNote = "Subtitles not checked: that needs an OpenSubtitles key (Settings › Episode check).";
+        // The list beside it shows the new names too.
+        if (Job.IsHeld && Current() is { } checkedNotes) _owner.ShowProgress(Job, checkedNotes);
+        if (note is not null) CheckNote = CheckNote is null ? note : note + Environment.NewLine + CheckNote;
+    }
+
+    /// <summary>Lines the rows up with TVmaze again. The result is why it could not, if so.</summary>
+    private async Task<string?> LineUpAsync(CancellationToken ct)
+    {
+        var typed = Series();
+        // Under a new name, a year and IMDb id that were there before belong to the old series.
+        var renamed = _notes.LookedUpSeries is { } before && !AutoRipPlanner.SameName(before, typed.Title);
+        var asked = renamed
+            ? typed with { Year = typed.Year == _notes.SeriesYear ? null : typed.Year, ImdbId = typed.ImdbId == _notes.SeriesImdbId ? null : typed.ImdbId }
+            : typed;
+        var (series, guide) = await _owner.GuideAsync(asked, ct, refresh: true);
+        ct.ThrowIfCancellationRequested();
+        if (guide is null) return $"TVmaze has no show named \"{typed.Title}\", or can't be reached. The names were not changed.";
+        // Typed over during the lookup: that is newer than what was looked up.
+        if (Series() != typed || Current() is not { Kind: LibraryKind.TvShow } now) return "Something was changed during the lookup. Press Re-check again.";
+
+        // Only for a new series: filling them in otherwise would move the disc to another folder than the discs before it.
+        if (renamed)
+        {
+            _rebuilding = true;
+            SeriesYear = series.Year?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            SeriesImdbId = series.ImdbId ?? string.Empty;
+            _rebuilding = false;
+            now = now with { SeriesYear = series.Year, SeriesImdbId = series.ImdbId };
+        }
+        var old = now.Episodes;
+        _notes = AutoRipPlanner.Realign(now, guide, EpisodeLengths(), TakenSpecials());
+        BuildRows(_notes.Episodes, _notes.LengthMatches, _notes.Typed);
+        UpdatePreview();
+        var changed = _notes.Episodes.Where((e, i) => e.Code != old[i].Code || e.Title != old[i].Title).Count();
+        _owner.AddLog($"{DiscName}: looked up again, {(changed == 0 ? "no names changed" : $"{changed} of {old.Count} names changed")}.");
+        return null;
+    }
 
     /// <summary>
     /// Compares the read files' subtitles with known ones, marks each episode, and saves the disc if it was
@@ -165,7 +244,7 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
             _notes = _notes with { SubtitleChecks = checks };
             // The same rows, now with their marks: anything typed meanwhile stays.
             var slots = Episodes.Select(r => r.ToSlot()).ToList();
-            if (slots.All(s => s is not null)) BuildRows(slots.Select(s => s!).ToList(), _notes.LengthMatches);
+            if (slots.All(s => s is not null)) BuildRows(slots.Select(s => s!).ToList(), _notes.LengthMatches, Episodes.Select(r => r.Typed).ToList());
             CheckNote = NoteFor(checks);
             UpdatePreview();
             if (checks.Count > 0)
@@ -245,7 +324,7 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
             : titles.Select(t => t.Duration).ToList();
     }
 
-    private void BuildRows(IReadOnlyList<EpisodeSlot> slots, IReadOnlyList<bool?> matches)
+    private void BuildRows(IReadOnlyList<EpisodeSlot> slots, IReadOnlyList<bool?> matches, IReadOnlyList<TypedByHand>? typed = null)
     {
         var lengths = EpisodeLengths();
         var was = _rebuilding;
@@ -258,7 +337,8 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
                 var length = i < lengths.Count ? lengths[i] : TimeSpan.Zero;
                 var match = i < matches.Count ? matches[i] : null;
                 Episodes.Add(new EpisodeRowViewModel(new EpisodeMatch(slots[i], length, match), OnEpisodeEdited,
-                    i < _notes.SubtitleChecks.Count ? _notes.SubtitleChecks[i] : null));
+                    i < _notes.SubtitleChecks.Count ? _notes.SubtitleChecks[i] : null,
+                    typed is not null && i < typed.Count ? typed[i] : TypedByHand.None));
             }
         }
         finally
@@ -290,7 +370,10 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
                 SeriesYear = ParseInt(SeriesYear),
                 SeriesImdbId = AutoRipViewModel.ImdbIdOrNull(SeriesImdbId),
                 Episodes = slots.Select(s => s!).ToList(),
+                Typed = Episodes.Select(r => r.Typed).ToList(),
                 LengthMatches = [],
+                // Changed by hand: also after a restart it waits for Save.
+                SaveAfterCheck = _notes.SaveAfterCheck && !_edited,
             };
         }
         if (_notes.MovieTitleIds.Count == 0) { Problem = "Only the episodes were read from this disc (not its longest, play-all title). Save it as a TV show, or discard it and rip it again from the Rip screen."; return null; }
@@ -312,7 +395,7 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
         Problem = null;
         OnPropertyChanged(nameof(Flags));
         OnPropertyChanged(nameof(HasFlags));
-        OnPropertyChanged(nameof(CanCheck));
+        OnPropertyChanged(nameof(CanRecheck));
         OnPropertyChanged(nameof(CanUseMatches));
         if (Current() is not { } notes) return;
         var plan = Plan(notes);
