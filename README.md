@@ -41,6 +41,10 @@ saved. Click one to see it on the right: the titles and names to choose for a di
 names to check for one that was read, or its progress and episodes. The list is kept when REWIND restarts.
 **Clear finished** takes saved, failed, cancelled and interrupted discs off it; their files stay.
 
+Once a disc is read, stopping never loses the read: close REWIND during an encode and it carries on at the
+next start, from the first file not yet saved. **Stop** keeps the read files until **Resume** (also after a
+restart) or **Delete files**. The disc isn't needed. The file being encoded starts again from its beginning.
+
 ## Auto-rip and the review list
 
 ![Rip screen with auto-rip on and a disc whose names wait to be checked](docs/screenshots/auto-rip-review.png)
@@ -191,7 +195,7 @@ To set it up (without a key, nothing is checked):
 1. Make a free account on opensubtitles.com and create an API key (a "consumer") there;
    **Settings › Episode check › Get a key** opens the page.
 2. Paste the key in **Settings › Episode check** and press **Save and test**.
-3. Optional: add the account's user name and password. Signed in, a free account gets about 20 downloads a
+3. Optional: add the account's user name (not its email address) and password. Signed in, a free account gets about 20 downloads a
    day instead of 5. Each episode is downloaded once and kept in `~/.cache/rewind/subtitles`. A disc
    with a mismatch uses up to 6 more to look at the episodes around it.
 

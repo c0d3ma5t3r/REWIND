@@ -27,7 +27,11 @@ public enum RipJobState
 /// <summary>One disc's worth of titles to save. Updated by <see cref="RipQueue"/> as it runs.</summary>
 public sealed class RipJob
 {
-    internal readonly CancellationTokenSource Cancellation = new();
+    internal CancellationTokenSource Cancellation { get; private set; } = new();
+
+    /// <summary>The job's latest run. A resumed job waits for the one before it to finish cleaning up.</summary>
+    internal Task Work { get; set; } = Task.CompletedTask;
+
     private readonly List<string> _saved = new();
     private long _writtenWeight;
 
@@ -68,7 +72,29 @@ public sealed class RipJob
     public string? ResumeFolder { get; internal set; }
 
     /// <summary>True for a job picked up again after REWIND was interrupted.</summary>
-    public bool Resumed => ResumeFolder is not null && HeldFolder == ResumeFolder;
+    public bool Resumed { get; internal set; }
+
+    /// <summary>
+    /// Stopped or failed after its disc was read, with the read files kept: <see cref="RipQueue.Resume"/>
+    /// carries on without the disc, and <see cref="RipQueue.Discard"/> deletes the files.
+    /// </summary>
+    public bool CanResume => ResumeFolder is not null && (State is RipJobState.Cancelled or RipJobState.Failed);
+
+    /// <summary>Stopped by hand, so it waits for Resume, also after REWIND restarts.</summary>
+    internal bool Stopped { get; set; }
+
+    /// <summary>Clears what the interrupted run left, before the job runs again.</summary>
+    internal void PrepareToResume()
+    {
+        Cancellation = new CancellationTokenSource();
+        Stopped = false;
+        Resumed = true;
+        Error = null;
+        WriteFraction = 0;
+        Interlocked.Exchange(ref _writtenWeight, 0);
+        Interlocked.Exchange(ref _encodes, 0);
+        CountEarlierEncodes();
+    }
 
     private readonly HashSet<string> _placed = new(StringComparer.Ordinal);
 
@@ -130,7 +156,8 @@ public sealed class RipJob
 
     internal void AddSaved(string path)
     {
-        lock (_saved) _saved.Add(path);
+        lock (_saved)
+            if (!_saved.Contains(path)) _saved.Add(path);
     }
 
     internal long TotalWeight => Math.Max(1, Titles.Sum(t => Math.Max(1, t.Title.SizeBytes)));
@@ -265,7 +292,7 @@ public sealed partial class RipQueue : IAsyncDisposable
         var targets = job.HoldForReview ? [] : job.Titles.SelectMany(t => t.AllTargets).ToList();
         var dupes = targets.GroupBy(t => t, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key);
         problems.AddRange(dupes.Select(d => $"Two titles would be saved as {d}."));
-        problems.AddRange(targets.Where(File.Exists).Select(t => $"{t} already exists."));
+        problems.AddRange(targets.Where(t => File.Exists(t) && !job.IsPlaced(t)).Select(t => $"{t} already exists."));
 
         freeSpace ??= FreeSpace.GetAvailableBytes;
         if (freeSpace(job.Root) is { } f && f < job.RequiredBytes)
@@ -323,13 +350,13 @@ public sealed partial class RipQueue : IAsyncDisposable
     /// <summary>Raised with the jobs <see cref="ClearFinished"/> took off the list.</summary>
     public event Action<IReadOnlyList<RipJob>>? JobsCleared;
 
-    /// <summary>Removes saved, failed and cancelled jobs from <see cref="Jobs"/>. Discs waiting for review stay.</summary>
+    /// <summary>Removes saved, failed and cancelled jobs from <see cref="Jobs"/>. Discs waiting for review, or that can resume, stay.</summary>
     public void ClearFinished()
     {
         List<RipJob> cleared;
         lock (_gate)
         {
-            cleared = _jobs.Where(j => j.State is RipJobState.Done or RipJobState.Failed or RipJobState.Cancelled).ToList();
+            cleared = _jobs.Where(j => j.State is RipJobState.Done or RipJobState.Failed or RipJobState.Cancelled && !j.CanResume).ToList();
             _jobs.RemoveAll(cleared.Contains);
         }
         if (cleared.Count > 0) JobsCleared?.Invoke(cleared);
@@ -347,7 +374,14 @@ public sealed partial class RipQueue : IAsyncDisposable
         var missing = titles.Where(t => !job.HeldFiles.ContainsKey(t.Title.Id)).Select(t => t.Title.Id).ToList();
         if (missing.Count > 0) return [$"Title {missing[0]} was not read from this disc."];
 
+        // Saved before an interruption, and its read file is gone: it can't be saved again under another name.
+        var renamed = titles.Where(t => !File.Exists(job.HeldFiles[t.Title.Id])).SelectMany(t => t.AllTargets)
+            .Where(t => !job.IsPlaced(t) && !File.Exists(t)).ToList();
+        if (renamed.Count > 0 && job.Placed.Count > 0)
+            return [$"{Path.GetFileName(renamed[0])} was already saved under another name before the interruption. Put its earlier name back here, then rename the saved file in the library."];
+
         var check = new RipJob(job.Device, job.DiscName, root, titles) { Id = job.Id };
+        foreach (var placed in job.Placed) check.MarkPlaced(placed);
         // Free space was checked before the disc was read; the files already take their room.
         var problems = Preflight(check, _ => null).ToList();
         lock (_gate)
@@ -358,14 +392,11 @@ public sealed partial class RipQueue : IAsyncDisposable
             job.Replan(root, titles);
             job.State = RipJobState.Writing;
             job.Step = "Saving";
-            job.Error = null;
-            Task? task = null;
-            task = Task.Run(async () =>
-            {
-                try { await SaveHeldAsync(job).ConfigureAwait(false); }
-                finally { lock (_gate) _running.Remove(task!); }
-            });
-            _running.Add(task);
+            // Approved: from now on an interruption carries on with these names instead of asking again.
+            job.ResumeFolder = job.HeldFolder;
+            job.PrepareToResume();
+            ResumeStore.Save(job);
+            Run(job, SaveHeldAsync);
         }
         JobChanged?.Invoke(job);
         return [];
@@ -374,16 +405,67 @@ public sealed partial class RipQueue : IAsyncDisposable
     /// <summary>Saves a held job's changed <see cref="RipJob.ReviewData"/> beside its files.</summary>
     public static void SaveReviewData(RipJob job) => HeldJobStore.Update(job);
 
-    /// <summary>Deletes a held job's files.</summary>
-    public void Discard(RipJob job)
+    /// <summary>
+    /// Carries on with a stopped or failed job from the first file not yet saved, without the disc.
+    /// Returns problems (such as a file that exists) and then starts nothing.
+    /// </summary>
+    public IReadOnlyList<string> Resume(RipJob job)
     {
         lock (_gate)
         {
-            if (job.State != RipJobState.AwaitingReview) return;
+            if (_disposed || !job.CanResume) return ["This disc can't be resumed."];
+            var problems = Preflight(job, _ => null).ToList();
+            var taken = _jobs.Where(j => j != job && j.IsActive).SelectMany(j => j.Titles.SelectMany(t => t.AllTargets)).ToHashSet(StringComparer.Ordinal);
+            problems.AddRange(job.Titles.SelectMany(t => t.AllTargets).Where(taken.Contains).Select(t => $"Another disc in the queue is being saved as {t}."));
+            if (problems.Count > 0) return problems;
+            StartResume(job);
+        }
+        JobChanged?.Invoke(job);
+        return [];
+    }
+
+    /// <summary>Runs a job from its read files. Call with <see cref="_gate"/> held.</summary>
+    private void StartResume(RipJob job)
+    {
+        job.PrepareToResume();
+        job.HeldFolder = job.ResumeFolder;
+        job.State = RipJobState.Writing;
+        job.Step = "Carrying on after an interruption";
+        ResumeStore.Save(job);
+        Run(job, SaveHeldAsync);
+    }
+
+    /// <summary>Runs a job in the background, after any earlier run of it has ended. Call with <see cref="_gate"/> held.</summary>
+    private void Run(RipJob job, Func<RipJob, Task> work)
+    {
+        var before = job.Work;
+        Task? task = null;
+        task = Task.Run(async () =>
+        {
+            try
+            {
+                await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                await work(job).ConfigureAwait(false);
+            }
+            finally { lock (_gate) _running.Remove(task!); }
+        });
+        job.Work = task;
+        _running.Add(task);
+    }
+
+    /// <summary>Deletes the read files of a job that is held, or that could be resumed.</summary>
+    public void Discard(RipJob job)
+    {
+        string? folder;
+        lock (_gate)
+        {
+            if (job.State != RipJobState.AwaitingReview && !job.CanResume) return;
+            folder = job.ResumeFolder ?? job.HeldFolder;
+            job.ResumeFolder = null;
             job.State = RipJobState.Cancelled;
             job.Step = "Discarded";
         }
-        if (job.HeldFolder is { } dir)
+        if (folder is { } dir)
         {
             TryDelete(dir);
             TryDeleteIfEmpty(Path.GetDirectoryName(dir)!);
@@ -416,7 +498,9 @@ public sealed partial class RipQueue : IAsyncDisposable
     /// <summary>
     /// Finds jobs that were saving files (splitting, encoding or copying) when REWIND was closed or
     /// interrupted, and carries on with them from the first file not yet saved. The disc isn't needed.
+    /// Jobs stopped by hand are listed too, but wait for <see cref="Resume"/>.
     /// </summary>
+    /// <returns>The jobs that carry on.</returns>
     public IReadOnlyList<RipJob> ResumeInterrupted(IEnumerable<string> roots)
     {
         var folders = roots.Append(Scratch() ?? string.Empty).Where(r => !string.IsNullOrWhiteSpace(r))
@@ -427,17 +511,13 @@ public sealed partial class RipQueue : IAsyncDisposable
             lock (_gate)
             {
                 if (_disposed || _jobs.Any(j => j.Id == job.Id)) continue;
-                job.HeldFolder = job.ResumeFolder;
                 _jobs.Add(job);
-                Task? task = null;
-                task = Task.Run(async () =>
+                if (!job.Stopped)
                 {
-                    try { await SaveHeldAsync(job).ConfigureAwait(false); }
-                    finally { lock (_gate) _running.Remove(task!); }
-                });
-                _running.Add(task);
+                    StartResume(job);
+                    resumed.Add(job);
+                }
             }
-            resumed.Add(job);
             JobChanged?.Invoke(job);
         }
         return resumed;
@@ -453,10 +533,16 @@ public sealed partial class RipQueue : IAsyncDisposable
             var writes = new List<Task>();
             foreach (var planned in job.Titles)
             {
-                if (!job.HeldFiles.TryGetValue(planned.Title.Id, out var file) || (job.Resumed && !File.Exists(file)))
+                if (!job.HeldFiles.TryGetValue(planned.Title.Id, out var file) || !File.Exists(file))
                 {
-                    // Finished before the interruption.
-                    foreach (var done in planned.AllTargets.Where(job.IsPlaced)) job.AddSaved(done);
+                    // Finished before the interruption (perhaps just before it could be noted).
+                    foreach (var done in planned.AllTargets)
+                    {
+                        if (!job.IsPlaced(done) && !File.Exists(done))
+                            throw new RipFailedException($"The read file for {Path.GetFileName(done)} is gone. Delete this rip's files and rip the disc again.");
+                        job.AddSaved(done);
+                    }
+                    job.AddWritten(Math.Max(1, planned.Title.SizeBytes));
                     continue;
                 }
                 // Files waiting in the library's own partial folder are moved; anywhere else (the scratch
@@ -469,6 +555,7 @@ public sealed partial class RipQueue : IAsyncDisposable
             JobChanged?.Invoke(job);
             await Task.WhenAll(writes).ConfigureAwait(false);
             job.WriteFraction = 1;
+            job.ResumeFolder = null;
             job.State = RipJobState.Done;
             job.Step = SavedStep(job);
             if (job.HeldFolder is { } dir)
@@ -479,24 +566,19 @@ public sealed partial class RipQueue : IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
-            job.State = RipJobState.Cancelled;
-            job.Step = "Cancelled";
-            // Cancelled by hand: a resumed job's files go. REWIND closing: they stay, to carry on next time.
-            if (job.Resumed && !_stop.IsCancellationRequested && job.HeldFolder is { } dir)
-            {
-                TryDelete(dir);
-                TryDeleteIfEmpty(Path.GetDirectoryName(dir)!);
-            }
+            StopKeepingFiles(job);
         }
-        catch (Exception ex) when (job.Resumed)
+        catch (Exception ex) when (!job.HoldForReview)
         {
-            // The read files stay, so the next start tries again.
-            job.State = RipJobState.Failed;
-            job.Error = ex.Message + " The read files are kept; REWIND tries again when it next starts.";
+            FailKeepingFiles(job, ex);
         }
         catch (Exception ex)
         {
-            // The read files stay where they are, so the disc can be approved again.
+            // The read files stay where they are, so the disc can be approved again, perhaps under other names.
+            ResumeStore.Forget(job);
+            job.ResumeFolder = null;
+            try { HeldJobStore.Save(job); }
+            catch (Exception save) when (save is IOException or UnauthorizedAccessException) { }
             job.State = RipJobState.AwaitingReview;
             job.Error = ex.Message;
             job.Step = "Could not save: " + ex.Message;
@@ -507,6 +589,28 @@ public sealed partial class RipQueue : IAsyncDisposable
             TryDeleteIfEmpty(Path.GetDirectoryName(libraryPartial)!);
             JobChanged?.Invoke(job);
         }
+    }
+
+    /// <summary>
+    /// The disc is read but the work was cancelled, and the read files stay. Stopped by hand, it waits for
+    /// <see cref="Resume"/>; when REWIND is closing, it carries on at the next start.
+    /// </summary>
+    private void StopKeepingFiles(RipJob job)
+    {
+        if (job.Cancellation.IsCancellationRequested)
+        {
+            job.Stopped = true;
+            ResumeStore.Save(job);
+        }
+        job.Step = "Stopped";
+        job.State = RipJobState.Cancelled;
+    }
+
+    /// <summary>The disc is read but a file could not be saved. The read files stay, to try again.</summary>
+    private static void FailKeepingFiles(RipJob job, Exception ex)
+    {
+        job.Error = ex.Message + " The read files are kept: press Resume to try again. REWIND also tries again when it next starts.";
+        job.State = RipJobState.Failed;
     }
 
     /// <summary>"Saved 5 episodes · smaller copies (HEVC)": how many files, and which kind, so a finished job says what it made.</summary>
@@ -550,16 +654,7 @@ public sealed partial class RipQueue : IAsyncDisposable
                 started.Add(job);
             }
 
-            foreach (var job in started)
-            {
-                Task? task = null;
-                task = Task.Run(async () =>
-                {
-                    try { await RunJobAsync(job).ConfigureAwait(false); }
-                    finally { lock (_gate) _running.Remove(task!); }
-                });
-                _running.Add(task);
-            }
+            foreach (var job in started) Run(job, RunJobAsync);
         }
         foreach (var job in started) JobChanged?.Invoke(job);
     }
@@ -640,15 +735,25 @@ public sealed partial class RipQueue : IAsyncDisposable
             }
 
             job.WriteFraction = 1;
+            job.ResumeFolder = null;
             job.State = RipJobState.Done;
             job.Step = SavedStep(job);
+        }
+        catch (OperationCanceledException) when (discReleased)
+        {
+            keepFiles = true;
+            StopKeepingFiles(job);
         }
         catch (OperationCanceledException)
         {
             job.State = RipJobState.Cancelled;
             job.Step = "Cancelled";
-            // REWIND is closing with the disc read: keep the files, to carry on when it next starts.
-            if (discReleased && _stop.IsCancellationRequested && !job.Cancellation.IsCancellationRequested) keepFiles = true;
+        }
+        catch (Exception ex) when (discReleased)
+        {
+            // Reading the disc again takes far longer than trying the encode or copy again.
+            keepFiles = true;
+            FailKeepingFiles(job, ex);
         }
         catch (Exception ex)
         {
@@ -739,14 +844,32 @@ public sealed partial class RipQueue : IAsyncDisposable
             }
             files = files.Where(f => !job.IsPlaced(f.Path)).ToList();
 
+            var smallerPlaced = Task.CompletedTask;
             if (files.FirstOrDefault(f => f.Encoded) is { } encoded)
             {
                 var encodedTemp = Path.Combine(titleDir, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"smaller-{p}.mkv"));
-                await EncodeAsync(job, output, encodedTemp, planned.Output.Source, ct).ConfigureAwait(false);
-                copies.Add(PlaceAsync(encodedTemp, encoded.Path, $"{planned.Title.Id}-{p}-smaller.mkv"));
+                try
+                {
+                    await EncodeAsync(job, output, encodedTemp, planned.Output.Source, ct).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Let copies under way end first, so a resumed job doesn't meet them.
+                    await Task.WhenAll(copies).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                    throw;
+                }
+                copies.Add(smallerPlaced = PlaceAsync(encodedTemp, encoded.Path, $"{planned.Title.Id}-{p}-smaller.mkv"));
             }
             if (files.FirstOrDefault(f => !f.Encoded) is { } lossless)
-                copies.Add(PlaceAsync(source, lossless.Path, $"{planned.Title.Id}-{p}.mkv"));
+                copies.Add(PlaceLosslessAsync(source, lossless.Path, $"{planned.Title.Id}-{p}.mkv", smallerPlaced));
+
+            // Placing the lossless copy takes the read file away, so the smaller copy made from it goes first:
+            // an interruption in between could not make it again.
+            async Task PlaceLosslessAsync(string from, string target, string tempName, Task smaller)
+            {
+                await smaller.ConfigureAwait(false);
+                await PlaceAsync(from, target, tempName).ConfigureAwait(false);
+            }
 
             async Task PlaceAsync(string from, string target, string tempName)
             {
@@ -764,8 +887,7 @@ public sealed partial class RipQueue : IAsyncDisposable
                 }
                 WriteSidecar(planned, baseTarget, target);
                 job.MarkPlaced(target);
-                if (job.HoldForReview) HeldJobStore.Save(job);
-                else ResumeStore.Save(job);
+                ResumeStore.Save(job);
                 JobChanged?.Invoke(job);
             }
         }
@@ -832,7 +954,7 @@ public sealed partial class RipQueue : IAsyncDisposable
                 var length = Math.Max(1, new FileInfo(source).Length);
                 long copied = 0;
                 await using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan))
-                await using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.Asynchronous))
+                await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.Asynchronous))
                 {
                     var buffer = new byte[4 << 20];
                     int read;

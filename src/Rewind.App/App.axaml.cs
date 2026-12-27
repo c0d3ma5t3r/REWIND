@@ -22,10 +22,9 @@ public partial class App : Application
             var vm = new MainWindowViewModel(_services, new WindowDialogService(window));
             window.DataContext = vm;
             desktop.MainWindow = window;
-            desktop.ShutdownRequested += async (_, _) =>
-            {
-                if (_services is not null) await _services.DisposeAsync();
-            };
+            // Waited for, so HandBrakeCLI and makemkvcon stop with REWIND instead of writing on into files
+            // that the next start resumes from.
+            desktop.Exit += (_, _) => Task.Run(async () => await _services.DisposeAsync()).Wait(TimeSpan.FromSeconds(10));
             vm.Start();
         }
 

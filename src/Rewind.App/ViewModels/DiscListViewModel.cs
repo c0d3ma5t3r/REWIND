@@ -72,7 +72,7 @@ public sealed partial class DiscListViewModel : ViewModelBase
     public partial DiscRowViewModel? Selected { get; private set; }
 
     public bool HasNoDrives => _session.Drives.Count == 0;
-    public bool HasFinished => _rows.Values.Any(r => r.Drive is null && r.Review is null && !r.IsActive);
+    public bool HasFinished => _rows.Values.Any(r => r.Drive is null && r.Review is null && !r.IsActive && !r.CanResume);
 
     // What the right-hand side shows for the selected row.
     public bool ShowsForm => !_autoRip.IsOn && Selected?.Drive?.Disc is not null;
@@ -185,9 +185,9 @@ public sealed partial class DiscListViewModel : ViewModelBase
         var listed = _autoRip.Discs.All;
         var known = listed.Select(d => d.JobId).ToHashSet(StringComparer.Ordinal);
         // Rips under way that the saved progress doesn't have, such as after it was cleared.
-        var unlisted = jobs.Where(j => !known.Contains(j.Id) && (j.IsActive || j.IsHeld)).Select(j => new DiscProgress(j.Id,
+        var unlisted = jobs.Where(j => !known.Contains(j.Id) && (j.IsActive || j.IsHeld || j.CanResume)).Select(j => new DiscProgress(j.Id,
             SessionProgress.SetOf(j.DiscName), j.DiscName, SessionProgress.CoversOf(j) ?? "", SessionProgress.StateOf(j).State, j.Error,
-            j.StartedAt ?? DateTimeOffset.Now, SessionProgress.EpisodesOf(j)));
+            j.StartedAt ?? j.DiscDoneAt ?? DateTimeOffset.Now, SessionProgress.EpisodesOf(j)));
 
         var groups = new List<DiscGroupViewModel>();
         foreach (var set in listed.Concat(unlisted)
@@ -267,6 +267,16 @@ public sealed partial class DiscListViewModel : ViewModelBase
             if (at < 0) list.Insert(i, wanted[i]);
             else if (at != i) list.Move(at, i);
         }
+    }
+
+    /// <summary>Gives up a rip that could be resumed: its read files go, and its disc is ripped again when it is next inserted.</summary>
+    [RelayCommand]
+    private void DeleteFiles()
+    {
+        if (Selected?.Job is not { CanResume: true, Job: var job }) return;
+        _services.RipQueue.Discard(job);
+        _autoRip.Forget(job);
+        _autoRip.AddLog($"Deleted the unfinished files of {job.DiscName}.");
     }
 
     [RelayCommand]

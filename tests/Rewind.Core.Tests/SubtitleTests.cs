@@ -329,6 +329,33 @@ public sealed class SubtitleTests : IDisposable
         Assert.Equal((null, null), (api.Calls[3].Key, api.Calls[3].Auth));
     }
 
+    [Theory]
+    [InlineData("me@example.org", "not your email address")]
+    [InlineData("me", "Check the user name and password")]
+    public async Task A_refused_login_is_explained_and_the_key_still_works(string user, string advice)
+    {
+        var api = new FakeApi((r, body) => r.RequestUri!.AbsolutePath switch
+        {
+            "/api/v1/login" => (HttpStatusCode.BadRequest, """{"message":"Error, invalid username/password","status":400}"""),
+            "/api/v1/subtitles" => (HttpStatusCode.OK, $$"""{"data":[{{Upload(1, 10, 8, 1, "Deep Breath")}},{{Upload(2, 9, 8, 1, "Deep Breath")}}]}"""),
+            "/api/v1/download" => (HttpStatusCode.OK, """{"link":"https://dl.example/file.srt"}"""),
+            _ => (HttpStatusCode.OK, "{}"),
+        });
+        var client = Client(api, new("key", user, "secret"));
+
+        var shown = await client.TestAsync(Ct);
+        Assert.StartsWith("The API key works", shown);
+        Assert.Contains(advice, shown);
+        Assert.Contains("It said: \"Error, invalid username/password\"", shown);
+        Assert.DoesNotContain("secret", shown);
+
+        // Checks go on with the key alone, without trying the login again for every file.
+        Assert.Equal("{}", await client.GetAsync(Show, E(8, 1, "Deep Breath"), cancellationToken: Ct));
+        Assert.Equal("{}", await client.GetAsync(Show, E(8, 1, "Deep Breath"), version: 1, cancellationToken: Ct));
+        Assert.Single(api.Calls, c => c.Url.EndsWith("/login", StringComparison.Ordinal));
+        Assert.All(api.Calls, c => Assert.Null(c.Auth));
+    }
+
     [Fact]
     public async Task Specials_are_found_by_title()
     {

@@ -323,6 +323,160 @@ public class RipQueueTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_root, RipQueue.PartialFolderName)));
     }
 
+    private RipQueue Encoding(Transcode.IVideoEncoder encoder, string? scratch = null) => new(new FakeRipper(), new RipQueueOptions
+    {
+        StartGap = TimeSpan.Zero, FreeSpace = _ => null, ScratchFolder = () => scratch, Splitter = new FakeSplitter(), Encoder = encoder,
+    });
+
+    private string Episode(int n) => Path.Combine(_root, "Show", "Season 01", $"Show S01E0{n}.mkv");
+
+    /// <summary>One title per episode, as on most discs.</summary>
+    private List<PlannedTitle> Episodes(int count, Transcode.RipOutput output = Transcode.RipOutput.Smaller) => Enumerable.Range(1, count)
+        .Select(n => new PlannedTitle(T(n), Episode(n)) { Output = new OutputPlan(output, _root, _root + "/lossless") }).ToList();
+
+    private static async Task Until(RipQueue queue, Func<bool> done)
+    {
+        var reached = new TaskCompletionSource();
+        queue.JobChanged += _ => { if (done()) reached.TrySetResult(); };
+        if (done()) reached.TrySetResult();
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Reads a disc held for review, approves its names and waits until the encoder is stuck.</summary>
+    private async Task<RipJob> ApproveUntilStuck(RipQueue queue, StuckEncoder stuck, List<PlannedTitle> titles)
+    {
+        var job = new RipJob("/dev/sr0", "DISC", _root, titles.Select(t => new PlannedTitle(t.Title, "")).ToList()) { HoldForReview = true, ReviewData = "notes" };
+        queue.Enqueue(job);
+        await Until(queue, () => job.State == RipJobState.AwaitingReview);
+        Assert.Empty(queue.Approve(job, _root, titles));
+        await stuck.Stuck.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        return job;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Closing_while_an_approved_disc_encodes_carries_on_next_time_without_asking_again(bool useScratch)
+    {
+        var scratch = useScratch ? Path.Combine(_root, "scratch") : null;
+        // FinishTitle runs per title, so which one is saved first isn't fixed: one is, two are not.
+        var stuck = new StuckEncoder(encodeBeforeStuck: 1);
+        await using (var first = Encoding(stuck, scratch))
+        {
+            await ApproveUntilStuck(first, stuck, Episodes(3));
+            await Until(first, () => first.Jobs[0].Placed.Count == 1);
+        }
+
+        var encoder = new FakeEncoder();
+        await using var second = Encoding(encoder, scratch);
+        Assert.Empty(second.RestoreHeld([_root]));
+        var resumed = Assert.Single(second.ResumeInterrupted([_root]));
+        await Until(second, () => !resumed.IsActive);
+
+        Assert.Equal(RipJobState.Done, resumed.State);
+        Assert.Equal(2, encoder.Count);
+        Assert.All(Enumerable.Range(1, 3), n => Assert.True(File.Exists(Episode(n))));
+        Assert.Equal(3, resumed.SavedFiles.Count);
+        Assert.False(Directory.Exists(Path.Combine(_root, RipQueue.PartialFolderName)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Stopping_an_encode_keeps_the_files_and_resume_carries_on(bool restart)
+    {
+        var stuck = new StuckEncoder(encodeBeforeStuck: 1, stuckOnce: true);
+        var queue = Encoding(stuck);
+        try
+        {
+            var job = new RipJob("/dev/sr0", "DISC", _root, Episodes(3));
+            queue.Enqueue(job);
+            await stuck.Stuck.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            await Until(queue, () => job.State == RipJobState.Writing);
+            queue.Cancel(job);
+            await Until(queue, () => job.CanResume);
+            queue.ClearFinished();
+            Assert.Single(queue.Jobs);
+
+            if (restart)
+            {
+                await queue.DisposeAsync();
+                queue = Encoding(stuck);
+                Assert.Empty(queue.ResumeInterrupted([_root])); // Stopped by hand: it waits for Resume.
+                job = Assert.Single(queue.Jobs);
+                Assert.True(job.CanResume);
+            }
+
+            Assert.Empty(queue.Resume(job));
+            await Until(queue, () => !job.IsActive);
+            Assert.Equal(RipJobState.Done, job.State);
+            Assert.All(Enumerable.Range(1, 3), n => Assert.True(File.Exists(Episode(n))));
+            Assert.Equal(3, job.SavedFiles.Count);
+            Assert.False(Directory.Exists(Path.Combine(_root, RipQueue.PartialFolderName)));
+        }
+        finally { await queue.DisposeAsync(); }
+    }
+
+    [Fact]
+    public async Task A_failed_encode_keeps_the_read_files_and_delete_files_removes_them()
+    {
+        await using var queue = Encoding(new FakeEncoder { BeforeEach = n => n == 1 ? throw new RipFailedException("HandBrakeCLI was killed") : Task.CompletedTask });
+        var job = new RipJob("/dev/sr0", "DISC", _root, Episodes(2));
+        queue.Enqueue(job);
+        await Until(queue, () => job.State == RipJobState.Failed);
+        Assert.True(job.CanResume);
+        Assert.Contains(job.HeldFiles.Values, File.Exists);
+
+        queue.Discard(job);
+
+        Assert.False(job.CanResume);
+        Assert.Equal(RipJobState.Cancelled, job.State);
+        Assert.False(Directory.Exists(Path.Combine(_root, RipQueue.PartialFolderName)));
+    }
+
+    [Fact]
+    public async Task A_disc_an_older_version_left_half_saved_is_listed_again_and_saves_the_rest()
+    {
+        var stuck = new StuckEncoder(encodeBeforeStuck: 1);
+        string dir;
+        await using (var first = Encoding(stuck))
+        {
+            var job = await ApproveUntilStuck(first, stuck, Episodes(3));
+            await Until(first, () => job.Placed.Count == 1);
+            dir = job.HeldFolder!;
+            // Up to 0.20.0 only review.json was kept, with the files saved so far.
+            HeldJobStore.Save(job);
+        }
+        File.Delete(Path.Combine(dir, ResumeStore.FileName));
+
+        await using var second = Encoding(new FakeEncoder());
+        var held = Assert.Single(second.RestoreHeld([_root]));
+        Assert.Equal("notes", held.ReviewData);
+        Assert.Empty(second.Approve(held, _root, Episodes(3)));
+        await Until(second, () => held.State is RipJobState.Done or RipJobState.AwaitingReview);
+
+        Assert.Equal(RipJobState.Done, held.State);
+        Assert.Equal(3, held.SavedFiles.Count);
+    }
+
+    [Fact]
+    public async Task An_approved_disc_that_fails_after_a_restart_goes_back_to_the_review_list()
+    {
+        var stuck = new StuckEncoder(encodeBeforeStuck: 0);
+        await using (var first = Encoding(stuck)) await ApproveUntilStuck(first, stuck, Episodes(1));
+
+        await using (var second = Encoding(new FakeEncoder { BeforeEach = _ => throw new RipFailedException("no") }))
+        {
+            var job = Assert.Single(second.ResumeInterrupted([_root]));
+            await Until(second, () => job.State == RipJobState.AwaitingReview);
+            Assert.Equal("notes", job.ReviewData);
+        }
+
+        await using var third = Encoding(new FakeEncoder());
+        Assert.Empty(third.ResumeInterrupted([_root]));
+        Assert.Single(third.RestoreHeld([_root]));
+    }
+
     [Fact]
     public async Task Clear_finished_takes_off_saved_discs_but_keeps_ones_waiting_for_review()
     {
@@ -343,14 +497,14 @@ public class RipQueueTests : IDisposable
     }
 
     /// <summary>Encodes the first few files, then hangs until cancelled (REWIND being closed).</summary>
-    private sealed class StuckEncoder(int encodeBeforeStuck) : Transcode.IVideoEncoder
+    private sealed class StuckEncoder(int encodeBeforeStuck, bool stuckOnce = false) : Transcode.IVideoEncoder
     {
         private int _count;
         public TaskCompletionSource Stuck { get; } = new();
 
         public async Task EncodeAsync(string input, string output, DiscType source, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
         {
-            if (Interlocked.Increment(ref _count) > encodeBeforeStuck)
+            if (Interlocked.Increment(ref _count) > encodeBeforeStuck && !(stuckOnce && Stuck.Task.IsCompleted))
             {
                 Stuck.TrySetResult();
                 await Task.Delay(Timeout.Infinite, cancellationToken);

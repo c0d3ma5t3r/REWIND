@@ -61,6 +61,9 @@ public sealed partial class DiscRowViewModel(string key, Action<DiscRowViewModel
     public bool HasFolder => Folder is not null;
     public bool IsActive => Job?.IsActive == true;
 
+    /// <summary>Stopped or failed with its read files kept: Resume and Delete files are offered.</summary>
+    public bool CanResume => Job?.CanResume == true;
+
     /// <summary>An empty drive, or a blank disc, is drawn without colors.</summary>
     [ObservableProperty] public partial bool IsBlank { get; private set; }
 
@@ -120,7 +123,7 @@ public sealed partial class DiscRowViewModel(string key, Action<DiscRowViewModel
             DiscProgressState.Encoding => encode is { } c ? $"Encoding {c.Number} of {c.Total}" : "Waiting to encode",
             DiscProgressState.Saved => "Saved",
             DiscProgressState.Failed => "Failed",
-            DiscProgressState.Cancelled => job?.Step == "Discarded" || detail == "Discarded" ? "Discarded" : "Cancelled",
+            DiscProgressState.Cancelled => job?.Step == "Discarded" || detail == "Discarded" ? "Discarded" : CanResume ? "Stopped" : "Cancelled",
             _ => "Interrupted",
         };
         IsSaved = state == DiscProgressState.Saved;
@@ -129,6 +132,7 @@ public sealed partial class DiscRowViewModel(string key, Action<DiscRowViewModel
             : state is null ? "REWIND closed before this disc was done. Insert it again to rip it."
             : detail;
         OnPropertyChanged(nameof(IsActive));
+        OnPropertyChanged(nameof(CanResume));
     }
 }
 
