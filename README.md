@@ -195,7 +195,7 @@ To set it up (without a key, nothing is checked):
 1. Make a free account on opensubtitles.com and create an API key (a "consumer") there;
    **Settings › Episode check › Get a key** opens the page.
 2. Paste the key in **Settings › Episode check** and press **Save and test**.
-3. Optional: add the account's user name and password. Signed in, a free account gets about 20 downloads a
+3. Optional: add the account's user name (not its email address) and password. Signed in, a free account gets about 20 downloads a
    day instead of 5. Each episode is downloaded once and kept in `~/.cache/rewind/subtitles`. A disc
    with a mismatch uses up to 6 more to look at the episodes around it.
 
