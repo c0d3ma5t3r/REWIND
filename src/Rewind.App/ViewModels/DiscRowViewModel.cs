@@ -55,8 +55,8 @@ public sealed partial class DiscRowViewModel(string key, Action<DiscRowViewModel
     [NotifyPropertyChangedFor(nameof(HasFolder))]
     public partial string? Folder { get; private set; }
 
-    /// <summary>Its names wait for a look, and not for the subtitle check.</summary>
-    public bool NeedsReview => Review is { IsChecking: false };
+    /// <summary>Its names wait for a look, and not for the subtitle check (unless that was asked for, while looking).</summary>
+    public bool NeedsReview => Review is { IsChecking: false } or { IsRechecking: true };
     public bool HasEpisodes => Episodes.Count > 0;
     public bool HasFolder => Folder is not null;
     public bool IsActive => Job?.IsActive == true;

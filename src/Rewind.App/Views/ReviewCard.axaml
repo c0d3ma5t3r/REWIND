@@ -82,7 +82,7 @@
         <TextBlock Classes="small muted" Text="{Binding CheckNote}" TextWrapping="Wrap" IsVisible="{Binding CheckNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button Content="Use matched episodes" ToolTip.Tip="Name each episode after the one its subtitles are from" Command="{Binding UseMatchesCommand}" IsVisible="{Binding CanUseMatches}" />
-          <Button Content="Check subtitles" ToolTip.Tip="Compare the dialogue with known subtitles of each episode" Command="{Binding CheckSubtitlesCommand}" IsVisible="{Binding CanCheck}" />
+          <Button Content="Re-check" ToolTip.Tip="Look the names up again and check the subtitles. Numbers you typed and confirmed episodes stay; the rows after them follow on." Command="{Binding RecheckCommand}" IsVisible="{Binding CanRecheck}" />
         </StackPanel>
       </StackPanel>
 

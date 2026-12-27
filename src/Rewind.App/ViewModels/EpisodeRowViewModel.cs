@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Rewind.Core.Metadata;
+using Rewind.Core.Ripping;
 using Rewind.Core.Subtitles;
 
 namespace Rewind.App.ViewModels;
@@ -13,9 +14,14 @@ public sealed partial class EpisodeRowViewModel : ObservableObject
 
     private readonly string? _lengthWarning;
 
+    /// <summary>Set once the row holds its first values, so later changes are typed ones.</summary>
+    private readonly bool _shown;
+
     /// <param name="check">What the file's subtitles said, once they were compared.</param>
-    public EpisodeRowViewModel(EpisodeMatch match, Action changed, EpisodeCheck? check = null)
+    /// <param name="typed">What was typed by hand before the row was made again.</param>
+    public EpisodeRowViewModel(EpisodeMatch match, Action changed, EpisodeCheck? check = null, TypedByHand typed = TypedByHand.None)
     {
+        Typed = typed;
         Check = check;
         _changed = changed;
         _from = match.Slot;
@@ -26,9 +32,13 @@ public sealed partial class EpisodeRowViewModel : ObservableObject
         _lengthWarning = match.LengthMatches == false && match.Slot.Runtime is { } r
             ? $"TVmaze lists {r.TotalMinutes:0} min: check it is this episode"
             : null;
+        _shown = true;
     }
 
     public string Length { get; }
+
+    /// <summary>What was typed by hand, which Re-check keeps.</summary>
+    public TypedByHand Typed { get; private set; }
 
     public EpisodeCheck? Check { get; }
 
@@ -71,15 +81,18 @@ public sealed partial class EpisodeRowViewModel : ObservableObject
     partial void OnSeasonChanged(string value)
     {
         OnPropertyChanged(nameof(IsSpecial));
-        Renamed();
+        Edited(TypedByHand.Number);
     }
 
-    partial void OnEpisodeChanged(string value) => Renamed();
+    partial void OnEpisodeChanged(string value) => Edited(TypedByHand.Number);
 
-    partial void OnNameChanged(string value) => Renamed();
+    partial void OnNameChanged(string value) => Edited(TypedByHand.Title);
 
-    private void Renamed()
+    private void Edited(TypedByHand what)
     {
+        if (!_shown) return;
+        // An emptied title is one to look up again.
+        Typed = what == TypedByHand.Title && string.IsNullOrWhiteSpace(Name) ? Typed & ~what : Typed | what;
         OnPropertyChanged(nameof(IsConfirmed));
         OnPropertyChanged(nameof(Warning));
         OnPropertyChanged(nameof(HasWarning));

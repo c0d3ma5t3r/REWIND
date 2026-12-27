@@ -113,6 +113,71 @@ public sealed class EpisodeGuide
     }
 
     /// <summary>
+    /// Lines a disc's episodes up with the guide again after some were corrected: each fixed row stays the
+    /// episode it names, and the rows after it follow in airing order up to the next fixed one, by the same
+    /// rules as <see cref="Assign"/>. The first row is where the disc starts. Titles come from the guide.
+    /// </summary>
+    /// <param name="taken">Season 00 numbers used by the library and other discs, not by this one.</param>
+    public IReadOnlyList<EpisodeMatch> Realign(IReadOnlyList<EpisodeRow> rows, IReadOnlyList<TakenSpecial>? taken = null)
+    {
+        var result = new List<EpisodeMatch>();
+        int? next = null; // where the next row carries on in the guide
+        EpisodeSlot? unlisted = null; // or the episode before it, when the guide doesn't have that one
+        foreach (var row in rows)
+        {
+            int i;
+            if (row.IsFixed || (next is null && unlisted is null))
+            {
+                i = Find(row.Slot);
+                // A disc numbered past a season's end starts the next season; a number typed by hand stays.
+                if (i < 0 && !row.IsFixed && !row.Slot.IsSpecial)
+                    i = SkipSpecials(StartIndex(row.Slot.Season, row.Slot.Episode), row.Length);
+                if (i < 0 || i >= Slots.Count)
+                {
+                    result.Add(new EpisodeMatch(row.Slot with { Title = row.KeepTitle || row.Slot.IsSpecial ? row.Slot.Title : null, Runtime = null }, row.Length, null));
+                    // A special the guide doesn't have says nothing about the episodes after it.
+                    if (!row.Slot.IsSpecial) (next, unlisted) = (null, row.Slot);
+                    continue;
+                }
+            }
+            else
+            {
+                i = unlisted is null ? SkipSpecials(next!.Value, row.Length) : Slots.Count;
+                if (i >= Slots.Count)
+                {
+                    var last = unlisted ?? result.Select(r => r.Slot).LastOrDefault(s => !s.IsSpecial) ?? Slots.LastOrDefault(s => !s.IsSpecial);
+                    unlisted = new EpisodeSlot(last?.Season ?? 1, (last?.Episode ?? 0) + 1);
+                    result.Add(new EpisodeMatch(Titled(unlisted, row), row.Length, null));
+                    continue;
+                }
+            }
+            var slot = Slots[i];
+            result.Add(new EpisodeMatch(Titled(slot, row), row.Length, slot.Runtime is null ? null : Fits(slot.Runtime, row.Length)));
+            (next, unlisted) = (i + 1, null);
+        }
+
+        // A special keeps the number it was given by hand; the others count up from those in use.
+        var used = (taken ?? []).Concat(rows.Where(r => r.IsFixed && r.Slot.IsSpecial).Select(r => new TakenSpecial(r.Slot.Episode, r.Slot.Title)));
+        return SpecialNumbers.Renumber(result, used);
+
+        int SkipSpecials(int from, TimeSpan length)
+        {
+            var leadIn = result.All(r => r.Slot.IsSpecial);
+            while (from >= 0 && from < Slots.Count && Slots[from].IsSpecial
+                   && (!FitsSpecial(Slots[from].Runtime, length) || (leadIn && SpecialNumbers.IsTaken(Slots[from].Title, taken)))) from++;
+            return from;
+        }
+
+        static EpisodeSlot Titled(EpisodeSlot slot, EpisodeRow row) =>
+            row.KeepTitle && !slot.IsSpecial && slot.Code == row.Slot.Code ? slot with { Title = row.Slot.Title } : slot;
+    }
+
+    /// <summary>A slot's place in the guide: specials by title, since their numbers here are the library's.</summary>
+    private int Find(EpisodeSlot slot) => slot.IsSpecial
+        ? Slots.ToList().FindIndex(s => Subtitles.EpisodeCheck.Same(s, slot))
+        : IndexOf(slot.Season, slot.Episode);
+
+    /// <summary>
     /// Where numbering from <paramref name="season"/> × <paramref name="episode"/> starts in airing order.
     /// The episode after a season's last one (S02E14 after S02E13) means the season is over: it starts
     /// right after S02E13, so a special and then S03E01 follow. Specials that aired just before the episode
@@ -177,6 +242,11 @@ public sealed class EpisodeGuide
         return diff <= Math.Max(8, r.TotalMinutes * 0.3);
     }
 }
+
+/// <summary>One row of a disc to line up again (<see cref="EpisodeGuide.Realign"/>).</summary>
+/// <param name="IsFixed">It is this episode for certain: numbered by hand, or confirmed by its subtitles.</param>
+/// <param name="KeepTitle">Its title was typed by hand, so it stays while the number does.</param>
+public sealed record EpisodeRow(EpisodeSlot Slot, TimeSpan Length, bool IsFixed = false, bool KeepTitle = false);
 
 /// <summary>An episode given to one title, and whether the title's length agrees with TVmaze (null: unknown).</summary>
 public sealed record EpisodeMatch(EpisodeSlot Slot, TimeSpan Length, bool? LengthMatches);

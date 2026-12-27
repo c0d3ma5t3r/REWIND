@@ -358,6 +358,7 @@ public sealed partial class RipViewModel : ViewModelBase
             EpisodeTitleIds = _plan.Select(p => p.Title.Id).ToList(),
             SplitInto = _plan is [{ SplitTargets.Count: > 1 and var parts }] ? parts : null,
             Episodes = slots.Select(x => x!).ToList(),
+            Typed = Episodes.Select(r => r.Typed).ToList(),
             CheckSubtitles = true,
             SaveAfterCheck = true,
         };

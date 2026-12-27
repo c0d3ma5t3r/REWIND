@@ -394,26 +394,27 @@ public sealed partial class AutoRipViewModel : ViewModelBase
 
     internal void CheckingChanged(ReviewItemViewModel _) => ChecksChanged?.Invoke();
 
-    private readonly Dictionary<string, (string? ImdbId, EpisodeGuide Guide)> _guides = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (TvShow Show, EpisodeGuide Guide)> _guides = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>TVmaze's guide for a series, and the series with its IMDb id if it had none. No guide when TVmaze can't be reached.</summary>
-    internal async Task<(SeriesName Series, EpisodeGuide? Guide)> GuideAsync(SeriesName series, CancellationToken cancellationToken)
+    /// <summary>TVmaze's guide for a series, and the series with its year and IMDb id if it had none. No guide when TVmaze can't be reached.</summary>
+    /// <param name="refresh">Asks TVmaze again even if the show was looked up before.</param>
+    internal async Task<(SeriesName Series, EpisodeGuide? Guide)> GuideAsync(SeriesName series, CancellationToken cancellationToken, bool refresh = false)
     {
         var key = $"{series.Title}|{series.ImdbId}";
-        if (!_guides.TryGetValue(key, out var known))
+        if (refresh || !_guides.TryGetValue(key, out var known))
         {
             try
             {
                 var tvmaze = new TvMazeClient(_services.Http);
                 if (await tvmaze.FindShowAsync(series.Title, series.ImdbId, cancellationToken) is not { } show) return (series, null);
-                known = _guides[key] = (show.ImdbId, new EpisodeGuide(await tvmaze.EpisodesAsync(show.Id, cancellationToken)));
+                known = _guides[key] = (show, new EpisodeGuide(await tvmaze.EpisodesAsync(show.Id, cancellationToken)));
             }
             catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException || ex is TaskCanceledException && !cancellationToken.IsCancellationRequested)
             {
                 return (series, null);
             }
         }
-        return (series with { ImdbId = series.ImdbId ?? known.ImdbId }, known.Guide);
+        return (series with { Year = series.Year ?? known.Show.Year, ImdbId = series.ImdbId ?? known.Show.ImdbId }, known.Guide);
     }
 
     [RelayCommand]
