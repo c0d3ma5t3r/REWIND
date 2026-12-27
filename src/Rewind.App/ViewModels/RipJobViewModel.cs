@@ -28,7 +28,19 @@ public sealed partial class RipJobViewModel : ObservableObject
     [ObservableProperty] public partial bool IsFailed { get; set; }
     [ObservableProperty] public partial bool IsDone { get; set; }
 
-    [ObservableProperty] public partial bool IsWriting { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StopText), nameof(StopTip))]
+    public partial bool IsWriting { get; set; }
+
+    [ObservableProperty] public partial bool CanResume { get; set; }
+
+    /// <summary>Why it could not be resumed, until it is.</summary>
+    private string? _resumeProblem;
+
+    // Once the disc is read, its files are kept, so the work can carry on later.
+    public string StopText => IsWriting ? "Stop" : "Cancel";
+    public string StopTip => IsWriting ? "Stop for now. The files read from the disc are kept, so you can resume without it." : "Cancel this rip";
+
     [ObservableProperty] public partial double WritePercent { get; set; }
 
     public void Refresh()
@@ -40,6 +52,8 @@ public sealed partial class RipJobViewModel : ObservableObject
         IsWriting = Job.State == RipJobState.Writing;
         IsFailed = Job.State == RipJobState.Failed;
         IsDone = Job.State == RipJobState.Done;
+        CanResume = Job.CanResume;
+        if (!CanResume) _resumeProblem = null;
 
         var current = Job.Titles.Count > 0 ? Job.Titles[Math.Min(Job.CurrentIndex, Job.Titles.Count - 1)] : null;
         Status = Job.State switch
@@ -51,13 +65,14 @@ public sealed partial class RipJobViewModel : ObservableObject
             RipJobState.Writing => "Disc done · copying to the library",
             RipJobState.Done => "Done",
             RipJobState.Failed => "Failed",
-            RipJobState.Cancelled => Job.Step == "Discarded" ? "Discarded" : "Cancelled",
+            RipJobState.Cancelled => Job.Step == "Discarded" ? "Discarded" : CanResume ? "Stopped" : "Cancelled",
             RipJobState.AwaitingReview => "Disc read · its names wait to be checked",
             _ => Job.State.ToString(),
         };
 
-        Detail = Job.State switch
+        Detail = _resumeProblem ?? Job.State switch
         {
+            RipJobState.Cancelled when CanResume => "The files read from the disc are kept. Resume carries on from the first file not yet saved, without the disc.",
             RipJobState.Ripping => $"{Percent:0}%" + (Job.Remaining is { } r ? $" · ETA {r:h\\:mm\\:ss}" : string.Empty)
                                    + (Job.Step is { } s ? $" · {s}" : string.Empty)
                                    + (Job.BackgroundStep is { } b ? Environment.NewLine + b : string.Empty),
@@ -68,8 +83,17 @@ public sealed partial class RipJobViewModel : ObservableObject
             _ => string.Empty,
         };
         CancelCommand.NotifyCanExecuteChanged();
+        ResumeCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand(CanExecute = nameof(IsActive))]
     private void Cancel() => _queue.Cancel(Job);
+
+    [RelayCommand(CanExecute = nameof(CanResume))]
+    private void Resume()
+    {
+        var problems = _queue.Resume(Job);
+        _resumeProblem = problems.Count > 0 ? "Could not resume: " + string.Join(Environment.NewLine, problems) : null;
+        Refresh();
+    }
 }

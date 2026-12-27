@@ -41,6 +41,10 @@ saved. Click one to see it on the right: the titles and names to choose for a di
 names to check for one that was read, or its progress and episodes. The list is kept when REWIND restarts.
 **Clear finished** takes saved, failed, cancelled and interrupted discs off it; their files stay.
 
+Once a disc is read, stopping never loses the read: close REWIND during an encode and it carries on at the
+next start, from the first file not yet saved. **Stop** keeps the read files until **Resume** (also after a
+restart) or **Delete files**. The disc isn't needed. The file being encoded starts again from its beginning.
+
 ## Auto-rip and the review list
 
 ![Rip screen with auto-rip on and a disc whose names wait to be checked](docs/screenshots/auto-rip-review.png)

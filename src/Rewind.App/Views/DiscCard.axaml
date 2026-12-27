@@ -11,7 +11,10 @@
     <StackPanel Spacing="14">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Button Content="Cancel" ToolTip.Tip="Cancel this rip" Command="{Binding Job.CancelCommand}" IsVisible="{Binding IsActive}" />
+          <Button Content="{Binding Job.StopText}" ToolTip.Tip="{Binding Job.StopTip}" Command="{Binding Job.CancelCommand}" IsVisible="{Binding IsActive}" />
+          <Button Content="Delete files" ToolTip.Tip="Delete the files read from the disc. Files already in the library stay." IsVisible="{Binding CanResume}"
+                  Command="{Binding $parent[views:RipView].((vm:RipViewModel)DataContext).Discs.DeleteFilesCommand}" />
+          <Button Classes="pri" Content="Resume" ToolTip.Tip="Carry on from the first file not yet saved" Command="{Binding Job.ResumeCommand}" IsVisible="{Binding CanResume}" />
           <Button IsVisible="{Binding HasFolder}" ToolTip.Tip="{Binding Folder}"
                   Command="{Binding $parent[views:RipView].((vm:RipViewModel)DataContext).Discs.OpenFolderCommand}">
             <StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Width="16" Height="16" Data="{x:Static c:Icons.Folder}" /><TextBlock Text="Open folder" VerticalAlignment="Center" /></StackPanel>

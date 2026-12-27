@@ -113,7 +113,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     private void ClearProgress()
     {
         // Finished discs leave the list and the queue. Discs waiting for review or still in progress stay.
-        var live = _services.RipQueue.Jobs.Where(j => j.IsActive || j.IsHeld).Select(j => j.Id)
+        var live = _services.RipQueue.Jobs.Where(j => j.IsActive || j.IsHeld || j.CanResume).Select(j => j.Id)
             .Concat(Inbox.Select(i => i.Job.Id)).ToHashSet(StringComparer.Ordinal);
         _progress.Clear(isLive: live.Contains);
         _services.RipQueue.ClearFinished();
@@ -586,7 +586,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     {
         var name = series.Trim();
         var inQueue = _services.RipQueue.Jobs
-            .Where(j => j.State is not (RipJobState.Failed or RipJobState.Cancelled))
+            .Where(j => j.CanResume || j.State is not (RipJobState.Failed or RipJobState.Cancelled))
             .SelectMany(j => j.Titles.SelectMany(t => t.AllTargets))
             .Where(p => Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(p))) is { } show
                         && (show.Equals(name, StringComparison.OrdinalIgnoreCase) || show.StartsWith(name + " (", StringComparison.OrdinalIgnoreCase) || show.StartsWith(name + " [", StringComparison.OrdinalIgnoreCase)))
@@ -647,6 +647,8 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         UpdateInbox(job);
         _progress.UpdateIfListed(job);
 
+        // Resumed after it failed: how it ends this time counts too.
+        if (job.IsActive) _counted.Remove(job);
         if (job.State is RipJobState.Done or RipJobState.Failed && _counted.Add(job))
         {
             if (job.State == RipJobState.Done)

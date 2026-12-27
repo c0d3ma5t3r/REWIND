@@ -29,18 +29,20 @@ internal static class HeldJobStore
         File.Move(path + ".tmp", path, overwrite: true);
     }
 
-    /// <summary>Held jobs in one partial folder (such as <c>Shows/.rewind-partial</c>) whose files are all still there.</summary>
+    /// <summary>Held jobs in one partial folder (such as <c>Shows/.rewind-partial</c>) that wait for their names.</summary>
     public static IEnumerable<RipJob> Load(string partialFolder)
     {
         if (!Directory.Exists(partialFolder)) yield break;
         foreach (var dir in Directory.EnumerateDirectories(partialFolder))
         {
             var path = Path.Combine(dir, FileName);
-            if (!File.Exists(path)) continue;
+            if (!File.Exists(path) || ResumeStore.IsIn(dir)) continue;
             Manifest? m;
             try { m = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(path), Json); }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { continue; }
-            if (m is null || m.Files.Count == 0 || !m.Files.Values.All(File.Exists)) continue;
+            if (m is null || !m.Files.Values.Any(File.Exists)) continue;
+            // A read file goes once it is saved, so after an interrupted save some may be gone.
+            if (m.Placed is not { Count: > 0 } && !m.Files.Values.All(File.Exists)) continue;
 
             var titles = m.Titles.Where(t => m.Files.ContainsKey(t.Id)).Select(t => new PlannedTitle(t, string.Empty)).ToList();
             var job = new RipJob(m.Device, m.DiscName, m.Root, titles)

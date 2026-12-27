@@ -144,15 +144,15 @@ public sealed partial class SessionProgress
     }
 
     /// <summary>Forgets the discs of one group, or every disc, that are finished with.</summary>
-    /// <param name="isLive">Whether a rip is still under way or waiting for review. When given, discs of rips that were
-    /// interrupted for good go too.</param>
+    /// <param name="isLive">Whether a rip is still under way, waiting for review or can be resumed. When given, exactly
+    /// the other discs go, also those of rips that were interrupted for good.</param>
     public void Clear(string? group = null, Func<string, bool>? isLive = null)
     {
         lock (_gate)
         {
             _discs.RemoveAll(d => (group is null || d.Group == group)
-                && (d.State is DiscProgressState.Saved or DiscProgressState.Failed or DiscProgressState.Cancelled
-                    || isLive is not null && !isLive(d.JobId)));
+                && (isLive is not null ? !isLive(d.JobId)
+                    : d.State is DiscProgressState.Saved or DiscProgressState.Failed or DiscProgressState.Cancelled));
             Write();
         }
         Changed?.Invoke();
