@@ -51,6 +51,9 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
 
     public RipJob Job { get; }
 
+    /// <summary>The suggestion with what was changed by hand, or as it was while something typed is not valid.</summary>
+    internal ReviewNotes Notes => Current() ?? _notes;
+
     /// <summary>The titles that were read from the disc.</summary>
     public IReadOnlyList<TitleInfo> Read { get; }
 
@@ -130,22 +133,26 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
     /// <summary>The last regular (not special) episode, where the next disc carries on.</summary>
     public EpisodeSlot? LastRegularEpisode() => Episodes.Select(r => r.ToSlot()).LastOrDefault(s => s is { IsSpecial: false });
 
+    /// <summary>Whether the names are more than a guess: changed by hand, or all confirmed by the subtitles.</summary>
+    public bool IsSettled => _edited || Episodes.Any(e => e.Typed != TypedByHand.None) || (Episodes.Count > 0 && Episodes.All(e => e.IsConfirmed));
+
+    /// <summary>The numbers wait for an earlier disc of the box set.</summary>
+    public bool InOrderDoubt => Flags.Any(DiscOrder.IsDoubt);
+
     /// <summary>Numbers the episodes again from a start: along the guide when there is one, otherwise in order.</summary>
-    public void Renumber(int season, int episode, EpisodeGuide? guide)
+    /// <param name="orderSettled">The disc before it is known and certain, so doubts about the order go.</param>
+    public void Renumber(int season, int episode, EpisodeGuide? guide, bool orderSettled = false)
     {
-        var lengths = EpisodeLengths();
-        var taken = TakenSpecials();
-        var matches = guide?.Assign(season, episode, lengths, taken) ?? EpisodeGuide.Sequential(season, episode, lengths);
-        // Specials count up from the library's Season 00 and other discs on their way, not TVmaze's list.
-        matches = SpecialNumbers.Renumber(matches, taken);
-        BuildRows(matches.Select(m => m.Slot).ToList(), matches.Select(m => m.LengthMatches).ToList());
+        _notes = AutoRipPlanner.Renumber(_notes with { SeriesTitle = SeriesTitle.Trim() }, EpisodeLengths(), season, episode, guide, TakenSpecials(), orderSettled);
+        BuildRows(_notes.Episodes, _notes.LengthMatches);
         UpdatePreview();
+        if (Job.IsHeld && Current() is { } notes) _owner.ShowProgress(Job, notes);
     }
 
     private SeriesName Series() => new(SeriesTitle.Trim(), ParseInt(SeriesYear), AutoRipViewModel.ImdbIdOrNull(SeriesImdbId));
 
     private List<TakenSpecial> TakenSpecials() =>
-        _owner.TakenSpecials(SeriesTitle, except: this).Concat(_owner.SavedSpecials(Series())).ToList();
+        _owner.TakenSpecials(SeriesTitle, except: Job).Concat(_owner.SavedSpecials(Series())).ToList();
 
     /// <summary>
     /// After something was corrected: looks the series up again, lines the episodes up with it from the rows
@@ -316,13 +323,7 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
         UpdatePreview();
     }
 
-    private List<TimeSpan> EpisodeLengths()
-    {
-        var titles = _notes.EpisodeTitleIds.Select(id => Read.FirstOrDefault(t => t.Id == id)).OfType<TitleInfo>().ToList();
-        return _notes.SplitInto is >= 2 and var n && titles.Count == 1
-            ? Enumerable.Repeat(titles[0].Duration / n, n).ToList()
-            : titles.Select(t => t.Duration).ToList();
-    }
+    private IReadOnlyList<TimeSpan> EpisodeLengths() => _notes.EpisodeLengths(Read);
 
     private void BuildRows(IReadOnlyList<EpisodeSlot> slots, IReadOnlyList<bool?> matches, IReadOnlyList<TypedByHand>? typed = null)
     {

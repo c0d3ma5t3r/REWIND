@@ -18,7 +18,14 @@ public sealed record AutoRipSettings(
     BatchShow? Show = null,
     RipOutput Output = RipOutput.Lossless,
     string? MoviesLosslessRoot = null,
-    string? ShowsLosslessRoot = null);
+    string? ShowsLosslessRoot = null)
+{
+    /// <summary>Why the start of a TV disc may be wrong (see <see cref="DiscOrder"/>): holds the disc.</summary>
+    public string? OrderDoubt { get; init; }
+
+    /// <summary>Episodes of the show that other discs already use and can't be renumbered, with the disc: "S01E03" → "SHOW_D1".</summary>
+    public IReadOnlyDictionary<string, string> UsedEpisodes { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>What was typed by hand on an episode's row, so that lining the disc up again keeps it.</summary>
 [Flags]
@@ -120,6 +127,15 @@ public sealed record ReviewNotes
     public string Root => Kind == LibraryKind.TvShow ? ShowsRoot : MoviesRoot;
 
     public string? LosslessRoot => Kind == LibraryKind.TvShow ? ShowsLosslessRoot : MoviesLosslessRoot;
+
+    /// <summary>The length of each episode, parallel to <see cref="Episodes"/>, from the titles that were read.</summary>
+    public IReadOnlyList<TimeSpan> EpisodeLengths(IReadOnlyList<TitleInfo> read)
+    {
+        var titles = EpisodeTitleIds.Select(id => read.FirstOrDefault(t => t.Id == id)).OfType<TitleInfo>().ToList();
+        return SplitInto is >= 2 and var n && titles.Count == 1
+            ? Enumerable.Repeat(titles[0].Duration / n, n).ToList()
+            : titles.Select(t => t.Duration).ToList();
+    }
 
     public string ToJson() => JsonSerializer.Serialize(this);
 
@@ -248,9 +264,10 @@ public static partial class AutoRipPlanner
                 };
                 if (guess.Layout == EpisodeLayout.OneTitle)
                     flags.Add($"{OneTitleFlag}({Len(main.Duration)}) split at chapters into {notes.SplitInto} episodes: check the count (or is it a movie?).");
-                // The disc starts with a special, going by length alone: a feature-length season opener looks the same.
-                if (show.Season > 0 && slots[0].IsSpecial)
-                    flags.Add($"{FirstTitleFlag}({Len(tv.Matches[0].Length)}) matches the special {slots[0].Title} by length. If it's a long first episode instead, it's S{show.Season:00}E{show.NextEpisode:00} and the ones after it move up by one.");
+                if (settings.OrderDoubt is { } doubt) flags.Add(doubt);
+                if (slots.FirstOrDefault(x => settings.UsedEpisodes.ContainsKey(x.Code)) is { } used)
+                    flags.Add($"{DiscOrder.DoubtPrefix}{used.Code} is already an episode of {settings.UsedEpisodes[used.Code]}. One of the two discs is numbered wrong.");
+                if (FirstTitleDoubt(show.Season, show.NextEpisode, tv.Matches) is { } first) flags.Add(first);
                 flags.AddRange(NameFlags(label, show.Series.Title, show.Guide, tv.Matches));
                 var otherSeries = LooksLikeAnotherSeries(label, show.Series.Title);
 
@@ -297,6 +314,35 @@ public static partial class AutoRipPlanner
     // Doubts only a look at the disc settles, kept when its names are looked up again.
     private const string OneTitleFlag = "One long title ";
     private const string FirstTitleFlag = "The first title ";
+
+    /// <summary>The disc starts with a special, going by length alone: a feature-length season opener looks the same.</summary>
+    private static string? FirstTitleDoubt(int season, int episode, IReadOnlyList<EpisodeMatch> matches) =>
+        season > 0 && matches is [{ Slot.IsSpecial: true } first, ..]
+            ? $"{FirstTitleFlag}({Len(first.Length)}) matches the special {first.Slot.Title} by length. If it's a long first episode instead, it's S{season:00}E{episode:00} and the ones after it move up by one."
+            : null;
+
+    /// <summary>
+    /// A held TV disc's notes numbered again from another start, because a disc before it turned out to end
+    /// elsewhere, with the doubts that are left.
+    /// </summary>
+    /// <param name="orderSettled">The disc before it is known and certain, so doubts about the order go.</param>
+    public static ReviewNotes Renumber(ReviewNotes notes, IReadOnlyList<TimeSpan> lengths, int season, int episode,
+        EpisodeGuide? guide, IReadOnlyList<TakenSpecial> taken, bool orderSettled)
+    {
+        var matches = guide?.Assign(season, episode, lengths, taken) ?? EpisodeGuide.Sequential(season, episode, lengths);
+        // Specials count up from the library's Season 00 and other discs on their way, not TVmaze's list.
+        matches = SpecialNumbers.Renumber(matches, taken);
+        var flags = notes.Flags.Where(f => f.StartsWith(OneTitleFlag, StringComparison.Ordinal) || (!orderSettled && DiscOrder.IsDoubt(f))).ToList();
+        if (FirstTitleDoubt(season, episode, matches) is { } first) flags.Add(first);
+        flags.AddRange(NameFlags(notes.DiscLabel, notes.SeriesTitle, guide, matches));
+        return notes with
+        {
+            Episodes = matches.Select(m => m.Slot).ToList(),
+            LengthMatches = matches.Select(m => m.LengthMatches).ToList(),
+            Typed = [],
+            Flags = flags,
+        };
+    }
 
     /// <summary>What looks off about the names given to a TV disc's titles.</summary>
     private static List<string> NameFlags(string label, string series, EpisodeGuide? guide, IReadOnlyList<EpisodeMatch> matches)

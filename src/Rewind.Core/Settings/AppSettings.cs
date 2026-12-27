@@ -126,6 +126,9 @@ public sealed class AppSettings
 
     public int BatchNextEpisode { get; set; } = 1;
 
+    /// <summary>The label of the last disc numbered, to tell when a disc of the box set is missing in between.</summary>
+    public string BatchLastDisc { get; set; } = string.Empty;
+
     /// <summary>Open the tray when a drive has finished reading a disc, ready for the next one.</summary>
     public bool EjectWhenDone { get; set; } = true;
 

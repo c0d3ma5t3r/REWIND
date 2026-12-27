@@ -60,6 +60,11 @@ public sealed partial class DiscSession : ObservableObject
     /// <summary>Raised on the UI thread when any drive's disc has been scanned, for batch ripping.</summary>
     public event Action<DriveCardViewModel, DiscInfo>? DiscScanned;
 
+    /// <summary>Raised on the UI thread when a drive's scan ended without a result: it failed, or the disc was taken out.</summary>
+    public event Action<DriveCardViewModel>? ScanEnded;
+
+    private int _looks;
+
     public bool HasSelection => Selected is not null;
     public bool SelectedIsVideo => Selected?.Drive.Media.IsVideoDisc == true;
     /// <summary>The selected drive is empty, or its disc is blank or not a video disc.</summary>
@@ -122,12 +127,13 @@ public sealed partial class DiscSession : ObservableObject
             if (gone == Selected) { Selected = null; SetDisc(null); }
         }
 
+        _looks++;
         foreach (var drive in drives)
         {
             var card = Drives.FirstOrDefault(c => c.Device == drive.Device);
             if (card is null)
             {
-                card = new DriveCardViewModel(drive);
+                card = new DriveCardViewModel(drive) { InsertedAt = _looks };
                 Drives.Add(card);
             }
             else if (card.Drive != drive)
@@ -136,6 +142,7 @@ public sealed partial class DiscSession : ObservableObject
                 card.Drive = drive;
                 if (mediaChanged)
                 {
+                    card.InsertedAt = _looks;
                     CancelScan(drive.Device);
                     _cache.Remove(drive.Device);
                     card.Disc = null;
@@ -242,6 +249,7 @@ public sealed partial class DiscSession : ObservableObject
                 _scans.Remove(card.Device);
                 card.IsScanning = false;
                 if (card == Selected) IsScanning = false;
+                if (card.Disc is null) ScanEnded?.Invoke(card);
             }
         }
     }

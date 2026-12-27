@@ -33,7 +33,7 @@
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Border Classes="seg"><StackPanel Orientation="Horizontal" Spacing="2"><ToggleButton Content="Movies" IsChecked="{Binding IsMovie}" /><ToggleButton Content="TV show" IsChecked="{Binding IsTv}" /></StackPanel></Border>
           <c:InfoTip IsVisible="{Binding IsMovie}" Text="{Binding Destination, StringFormat='Named from the disc label, in {0}.'}" />
-          <c:InfoTip IsVisible="{Binding IsTv}" Text="{Binding Destination, StringFormat='Insert the discs in order: each one carries on from the one before. Play-all titles are left out, one long title is split at chapters, and episodes follow the airing order on TVmaze. Saved in {0}.'}" />
+          <c:InfoTip IsVisible="{Binding IsTv}" Text="{Binding Destination, StringFormat='Each disc carries on from the one before. With several drives, discs are numbered by the disc number in their labels; insert discs without one in order. Play-all titles are left out, one long title is split at chapters, and episodes follow the airing order on TVmaze. Saved in {0}.'}" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <TextBlock Classes="lbl" Text="Saves" VerticalAlignment="Center" />
