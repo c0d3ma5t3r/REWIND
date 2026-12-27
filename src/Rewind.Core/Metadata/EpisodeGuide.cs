@@ -96,7 +96,7 @@ public sealed class EpisodeGuide
             var leadIn = result.All(r => r.Slot.IsSpecial);
             var isTyped = exactStart && result.Count == 0 && Slots[i].Season == season && Slots[i].Episode == episode;
             while (!isTyped && i < Slots.Count && Slots[i].IsSpecial
-                   && (!FitsSpecial(Slots[i].Runtime, length) || (leadIn && SpecialNumbers.IsTaken(Slots[i].Title, taken)))) i++;
+                   && (!TakesSpecial(i, length) || (leadIn && SpecialNumbers.IsTaken(Slots[i].Title, taken)))) i++;
             if (i >= Slots.Count)
             {
                 var last = result.LastOrDefault()?.Slot ?? Slots[^1];
@@ -164,7 +164,7 @@ public sealed class EpisodeGuide
         {
             var leadIn = result.All(r => r.Slot.IsSpecial);
             while (from >= 0 && from < Slots.Count && Slots[from].IsSpecial
-                   && (!FitsSpecial(Slots[from].Runtime, length) || (leadIn && SpecialNumbers.IsTaken(Slots[from].Title, taken)))) from++;
+                   && (!TakesSpecial(from, length) || (leadIn && SpecialNumbers.IsTaken(Slots[from].Title, taken)))) from++;
             return from;
         }
 
@@ -230,6 +230,30 @@ public sealed class EpisodeGuide
     /// </summary>
     public static bool FitsSpecial(TimeSpan? runtime, TimeSpan length) =>
         runtime is { } r && Math.Abs((r - length).TotalMinutes) <= Math.Max(5, r.TotalMinutes * 0.15);
+
+    /// <summary>
+    /// Whether a title is the special at <paramref name="index"/> rather than the regular episode after it: it
+    /// must be nearer the special's length. A special as long as a regular episode (The Infinite Quest, 45
+    /// minutes, listed before S03E13) can't be told from it, and a season's discs hold the episode.
+    /// </summary>
+    private bool TakesSpecial(int index, TimeSpan length)
+    {
+        if (!FitsSpecial(Slots[index].Runtime, length)) return false;
+        if (Slots.Skip(index).FirstOrDefault(s => !s.IsSpecial)?.Runtime is not { } regular) return true;
+        return (Slots[index].Runtime!.Value - length).Duration() < (regular - length).Duration();
+    }
+
+    /// <summary>
+    /// The special listed just before a regular episode that a title of this length could be as well, unless
+    /// it is in <paramref name="taken"/>. Null when there is none.
+    /// </summary>
+    public EpisodeSlot? Lookalike(EpisodeSlot episode, TimeSpan length, IReadOnlyList<TakenSpecial>? taken = null)
+    {
+        if (episode.IsSpecial) return null;
+        for (var i = IndexOf(episode.Season, episode.Episode) - 1; i >= 0 && Slots[i].IsSpecial; i--)
+            if (FitsSpecial(Slots[i].Runtime, length) && !SpecialNumbers.IsTaken(Slots[i].Title, taken)) return Slots[i];
+        return null;
+    }
 
     /// <summary>
     /// TVmaze runtimes are the broadcast slot in minutes (45 for a 42-minute episode), so a title within

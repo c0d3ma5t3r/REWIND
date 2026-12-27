@@ -7,6 +7,24 @@ namespace Rewind.Core.Tests;
 
 public class EpisodeGuideTests : IDisposable
 {
+    [Fact]
+    public void A_special_as_long_as_an_episode_does_not_take_its_place()
+    {
+        var guide = new EpisodeGuide([
+            new TvEpisode(3, 12, "The Sound of Drums", 45), new TvEpisode(3, null, "The Infinite Quest", 45),
+            new TvEpisode(3, 13, "Last of the Time Lords", 45), new TvEpisode(3, null, "Voyage of the Damned", 75),
+            new TvEpisode(4, 1, "Partners in Crime", 45)]);
+        TimeSpan[] lengths = [TimeSpan.FromMinutes(44), TimeSpan.FromMinutes(45), TimeSpan.FromMinutes(72)];
+
+        var matches = guide.Assign(3, 12, lengths);
+
+        Assert.Equal(["The Sound of Drums", "Last of the Time Lords", "Voyage of the Damned"], matches.Select(m => m.Slot.Title));
+        Assert.Equal("The Infinite Quest", guide.Lookalike(matches[1].Slot, lengths[1])?.Title);
+        Assert.Null(guide.Lookalike(matches[1].Slot, lengths[1], [new TakenSpecial(1, "TheInfiniteQuest")]));
+        Assert.Null(guide.Lookalike(matches[0].Slot, lengths[0]));
+        Assert.Equal(matches.Select(m => m.Slot.Title), guide.Realign(matches.Select(m => new EpisodeRow(m.Slot, m.Length)).ToList()).Select(m => m.Slot.Title));
+    }
+
     private readonly string _root = Path.Combine(Path.GetTempPath(), "rewind-guide-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()

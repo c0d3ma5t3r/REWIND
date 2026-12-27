@@ -23,6 +23,9 @@ DISCS = {
     5: ["S02E%02d" % e for e in range(9, 14)],
     6: ["The Runaway Bride=60"] + ["S03E%02d" % e for e in range(1, 5)],
     7: ["S03E%02d" % e for e in range(5, 10)],
+    # TVmaze lists a 45-minute special, The Infinite Quest, between S03E12 and S03E13.
+    8: ["S03E10", "S03E11", "S03E12", "S03E13", "Voyage of the Damned=70"],
+    9: ["S04E%02d" % e for e in range(1, 6)],
 }
 
 # Scan seconds per disc, when each of the first discs goes in, and discs whose first read fails.
@@ -33,6 +36,8 @@ SCENARIOS = {
     "shuffled": dict(scan={}, order=[2, 3, 1, 5, 4, 6, 7], gap=4),
     # Disc 2 fails half way, is cleaned and goes back in after disc 4.
     "retry": dict(scan={}, order=[1, 2, 3, 4, 2, 5, 6, 7], fail=[2]),
+    # Series 3 into 4, past a special as long as an episode.
+    "long-special": dict(scan={6: 4, 8: 1}, order=[6, 7, 8, 9]),
     # The first disc can't be read until it goes in again after the others: they must not take its numbers unseen.
     "late": dict(scan={}, order=[2, 3, 4, 1, 5], gap=2.5),
     # The same as "retry", with labels that don't have a disc number.
@@ -130,6 +135,7 @@ def main():
     (root / "config/rewind/settings.json").write_text(json.dumps({
         "ShowsRoot": str(root / "Shows"), "MoviesRoot": str(root / "Movies"), "BatchRipOnInsert": True,
         "BatchTv": True, "BatchSeriesTitle": "Doctor Who", "BatchSeriesYear": 2005, "BatchSeriesImdbId": "tt0436992",
+        "BatchSeason": 3 if scenario["order"][0] == 6 else 1, "BatchLastDisc": LABEL.format(5) if scenario["order"][0] == 6 else "",
         "AutoSaveClearMatches": not options.hold, "AutoUpdateBetaKey": False, "AutoUpdateKeyDb": False,
         "AutoCheckDependencyUpdates": False, "NotifyOnEject": False}))
 

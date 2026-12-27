@@ -73,6 +73,7 @@ A disc is marked for a look when:
 | --- | --- |
 | An episode's length doesn't match TVmaze | Names the episode and both lengths |
 | The first title is as long as a special that aired just before (or a long season opener) | Suggests the special, and names the episode it could be |
+| A special as long as a regular episode aired just before one on the disc | Numbers it as the regular episode, and names the special it could be |
 | No TVmaze match | Numbers the episodes in order, without titles |
 | A disc of the box set before it hasn't been read (it is disc 3, and disc 2 is missing) | Says so, and numbers it on from that disc once it is read |
 | Discs put in at the same moment whose labels don't say which comes first | Says so |
