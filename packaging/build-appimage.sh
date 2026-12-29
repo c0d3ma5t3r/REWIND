@@ -37,7 +37,7 @@ if [ "${REWIND_NO_MAKEMKV:-}" != 1 ]; then
   # LD_LIBRARY_PATH for makemkvcon alone, so other tools (mpv) never load the bundled libraries.
   mm="$appdir/usr/lib/makemkv"
   stage="$out/makemkv-stage"
-  [ -x "$stage/usr/bin/makemkvcon" ] || "$root/packaging/makemkv/build.sh" "$stage"
+  "$root/packaging/ensure-stage.sh" makemkv "$stage"
   mkdir -p "$mm/bin" "$mm/lib" "$mm/wrap"
   cp -a "$stage/usr/bin/." "$mm/bin/"
   cp -a "$stage/usr/share" "$mm/"
@@ -51,7 +51,7 @@ if [ "${REWIND_NO_MPV:-}" != 1 ]; then
   # so libbluray finds libmmbd (MakeMKV's AACS and BD+ library) and libdvdread finds libdvdcss.
   mp="$appdir/usr/lib/mpv"
   stage="$out/mpv-stage"
-  [ -x "$stage/usr/bin/mpv" ] || "$root/packaging/mpv/build.sh" "$stage"
+  "$root/packaging/ensure-stage.sh" mpv "$stage"
   mkdir -p "$mp/bin" "$mp/lib" "$mp/wrap"
   cp -a "$stage/usr/bin/mpv" "$mp/bin/"
   cp -a "$stage/usr/lib/"lib*.so* "$mp/lib/"
@@ -94,7 +94,7 @@ if [ "${REWIND_NO_HANDBRAKE:-}" != 1 ]; then
   # HandBrakeCLI (the smaller copies) lives in usr/lib/handbrake with its libraries, behind a wrapper.
   hb="$appdir/usr/lib/handbrake"
   hbstage="$out/handbrake-stage"
-  [ -x "$hbstage/usr/bin/HandBrakeCLI" ] || "$root/packaging/handbrake/build.sh" "$hbstage"
+  "$root/packaging/ensure-stage.sh" handbrake "$hbstage"
   mkdir -p "$hb/bin" "$hb/lib" "$hb/wrap" "$hb/licenses"
   cp -a "$hbstage/usr/bin/HandBrakeCLI" "$hb/bin/"
   cp "$hbstage/usr/share/licenses/handbrake/COPYING" "$hb/licenses/"
