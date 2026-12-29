@@ -293,8 +293,8 @@ That one script does everything:
 1. installs the build packages with apt: the .NET 10 SDK and the packages in `packaging/deps/apt.txt`
    (sudo asks for your password). Packages you already had are left alone, and the new ones are noted
    so the uninstall can remove exactly those;
-2. builds the AppImage, compiling MakeMKV and mpv 0.42.0 with libbluray 1.5.1 from pinned, checksummed
-   sources (the first build takes about 10 minutes, later ones reuse `out/`);
+2. builds the AppImage, compiling MakeMKV and mpv 0.42.0 with libbluray 1.5.2 from pinned, checksummed
+   sources (the first build takes about 10 minutes, later ones reuse `out/` and rebuild only what a new version changed);
 3. installs it as `~/.local/bin/rewind` and adds REWIND to the app menu.
 
 To update, `git pull` and run `./install-appimage.sh` again. On distributions without apt, install the
@@ -377,7 +377,8 @@ MakeMKV's libmmbd, which `build.sh tools mpv` provides. The packaging scripts:
 | `packaging/build.sh` | `publish.sh`, then `build-appimage.sh`: the AppImage in `out/`. `build.sh tools [mpv]` is the development tools above. |
 | `packaging/publish.sh` | Builds the app as a self-contained linux-x64 program in `out/publish` (no .NET needed to run it). |
 | `packaging/makemkv/build.sh` | Downloads MakeMKV from makemkv.com, checks it against `makemkv/versions.env`, and builds it. See `makemkv/README.md` for the license. |
-| `packaging/mpv/build.sh` | Builds mpv 0.42.0, libbluray 1.5.1, libdvdcss and libplacebo from pinned tags (`mpv/versions.env`). |
+| `packaging/mpv/build.sh` | Builds mpv 0.42.0, libbluray 1.5.2, libdvdcss and libplacebo from pinned tags (`mpv/versions.env`). |
+| `packaging/ensure-stage.sh` | Runs one of the three `build.sh` scripts above, unless `out/` already has that build. Rebuilds when its `versions.env` or `build.sh` changes. |
 | `packaging/build-appimage.sh <version>` | Packs out/publish, MakeMKV, mpv, MKVToolNix (mkvmerge, mkvextract) and Tesseract into `out/REWIND-<version>-x86_64.AppImage`. Downloads appimagetool once. |
 | `uninstall-appimage.sh` | Removes the installed app, build output and build packages (see Uninstall). |
 
