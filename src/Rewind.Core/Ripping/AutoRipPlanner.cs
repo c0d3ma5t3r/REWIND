@@ -268,7 +268,7 @@ public static partial class AutoRipPlanner
                 if (slots.FirstOrDefault(x => settings.UsedEpisodes.ContainsKey(x.Code)) is { } used)
                     flags.Add($"{DiscOrder.DoubtPrefix}{used.Code} is already an episode of {settings.UsedEpisodes[used.Code]}. One of the two discs is numbered wrong.");
                 if (FirstTitleDoubt(show.Season, show.NextEpisode, tv.Matches) is { } first) flags.Add(first);
-                flags.AddRange(NameFlags(label, show.Series.Title, show.Guide, tv.Matches));
+                flags.AddRange(NameFlags(label, show.Series.Title, show.Guide, tv.Matches, tv.TakenSpecials));
                 var otherSeries = LooksLikeAnotherSeries(label, show.Series.Title);
 
                 if (!otherSeries)
@@ -334,7 +334,7 @@ public static partial class AutoRipPlanner
         matches = SpecialNumbers.Renumber(matches, taken);
         var flags = notes.Flags.Where(f => f.StartsWith(OneTitleFlag, StringComparison.Ordinal) || (!orderSettled && DiscOrder.IsDoubt(f))).ToList();
         if (FirstTitleDoubt(season, episode, matches) is { } first) flags.Add(first);
-        flags.AddRange(NameFlags(notes.DiscLabel, notes.SeriesTitle, guide, matches));
+        flags.AddRange(NameFlags(notes.DiscLabel, notes.SeriesTitle, guide, matches, taken));
         return notes with
         {
             Episodes = matches.Select(m => m.Slot).ToList(),
@@ -345,7 +345,7 @@ public static partial class AutoRipPlanner
     }
 
     /// <summary>What looks off about the names given to a TV disc's titles.</summary>
-    private static List<string> NameFlags(string label, string series, EpisodeGuide? guide, IReadOnlyList<EpisodeMatch> matches)
+    private static List<string> NameFlags(string label, string series, EpisodeGuide? guide, IReadOnlyList<EpisodeMatch> matches, IReadOnlyList<TakenSpecial> taken)
     {
         var flags = new List<string>();
         var slots = matches.Select(m => m.Slot).ToList();
@@ -357,6 +357,11 @@ public static partial class AutoRipPlanner
                 : $"{unknown.Code} isn't on TVmaze. Check the season and episode numbers.");
         foreach (var m in matches.Where(m => m.LengthMatches == false))
             flags.Add($"{m.Slot.Code} is {Len(m.Length)}, but TVmaze lists {m.Slot.Runtime?.TotalMinutes:0} min.");
+        // Specials on this disc are accounted for too.
+        var used = taken.Concat(slots.Where(x => x.IsSpecial).Select(x => new TakenSpecial(x.Episode, x.Title))).ToList();
+        foreach (var m in matches)
+            if (guide?.Lookalike(m.Slot, m.Length, used) is { } special)
+                flags.Add($"{m.Slot.Code} could also be the special {special.Title}, which is as long and aired just before it. Check which one it is.");
 
         var seasons = slots.Where(x => !x.IsSpecial).Select(x => x.Season).Distinct().ToList();
         if (SeasonInLabel(label) is { } labelSeason && seasons.Count > 0 && !seasons.Contains(labelSeason))
@@ -390,7 +395,7 @@ public static partial class AutoRipPlanner
         var firstStays = rows.Count > 0 && !rows[0].IsFixed && matches[0].Slot.Code == rows[0].Slot.Code;
         var flags = notes.Flags.Where(f => f.StartsWith(OneTitleFlag, StringComparison.Ordinal)
                                            || (firstStays && f.StartsWith(FirstTitleFlag, StringComparison.Ordinal))).ToList();
-        flags.AddRange(NameFlags(notes.DiscLabel, notes.SeriesTitle, guide, matches));
+        flags.AddRange(NameFlags(notes.DiscLabel, notes.SeriesTitle, guide, matches, taken));
         return notes with
         {
             Episodes = matches.Select(m => m.Slot).ToList(),

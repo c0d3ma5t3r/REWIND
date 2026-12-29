@@ -91,7 +91,7 @@ public static class BatchPlanner
         var (nextSeason, nextEpisode) = last is null ? (show.Season, show.NextEpisode)
             : show.Guide?.NextAfter(last) ?? (last.Season, last.Episode + 1);
         var job = new RipJob(device, disc.DisplayName, showsRoot, plan) { Automatic = true };
-        return new BatchTvPlan(job, nextSeason, nextEpisode, matches);
+        return new BatchTvPlan(job, nextSeason, nextEpisode, matches) { TakenSpecials = takenSpecials };
     }
 }
 
@@ -104,6 +104,9 @@ public sealed record BatchShow(SeriesName Series, int Season, int NextEpisode,
 /// <summary>A planned TV disc, where the disc after it carries on, and how each title matched TVmaze.</summary>
 public sealed record BatchTvPlan(RipJob Job, int NextSeason, int NextEpisode, IReadOnlyList<Metadata.EpisodeMatch> Matches)
 {
+    /// <summary>Specials already in the library, or on discs on their way there.</summary>
+    public IReadOnlyList<Metadata.TakenSpecial> TakenSpecials { get; init; } = [];
+
     /// <summary>"S01E01–S01E04", or one code for one episode.</summary>
     public string Range
     {
