@@ -81,6 +81,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial string MaxParallelRips { get; set; } = string.Empty;
     [ObservableProperty] public partial string ScratchFolder { get; set; } = string.Empty;
     [ObservableProperty] public partial bool EjectWhenDone { get; set; }
+    [ObservableProperty] public partial bool CheckFilesForDamage { get; set; }
     [ObservableProperty] public partial bool MakeMkvNoScan { get; set; }
     [ObservableProperty] public partial string MakeMkvCacheMegabytes { get; set; } = string.Empty;
     [ObservableProperty] public partial string? Message { get; set; }
@@ -254,6 +255,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         s.MaxParallelRips = maxParallel;
         s.ScratchFolder = ScratchFolder.Trim();
         s.EjectWhenDone = EjectWhenDone;
+        s.CheckFilesForDamage = CheckFilesForDamage;
         s.MakeMkvNoScan = MakeMkvNoScan;
         s.MakeMkvCacheMegabytes = cacheMb;
         try
@@ -343,6 +345,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         MaxParallelRips = s.MaxParallelRips.ToString(CultureInfo.InvariantCulture);
         ScratchFolder = s.ScratchFolder;
         EjectWhenDone = s.EjectWhenDone;
+        CheckFilesForDamage = s.CheckFilesForDamage;
         MakeMkvNoScan = s.MakeMkvNoScan;
         MakeMkvCacheMegabytes = s.MakeMkvCacheMegabytes.ToString(CultureInfo.InvariantCulture);
         CheckEpisodeSubtitles = s.CheckEpisodeSubtitles;

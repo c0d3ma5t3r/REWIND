@@ -114,6 +114,8 @@ public sealed partial class DiscRowViewModel(string key, Action<DiscRowViewModel
         Percent = state is DiscProgressState.Reading ? Job?.Percent ?? 0
             : encode is { } e ? Math.Round((e.Number - 1 + e.Fraction) / Math.Max(1, e.Total) * 100, 1)
             : Job?.WritePercent ?? 0;
+        // A saved disc's detail is the damage the file checks found (see SessionProgress.StateOf).
+        var damaged = state == DiscProgressState.Saved && (job is not null ? job.Damaged.Count > 0 : !string.IsNullOrEmpty(detail));
         ShowBar = Job is not null && (job!.State == RipJobState.Ripping || state is DiscProgressState.Saving or DiscProgressState.Encoding);
         State = state switch
         {
@@ -121,13 +123,14 @@ public sealed partial class DiscRowViewModel(string key, Action<DiscRowViewModel
             DiscProgressState.WaitingForReview => Review?.IsChecking == true ? "Checking subtitles" : "Check names",
             DiscProgressState.Saving => "Saving",
             DiscProgressState.Encoding => encode is { } c ? $"Encoding {c.Number} of {c.Total}" : "Waiting to encode",
+            DiscProgressState.Saved when damaged => "Saved · skips",
             DiscProgressState.Saved => "Saved",
             DiscProgressState.Failed => "Failed",
             DiscProgressState.Cancelled => job?.Step == "Discarded" || detail == "Discarded" ? "Discarded" : CanResume ? "Stopped" : "Cancelled",
             _ => "Interrupted",
         };
         IsSaved = state == DiscProgressState.Saved;
-        IsProblem = state is DiscProgressState.Failed or null;
+        IsProblem = state is DiscProgressState.Failed or null || damaged;
         Detail = Job is { Detail.Length: > 0 } j ? j.Detail
             : state is null ? "REWIND closed before this disc was done. Insert it again to rip it."
             : detail;

@@ -22,12 +22,19 @@ public sealed class AppServices : IAsyncDisposable
         // REWIND_SYSFS_BLOCK points the drive scan at a fake /sys/class/block, for testing without drives.
         var sysBlock = Environment.GetEnvironmentVariable("REWIND_SYSFS_BLOCK") is { Length: > 0 } fake ? fake : "/sys/class/block";
         DriveMonitor = new DriveMonitor(new DriveScanner(Runner, sysBlock), Runner);
+        Encoder = new Rewind.Core.Transcode.HandBrakeEncoder(Runner, () => Settings.Encode);
+        Checker = new Rewind.Core.Integrity.VideoChecker(Runner);
+        Checks = Rewind.Core.Integrity.VideoCheckStore.Default();
+        Repairer = new Rewind.Core.Integrity.VideoRepairer(Encoder, Checker, Checks);
         RipQueue = new RipQueue(Ripper, new RipQueueOptions
         {
             MaxParallelRips = () => Settings.MaxParallelRips,
             ScratchFolder = () => Settings.ScratchFolder,
             Splitter = new MkvSplitter(Runner),
-            Encoder = new Rewind.Core.Transcode.HandBrakeEncoder(Runner, () => Settings.Encode),
+            Encoder = Encoder,
+            Checker = Checker,
+            CheckFiles = () => Settings.CheckFilesForDamage,
+            CheckStore = Checks,
         });
         // REWIND_MPV_ARGS adds mpv options, such as "--vo=null --ao=null" for testing without a screen.
         Player = new Rewind.Core.Playback.MpvPlayer(Runner, () => Settings.EffectiveMpv)
@@ -43,6 +50,16 @@ public sealed class AppServices : IAsyncDisposable
         OpenSubtitles = new OpenSubtitlesClient(Http, () => Account, Version, baseUri: api);
         EpisodeChecker = new EpisodeChecker(new DiscSubtitleReader(Runner), OpenSubtitles);
     }
+
+    public Rewind.Core.Transcode.HandBrakeEncoder Encoder { get; }
+
+    /// <summary>Checks files for skips and damage, while ripping and from the Library.</summary>
+    public Rewind.Core.Integrity.VideoChecker Checker { get; }
+
+    /// <summary>The latest check of each saved file.</summary>
+    public Rewind.Core.Integrity.VideoCheckStore Checks { get; }
+
+    public Rewind.Core.Integrity.VideoRepairer Repairer { get; }
 
     public string Version { get; }
     public HttpClient Http { get; }

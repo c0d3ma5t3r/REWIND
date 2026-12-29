@@ -79,6 +79,7 @@ public sealed partial class MakeMkvRipper : IDiscRipper
 
         var parser = new MakeMkvProgressParser();
         var messages = new List<string>();
+        var readErrors = 0;
         var result = await _runner.RunAsync(
             new ProcessSpec(exe, [.. CommonArgs(), "--progress=-same",
                 "mkv", "dev:" + device, titleId.ToString(System.Globalization.CultureInfo.InvariantCulture), outputDirectory]),
@@ -86,8 +87,11 @@ public sealed partial class MakeMkvRipper : IDiscRipper
             {
                 if (!parser.Feed(line)) return;
                 if (line.StartsWith("MSG:", StringComparison.Ordinal) && parser.LastMessage is { } msg)
+                {
                     lock (messages) messages.Add(msg);
-                progress?.Report(new RipProgress(parser.Total, parser.Step ?? parser.Operation, parser.LastMessage));
+                    readErrors = CountReadErrors(msg, readErrors);
+                }
+                progress?.Report(new RipProgress(parser.Total, parser.Step ?? parser.Operation, parser.LastMessage, readErrors));
             },
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
@@ -101,9 +105,29 @@ public sealed partial class MakeMkvRipper : IDiscRipper
             throw new RipFailedException(problem, Collapse(snapshot));
         }
 
-        progress?.Report(new RipProgress(1, "Done", parser.LastMessage));
+        progress?.Report(new RipProgress(1, "Done", parser.LastMessage, readErrors));
         return written.OrderByDescending(f => new FileInfo(f).Length).First();
     }
+
+    /// <summary>
+    /// The read errors so far, after one more message. Each unreadable spot is reported as "Error 'Scsi error
+    /// - MEDIUM ERROR:L-EC UNCORRECTABLE ERROR' occurred while reading '/VIDEO_TS/VTS_02_1.VOB' at offset …",
+    /// or on a Blu-ray as "Hash check failed for file … at offset …"; at the end MakeMKV sums them up as
+    /// "Encountered 12 errors of type 'Read Error'". MakeMKV leaves those sectors out and carries on.
+    /// </summary>
+    internal static int CountReadErrors(string message, int soFar)
+    {
+        var total = TotalErrorsRegex().Match(message);
+        if (total.Success && int.TryParse(total.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var n))
+            return Math.Max(soFar, n);
+        return message.Contains("occurred while reading", StringComparison.OrdinalIgnoreCase)
+               || message.Contains("hash check failed", StringComparison.OrdinalIgnoreCase)
+            ? soFar + 1
+            : soFar;
+    }
+
+    [GeneratedRegex(@"Encountered (\d+) errors? of type '(?:Read Error|Hash check)", RegexOptions.IgnoreCase)]
+    private static partial Regex TotalErrorsRegex();
 
     /// <summary>Picks out the messages people need to act on, such as an expired beta key.</summary>
     internal static string? DescribeFailure(IEnumerable<string> messages)

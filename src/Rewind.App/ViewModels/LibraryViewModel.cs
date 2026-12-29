@@ -34,6 +34,25 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
 
     [ObservableProperty] public partial string? Details { get; set; }
 
+    /// <summary>What the latest check for skips found, or null before it is checked.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDamaged), nameof(CheckText))]
+    public partial Rewind.Core.Integrity.VideoCheck? Check { get; set; }
+
+    /// <summary>"Checking… 40%" while it is checked or repaired.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CheckText))]
+    public partial string? Working { get; set; }
+
+    public bool IsDamaged => Check is { IsClean: false };
+
+    public string? CheckText => Working ?? Check switch
+    {
+        null => null,
+        { IsClean: true } c => $"Checked {c.CheckedAt.LocalDateTime:MMM d}: plays through without skips",
+        var c => c.Summary,
+    };
+
     public bool Probed { get; set; }
 
     internal static string FormatSize(long bytes) => bytes switch
@@ -58,6 +77,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
     private List<LibraryTitleViewModel> _titles = [];
     private int _columns = 4;
     private CancellationTokenSource? _scan;
+    private CancellationTokenSource? _checking;
 
     public LibraryViewModel(AppServices services, PlayerViewModel player, Action<string> navigate)
     {
@@ -95,6 +115,14 @@ public sealed partial class LibraryViewModel : ViewModelBase
     [ObservableProperty] public partial string Summary { get; set; } = string.Empty;
     [ObservableProperty] public partial bool IsScanning { get; set; }
     [ObservableProperty] public partial string? Message { get; set; }
+
+    /// <summary>Files are being checked or one is being repaired; one job at a time.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CheckFilesCommand), nameof(RepairCommand))]
+    [NotifyPropertyChangedFor(nameof(CheckButtonText))]
+    public partial bool IsChecking { get; set; }
+
+    public string CheckButtonText => IsChecking ? "Stop" : "Check for skips";
 
     /// <summary>The chosen title's files, for the list beside the covers.</summary>
     [ObservableProperty] public partial IReadOnlyList<LibraryItemViewModel> SelectedFiles { get; set; } = [];
@@ -197,6 +225,7 @@ public sealed partial class LibraryViewModel : ViewModelBase
             // Keep details already read for files that did not change.
             var old = _all.ToDictionary(i => i.Item.Path);
             _all = items.Select(i => old.TryGetValue(i.Path, out var o) && o.Item == i ? o : new LibraryItemViewModel(i)).ToList();
+            foreach (var file in _all.Where(f => f.Working is null)) file.Check = _services.Checks.Find(file.Item.Path);
             var byPath = _all.ToDictionary(i => i.Item.Path);
             _titles = LibraryTitle.Group(items).Select(t => new LibraryTitleViewModel(t, t.Files.Select(f => byPath[f.Path]).ToList())).ToList();
             var movies = items.Count(i => i.Kind == LibraryItemKind.Movie);
@@ -268,5 +297,119 @@ public sealed partial class LibraryViewModel : ViewModelBase
         }
         try { _services.Runner.StartDetached(new ProcessSpec(open, target.Folder)); }
         catch (Exception ex) { Message = $"Could not open {target.Folder}: {ex.Message}"; }
+    }
+
+    /// <summary>
+    /// Checks the listed files (the chosen movie, or the chosen season's episodes) for skips and damage,
+    /// those never checked first, one at a time. Pressed again, it stops.
+    /// </summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task CheckFiles()
+    {
+        if (IsChecking)
+        {
+            _checking?.Cancel();
+            return;
+        }
+        if (!_services.Checker.IsAvailable)
+        {
+            Message = "ffprobe was not found, so files can't be checked. Install ffmpeg, or use the AppImage, which includes it.";
+            return;
+        }
+        var files = SelectedFiles.OrderBy(f => f.Check is not null).ToList();
+        if (files.Count == 0) return;
+        var cts = _checking = new CancellationTokenSource();
+        IsChecking = true;
+        Message = null;
+        var damaged = 0;
+        var done = 0;
+        try
+        {
+            foreach (var file in files)
+            {
+                file.Working = "Checking… 0%";
+                var progress = new Progress<double>(f => file.Working = $"Checking… {f * 100:0}%");
+                var check = await Task.Run(() => _services.Checker.CheckAsync(file.Item.Path, null, progress, cts.Token), cts.Token);
+                file.Working = null;
+                file.Check = check;
+                _services.Checks.Save(check);
+                done++;
+                if (!check.IsClean) damaged++;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Message = "Could not check the files: " + ex.Message;
+        }
+        finally
+        {
+            foreach (var file in files) file.Working = null;
+            IsChecking = false;
+            _checking = null;
+        }
+        if (Message is null && done > 0)
+            Message = damaged == 0 ? $"Checked {done} file{(done == 1 ? "" : "s")}: no skips found."
+                : $"{damaged} of {done} file{(done == 1 ? "" : "s")} skip or are damaged. Select one and press Repair, or rip its disc again.";
+    }
+
+    private bool CanRepair(LibraryItemViewModel? item) => !IsChecking;
+
+    /// <summary>
+    /// Makes a clean copy of a damaged file with HandBrake (see <see cref="Rewind.Core.Integrity.VideoRepairer"/>).
+    /// The original is kept in the library's hidden .rewind-originals folder.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanRepair))]
+    private async Task Repair(LibraryItemViewModel? item)
+    {
+        if ((item ?? Selected) is not { } target) return;
+        var cts = _checking = new CancellationTokenSource();
+        IsChecking = true;
+        Message = null;
+        try
+        {
+            var details = await _services.Probe.ProbeAsync(target.Item.Path, cts.Token);
+            var source = details?.Height is <= 576 ? Rewind.Core.Discs.DiscType.Dvd : Rewind.Core.Discs.DiscType.BluRay;
+            target.Working = "Making a clean copy… 0%";
+            var progress = new Progress<(string Step, double Fraction)>(p => target.Working = $"{p.Step}… {p.Fraction * 100:0}%");
+            var root = LibraryRootOf(target.Item.Path);
+            var result = await Task.Run(() => _services.Repairer.RepairAsync(target.Item.Path, root, source, progress, cts.Token), cts.Token);
+            target.Working = null;
+            target.Check = result.Check;
+            var message = result.Check.IsClean
+                ? $"Repaired {target.FileName}: it now plays through without skips. The damaged original is kept in the library's hidden {Rewind.Core.Integrity.VideoRepairer.OriginalsFolderName} folder until you delete it."
+                : $"Made a new copy of {target.FileName}, but it still has problems: {result.Check.Summary}. The original is kept in the library's hidden {Rewind.Core.Integrity.VideoRepairer.OriginalsFolderName} folder. Ripping the disc again is the remaining fix.";
+            // The file changed, so the list is read again; the repaired file stays chosen.
+            await Refresh();
+            if (SelectedFiles.FirstOrDefault(f => f.Item.Path == result.Path) is { } again) Selected = again;
+            Message = message;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Message = $"Could not repair {target.FileName}: {ex.Message}";
+        }
+        finally
+        {
+            target.Working = null;
+            IsChecking = false;
+            _checking = null;
+        }
+    }
+
+    /// <summary>The library folder a file is in, for the originals folder; the show or movie folder's parent otherwise.</summary>
+    private string LibraryRootOf(string path)
+    {
+        var s = _services.Settings;
+        var roots = new[] { s.MoviesRoot, s.ShowsRoot, s.EffectiveMoviesLosslessRoot, s.EffectiveShowsLosslessRoot }
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Select(r => Path.GetFullPath(r).TrimEnd(Path.DirectorySeparatorChar));
+        var full = Path.GetFullPath(path);
+        return roots.Where(r => full.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.Ordinal)).OrderByDescending(r => r.Length).FirstOrDefault()
+            ?? Path.GetDirectoryName(Path.GetDirectoryName(full)) ?? Path.GetDirectoryName(full)!;
     }
 }
