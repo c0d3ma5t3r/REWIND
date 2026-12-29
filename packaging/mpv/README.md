@@ -4,7 +4,7 @@ The AppImage ships mpv so "Play" works with no setup. `build.sh` builds it from 
 `versions.env`, and checks each tag against its commit:
 
 - **mpv** 0.42.0 (GPL-2.0-or-later), from github.com/mpv-player/mpv.
-- **libbluray** 1.5.1 (LGPL-2.1), from code.videolan.org/videolan/libbluray. BD-J menus are off.
+- **libbluray** 1.5.2 (LGPL-2.1), from code.videolan.org/videolan/libbluray. BD-J menus are off.
 - **libdvdcss** 1.5.0 (GPL-2.0-or-later), from code.videolan.org/videolan/libdvdcss, so DVDs play.
 - **libplacebo** 7.387.0 (LGPL-2.1), from github.com/haasn/libplacebo (mpv 0.42 needs ≥ 7.387).
 

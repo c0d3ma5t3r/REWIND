@@ -15,6 +15,10 @@ mkdir -p "$work"
 cd "$work"
 checkout() {
   local url="$1" tag="$2" commit="$3" dir="$4"
+  # A checkout left from an older pin is fetched again.
+  if [ -d "$dir" ] && [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "$commit" ]; then
+    rm -rf "$dir"
+  fi
   if [ ! -d "$dir" ]; then
     git -c advice.detachedHead=false clone -q --depth 1 --branch "$tag" --recurse-submodules --shallow-submodules "$url" "$dir"
   fi

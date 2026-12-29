@@ -45,7 +45,7 @@ case "$target" in
     bin="$HOME/.local/bin"
     mkdir -p "$dest" "$bin"
     stage="$root/out/makemkv-stage"
-    [ -x "$stage/usr/bin/makemkvcon" ] || "$here/makemkv/build.sh" "$stage"
+    "$here/ensure-stage.sh" makemkv "$stage"
     rm -rf "$dest/makemkv" && mkdir -p "$dest/makemkv/lib" "$dest/makemkv/wrap"
     cp -a "$stage/usr/bin" "$stage/usr/share" "$dest/makemkv/"
     cp -a "$stage/usr/lib/"lib*.so* "$dest/makemkv/lib/"
@@ -55,7 +55,7 @@ case "$target" in
     if [ "${2:-}" = mpv ]; then
       need meson ninja git
       mstage="$root/out/mpv-stage"
-      [ -x "$mstage/usr/bin/mpv" ] || "$here/mpv/build.sh" "$mstage"
+      "$here/ensure-stage.sh" mpv "$mstage"
       rm -rf "$dest/mpv" && mkdir -p "$dest/mpv/wrap"
       cp -a "$mstage/usr/bin" "$mstage/usr/lib" "$dest/mpv/"
       cp -a "$dest/makemkv/lib/"libmmbd.so* "$dest/mpv/lib/"

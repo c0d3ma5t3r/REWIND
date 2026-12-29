@@ -22,6 +22,9 @@ src="HandBrake-$HANDBRAKE_VERSION"
 rm -rf "$src"
 tar -xjf "$tarball"
 
+# Without this, configure finds REWIND's own git repository above it and names the build after that commit
+# instead of the release in version.txt.
+export GIT_CEILING_DIRECTORIES="$PWD"
 cd "$src"
 ./configure --disable-gtk --disable-nvenc --disable-nvdec --disable-qsv --disable-vce --disable-numa \
   --launch-jobs="$(nproc)" --launch
