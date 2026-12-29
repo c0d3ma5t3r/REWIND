@@ -162,6 +162,7 @@
               </DockPanel>
             </StackPanel>
             <CheckBox IsChecked="{Binding EjectWhenDone}" Content="Eject when done" />
+            <StackPanel Orientation="Horizontal" Spacing="8"><CheckBox IsChecked="{Binding CheckFilesForDamage}" Content="Check each file for skips" /><c:InfoTip Text="Each saved file is played through once with ffprobe, at low priority, to find skips and damaged pictures, often from a scratched disc. Damaged files are still saved, and marked on the Rip and Library screens." /></StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8"><CheckBox IsChecked="{Binding MakeMkvNoScan}" Content="Keep parallel rips apart" /><c:InfoTip Text="makemkvcon --noscan: each process opens only its own drive." /></StackPanel>
           </StackPanel>
         </Border>

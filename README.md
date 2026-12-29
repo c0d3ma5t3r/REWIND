@@ -28,6 +28,7 @@ a rip would skip crossed out.
 | 5. Updates and keys: version checks with changelogs, beta key countdown, KEYDB.cfg status | Done |
 | TV episodes: one MKV per episode, episode titles from TVmaze, split one long title at chapters | Done |
 | Episode check: compare each disc's subtitles with known ones before saving | Done |
+| Skip check: find skips and damage in each saved file, repair from the Library | Done |
 | 6. Transcode: save lossless, a smaller HEVC copy, or both | Done |
 | 7. Burn, 8. Embedded video, 9. 4K UHD | Planned |
 
@@ -179,6 +180,32 @@ Shows/Dr Who [imdbid-tt12345]/Season 01/TheEndoftheWorldS01E02.mkv
   reads from the same drive at once, which would make it seek back and forth: slower, and harder on
   the drive. Splitting and saving each episode run in the background while the drive reads the next
   one, and several drives still rip in parallel.
+
+## Skip check
+
+![An episode that skips, with Repair beside Check for skips](docs/screenshots/skip-check.png)
+
+A scratched or dirty disc can leave holes in a rip: makemkvcon reports the sectors it couldn't read,
+leaves them out and carries on, so the file jumps ahead there in every player. REWIND checks each file
+as it is saved: ffprobe (in the AppImage) decodes it once at low priority, about half a minute for a DVD
+episode, and looks for the timestamps jumping ahead or back, damaged pictures, and a file shorter than
+the disc's title. A smaller copy is checked again after HandBrake made it, so damage from the disc can be
+told from damage from the encode. Damaged files are still saved; the disc then shows **Saved · skips**,
+with where each file skips and how many spots on the disc couldn't be read.
+**Settings › Drives › Check each file for skips** turns it off.
+
+Files saved before this check, or by other means, are checked from the Library: choose a movie or a
+season and press **Check for skips**. Files that skip are marked in the list. For one of them:
+
+- **Rip the disc again**, after cleaning it, when the drive couldn't read part of it. That is the only way
+  to get the missing part back, and a different drive sometimes reads what another can't.
+- **Repair** makes a clean copy with HandBrake at a constant frame rate: gaps are closed up and damaged
+  pictures smoothed over, so it plays straight through. What was missing stays missing, and the copy is
+  HEVC (with the quality settings of the smaller copies). The damaged original moves to the library's hidden
+  `.rewind-originals` folder, which holds `.ignore` and `.plexignore` files so Jellyfin and Plex skip it,
+  until you delete it.
+
+Checks are kept in `~/.local/state/rewind/video-checks.json`; a file that changes counts as unchecked.
 
 ## Episode check
 

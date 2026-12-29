@@ -3,7 +3,8 @@ using Rewind.Core.Discs;
 namespace Rewind.Core.Ripping;
 
 /// <summary>Progress of one rip, for a progress bar.</summary>
-public sealed record RipProgress(double Fraction, string? Step, string? Message);
+/// <param name="ReadErrors">Sectors the drive could not read so far, for this title. Their part of the video is missing or damaged.</param>
+public sealed record RipProgress(double Fraction, string? Step, string? Message, int ReadErrors = 0);
 
 public sealed class RipFailedException(string message, IReadOnlyList<string>? details = null) : Exception(message)
 {

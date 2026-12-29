@@ -28,6 +28,9 @@ public sealed partial class RipJobViewModel : ObservableObject
     [ObservableProperty] public partial bool IsFailed { get; set; }
     [ObservableProperty] public partial bool IsDone { get; set; }
 
+    /// <summary>Saved, but the check found skips or damage in a file.</summary>
+    [ObservableProperty] public partial bool IsDamaged { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StopText), nameof(StopTip))]
     public partial bool IsWriting { get; set; }
@@ -52,6 +55,7 @@ public sealed partial class RipJobViewModel : ObservableObject
         IsWriting = Job.State == RipJobState.Writing;
         IsFailed = Job.State == RipJobState.Failed;
         IsDone = Job.State == RipJobState.Done;
+        IsDamaged = Job.Damaged.Count > 0;
         CanResume = Job.CanResume;
         if (!CanResume) _resumeProblem = null;
 
@@ -63,6 +67,7 @@ public sealed partial class RipJobViewModel : ObservableObject
                 $"Saving title {current.Title.Id} ({Job.CurrentIndex + 1} of {Job.Titles.Count}) · makemkvcon",
             RipJobState.Writing when Job.BackgroundStep is not null => "Disc done · making the smaller copy",
             RipJobState.Writing => "Disc done · copying to the library",
+            RipJobState.Done when Job.Damaged.Count > 0 => "Done · some files skip",
             RipJobState.Done => "Done",
             RipJobState.Failed => "Failed",
             RipJobState.Cancelled => Job.Step == "Discarded" ? "Discarded" : CanResume ? "Stopped" : "Cancelled",
@@ -79,7 +84,9 @@ public sealed partial class RipJobViewModel : ObservableObject
             RipJobState.Writing when Job.BackgroundStep is { } b => b,
             RipJobState.Writing => $"{WritePercent:0}% copied",
             RipJobState.Failed => Job.Error ?? "Unknown error",
-            RipJobState.Done => string.Join(Environment.NewLine, Job.SavedFiles),
+            RipJobState.Done => RipQueue.DamageNote(Job) is { } damage
+                ? damage + Environment.NewLine + string.Join(Environment.NewLine, Job.SavedFiles)
+                : string.Join(Environment.NewLine, Job.SavedFiles),
             _ => string.Empty,
         };
         CancelCommand.NotifyCanExecuteChanged();

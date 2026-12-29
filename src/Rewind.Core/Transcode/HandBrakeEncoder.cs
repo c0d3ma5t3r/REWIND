@@ -41,12 +41,23 @@ public sealed partial class HandBrakeEncoder(IProcessRunner runner, Func<EncodeS
     private readonly Func<EncodeSettings> _settings = settings ?? (() => new EncodeSettings());
     private readonly Func<string> _cli = handBrakeCli ?? (() => "HandBrakeCLI");
 
-    public async Task EncodeAsync(string input, string output, DiscType source, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    public Task EncodeAsync(string input, string output, DiscType source, IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
+        RunAsync(Arguments(input, output, source, _settings()), output, progress, cancellationToken);
+
+    /// <summary>
+    /// Makes a clean copy of a damaged file: the same encode, but at a constant frame rate, so HandBrake
+    /// closes each gap in the timestamps instead of carrying it over. The copy plays straight through;
+    /// what was missing stays missing, and damaged pictures are smoothed over by the decoder.
+    /// </summary>
+    public Task RepairAsync(string input, string output, DiscType source, IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
+        RunAsync(Arguments(input, output, source, _settings(), closeGaps: true), output, progress, cancellationToken);
+
+    private async Task RunAsync(string[] arguments, string output, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var exe = runner.Resolve(_cli()) ?? throw new RipFailedException(
             "HandBrakeCLI was not found, so the smaller copy can't be made. The AppImage includes it; otherwise install HandBrake's command-line tool.");
         var result = await runner.RunAsync(
-            new ProcessSpec(exe, Arguments(input, output, source, _settings())) { LowPriority = true },
+            new ProcessSpec(exe, arguments) { LowPriority = true },
             onStdOut: line =>
             {
                 if (ParseProgress(line) is { } p) progress?.Report(p);
@@ -55,19 +66,21 @@ public sealed partial class HandBrakeEncoder(IProcessRunner runner, Func<EncodeS
         if (!result.Succeeded || !File.Exists(output) || new FileInfo(output).Length == 0)
         {
             var why = result.StdErr.LastOrDefault(l => l.Contains("rror", StringComparison.Ordinal)) ?? $"exit code {result.ExitCode}";
-            throw new RipFailedException($"HandBrakeCLI could not make the smaller copy: {why}", result.StdErr.TakeLast(20).ToList());
+            throw new RipFailedException($"HandBrakeCLI stopped: {why}", result.StdErr.TakeLast(20).ToList());
         }
     }
 
-    public static string[] Arguments(string input, string output, DiscType source, EncodeSettings settings)
+    /// <param name="closeGaps">Constant frame rate instead of the disc's own timing, for <see cref="RepairAsync"/>.</param>
+    public static string[] Arguments(string input, string output, DiscType source, EncodeSettings settings, bool closeGaps = false)
     {
         var args = new List<string>
         {
             "--input", input, "--output", output, "--format", "av_mkv", "--markers",
             "--encoder", "x265_10bit", "--encoder-preset", settings.Preset,
             "--quality", settings.QualityFor(source).ToString(CultureInfo.InvariantCulture),
-            // Keep the disc's frame rate (film stays 23.976, PAL 25).
-            "--vfr",
+            // Keep the disc's frame rate (film stays 23.976, PAL 25). --cfr keeps the source's rate too, but
+            // gives every frame its slot, so a jump in the timestamps is closed up rather than copied.
+            closeGaps ? "--cfr" : "--vfr",
             "--crop-mode", "conservative",
             "--all-audio", "--aencoder", "copy",
             "--audio-copy-mask", "ac3,eac3,dts,aac,mp3,opus,flac",

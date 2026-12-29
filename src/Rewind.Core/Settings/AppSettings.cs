@@ -110,6 +110,12 @@ public sealed class AppSettings
     /// </summary>
     public bool CheckEpisodeSubtitles { get; set; } = true;
 
+    /// <summary>
+    /// Check each file for skips and damaged pictures as it is saved (ffprobe decodes it once, at low
+    /// priority). Damaged files are still saved, and marked on the Rip and Library screens.
+    /// </summary>
+    public bool CheckFilesForDamage { get; set; } = true;
+
     public Rewind.Core.Ripping.BatchTitles BatchTitles { get; set; } = Rewind.Core.Ripping.BatchTitles.MainFeature;
 
     /// <summary>Batch mode rips TV discs of one show instead of movies.</summary>

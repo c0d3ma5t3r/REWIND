@@ -65,7 +65,7 @@ public sealed partial class SessionProgress
         RipJobState.AwaitingReview => (DiscProgressState.WaitingForReview, job.Error),
         RipJobState.Writing when job.BackgroundStep?.Contains("smaller", StringComparison.OrdinalIgnoreCase) == true => (DiscProgressState.Encoding, null),
         RipJobState.Writing => (DiscProgressState.Saving, null),
-        RipJobState.Done => (DiscProgressState.Saved, null),
+        RipJobState.Done => (DiscProgressState.Saved, RipQueue.DamageNote(job)),
         RipJobState.Failed => (DiscProgressState.Failed, job.Error),
         _ => (DiscProgressState.Cancelled, job.Step),
     };

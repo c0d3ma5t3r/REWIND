@@ -171,6 +171,26 @@ public sealed class RipJob
             if (!_saved.Contains(path)) _saved.Add(path);
     }
 
+    private readonly List<Integrity.VideoCheck> _damaged = new();
+
+    /// <summary>Saved files whose check found skips or damage, by their library path.</summary>
+    public IReadOnlyList<Integrity.VideoCheck> Damaged
+    {
+        get { lock (_damaged) return _damaged.ToList(); }
+    }
+
+    internal void AddDamaged(Integrity.VideoCheck check)
+    {
+        lock (_damaged)
+        {
+            _damaged.RemoveAll(c => c.Path == check.Path);
+            _damaged.Add(check);
+        }
+    }
+
+    /// <summary>Sectors makemkvcon could not read, by title id, for the titles read in this run.</summary>
+    internal System.Collections.Concurrent.ConcurrentDictionary<int, int> ReadErrors { get; } = new();
+
     internal long TotalWeight => Math.Max(1, Titles.Sum(t => Math.Max(1, t.Title.SizeBytes)));
 
     internal void AddWritten(long weight) => Interlocked.Add(ref _writtenWeight, weight);
@@ -233,6 +253,15 @@ public sealed class RipQueueOptions
 
     /// <summary>Makes the smaller copies (see <see cref="PlannedTitle.Output"/>).</summary>
     public Transcode.IVideoEncoder? Encoder { get; init; }
+
+    /// <summary>Checks each saved file for skips and damage; null checks nothing.</summary>
+    public Integrity.IVideoChecker? Checker { get; init; }
+
+    /// <summary>Whether to run <see cref="Checker"/>, read each time a file is saved.</summary>
+    public Func<bool> CheckFiles { get; init; } = () => true;
+
+    /// <summary>Where the checks are kept, so the Library can show damaged files.</summary>
+    public Integrity.VideoCheckStore? CheckStore { get; init; }
 }
 
 /// <summary>
@@ -257,6 +286,9 @@ public sealed partial class RipQueue : IAsyncDisposable
 
     /// <summary>mkvmerge splits at once, across all drives: each reads and writes a whole title.</summary>
     private readonly SemaphoreSlim _splitSlots = new(2);
+
+    /// <summary>File checks at once, across all drives: each decodes a whole file.</summary>
+    private readonly SemaphoreSlim _checkSlots = new(2);
 
     /// <summary>HandBrakeCLI encodes at once, across all drives.</summary>
     private readonly SemaphoreSlim _encodeSlots = new(1);
@@ -630,7 +662,25 @@ public sealed partial class RipQueue : IAsyncDisposable
         // Counted once per title or episode: with Both, each has a smaller and a lossless file.
         var files = job.Titles.Sum(t => t.BaseTargets.Count);
         var count = files == job.Titles.Count ? $"Saved {files} title(s)" : $"Saved {files} episodes";
-        return count + " · " + DescribeOutput(job.Titles.Select(t => t.Output.Mode));
+        var step = count + " · " + DescribeOutput(job.Titles.Select(t => t.Output.Mode));
+        var damaged = job.Damaged.Count;
+        if (damaged > 0) step += damaged == 1 ? " · 1 file skips or is damaged" : $" · {damaged} files skip or are damaged";
+        return step;
+    }
+
+    /// <summary>
+    /// "S01E03 skips at 12:31 (5 s missing). …": what the checks found in the job's saved files, with what to
+    /// do about it; null when nothing was found.
+    /// </summary>
+    public static string? DamageNote(RipJob job)
+    {
+        var damaged = job.Damaged;
+        if (damaged.Count == 0) return null;
+        var lines = damaged.Select(c => $"{Path.GetFileNameWithoutExtension(c.Path)}: {c.Summary}.").ToList();
+        lines.Add(damaged.Any(c => c.FromDisc)
+            ? "The drive couldn't read part of the disc. Clean it and rip it again, or make a clean copy with Repair on the Library page."
+            : "Make a clean copy with Repair on the Library page.");
+        return string.Join(Environment.NewLine, lines);
     }
 
     /// <summary>What a set of titles is saved as, in a few words.</summary>
@@ -709,6 +759,7 @@ public sealed partial class RipQueue : IAsyncDisposable
                 // Reported synchronously on makemkvcon's output thread, so updates stay in order.
                 var direct = new SyncProgress(p =>
                 {
+                    if (p.ReadErrors > 0) job.ReadErrors[planned.Title.Id] = p.ReadErrors;
                     job.Fraction = (doneWeight + p.Fraction * weight) / totalWeight;
                     job.Step = p.Step;
                     JobChanged?.Invoke(job);
@@ -863,6 +914,13 @@ public sealed partial class RipQueue : IAsyncDisposable
             }
             files = files.Where(f => !job.IsPlaced(f.Path)).ToList();
 
+            // The read file is checked once, before the smaller copy is made from it: its findings go with
+            // the lossless copy, and tell a damaged disc from a damaged encode.
+            var sourceCheck = files.Count > 0
+                ? await CheckAsync(job, output, baseTarget, outputs.Count == 1 ? planned.Title.Duration : null,
+                    job.ReadErrors.GetValueOrDefault(planned.Title.Id), ct).ConfigureAwait(false)
+                : null;
+
             var smallerPlaced = Task.CompletedTask;
             if (files.FirstOrDefault(f => f.Encoded) is { } encoded)
             {
@@ -877,20 +935,24 @@ public sealed partial class RipQueue : IAsyncDisposable
                     await Task.WhenAll(copies).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                     throw;
                 }
-                copies.Add(smallerPlaced = PlaceAsync(encodedTemp, encoded.Path, $"{planned.Title.Id}-{p}-smaller.mkv"));
+                var smallerCheck = await CheckAsync(job, encodedTemp, encoded.Path, sourceCheck?.Duration, 0, ct).ConfigureAwait(false);
+                if (smallerCheck is not null && sourceCheck is not null && !sourceCheck.IsClean)
+                    // The damage came with the source; say so, rather than blame the encode.
+                    smallerCheck = smallerCheck with { Problems = [.. sourceCheck.Problems.Where(x => x.Kind == Integrity.ProblemKind.ReadErrors), .. smallerCheck.Problems] };
+                copies.Add(smallerPlaced = PlaceAsync(encodedTemp, encoded.Path, $"{planned.Title.Id}-{p}-smaller.mkv", smallerCheck));
             }
             if (files.FirstOrDefault(f => !f.Encoded) is { } lossless)
-                copies.Add(PlaceLosslessAsync(source, lossless.Path, $"{planned.Title.Id}-{p}.mkv", smallerPlaced));
+                copies.Add(PlaceLosslessAsync(source, lossless.Path, $"{planned.Title.Id}-{p}.mkv", smallerPlaced, sourceCheck));
 
             // Placing the lossless copy takes the read file away, so the smaller copy made from it goes first:
             // an interruption in between could not make it again.
-            async Task PlaceLosslessAsync(string from, string target, string tempName, Task smaller)
+            async Task PlaceLosslessAsync(string from, string target, string tempName, Task smaller, Integrity.VideoCheck? check)
             {
                 await smaller.ConfigureAwait(false);
-                await PlaceAsync(from, target, tempName).ConfigureAwait(false);
+                await PlaceAsync(from, target, tempName, check).ConfigureAwait(false);
             }
 
-            async Task PlaceAsync(string from, string target, string tempName)
+            async Task PlaceAsync(string from, string target, string tempName, Integrity.VideoCheck? check)
             {
                 if (!fromScratch)
                 {
@@ -905,6 +967,11 @@ public sealed partial class RipQueue : IAsyncDisposable
                     await WriteAsync(job, from, target, tempName, fileWeight, libraryPartial, ct).ConfigureAwait(false);
                 }
                 WriteSidecar(planned, baseTarget, target);
+                if (check is not null)
+                {
+                    _options.CheckStore?.Save(target, check);
+                    if (!check.IsClean) job.AddDamaged(check with { Path = target });
+                }
                 job.MarkPlaced(target);
                 ResumeStore.Save(job);
                 JobChanged?.Invoke(job);
@@ -920,6 +987,46 @@ public sealed partial class RipQueue : IAsyncDisposable
     {
         if (planned.Sidecars?.GetValueOrDefault(baseTarget) is { } sidecar)
             File.WriteAllText(Path.ChangeExtension(saved, ".nfo"), sidecar.Content);
+    }
+
+    /// <summary>
+    /// Checks one file for skips and damage before it is saved (see <see cref="Integrity.VideoChecker"/>).
+    /// A damaged file is still saved, and marked: reading the disc again takes far longer than a look at
+    /// the file, and some damage can't be told from a real cut. Null when checks are off or can't run.
+    /// </summary>
+    private async Task<Integrity.VideoCheck?> CheckAsync(RipJob job, string file, string target, TimeSpan? expected, int readErrors, CancellationToken ct)
+    {
+        if (_options.Checker is not { } checker || !_options.CheckFiles()) return null;
+        var name = Path.GetFileNameWithoutExtension(target);
+        await _checkSlots.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            job.BackgroundStep = $"Checking {name} for skips";
+            JobChanged?.Invoke(job);
+            var lastReport = DateTimeOffset.MinValue;
+            var check = await checker.CheckAsync(file, expected, new FractionProgress(f =>
+            {
+                if (DateTimeOffset.UtcNow - lastReport < TimeSpan.FromSeconds(1)) return;
+                lastReport = DateTimeOffset.UtcNow;
+                job.BackgroundStep = $"Checking {name} for skips · {f * 100:0}%";
+                JobChanged?.Invoke(job);
+            }), ct).ConfigureAwait(false);
+            if (readErrors > 0)
+                check = check.With(new Integrity.VideoProblem(Integrity.ProblemKind.ReadErrors,
+                    readErrors == 1 ? "1 spot on the disc could not be read" : $"{readErrors} spots on the disc could not be read"));
+            return check;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A check that can't run (no ffprobe, say) never stops the file being saved.
+            return null;
+        }
+        finally
+        {
+            _checkSlots.Release();
+            job.BackgroundStep = null;
+            JobChanged?.Invoke(job);
+        }
     }
 
     /// <summary>
