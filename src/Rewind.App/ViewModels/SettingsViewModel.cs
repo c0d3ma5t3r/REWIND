@@ -73,6 +73,16 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [ObservableProperty] public partial bool GpuRendering { get; set; }
     [ObservableProperty] public partial bool NotifyOnEject { get; set; } = true;
 
+    // Takes effect at once, without Save: turning it off and leaving the page used to keep it on.
+    partial void OnNotifyOnEjectChanged(bool value)
+    {
+        if (_services is null || _services.Settings.NotifyOnEject == value) return;
+        _services.Settings.NotifyOnEject = value;
+        try { _services.SaveSettings(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Message = $"Could not save settings: {ex.Message}"; }
+        OnPropertyChanged(nameof(AdvancedSummary));
+    }
+
     public string LogPath => Rewind.App.Services.LogFile.Path;
     [ObservableProperty] public partial string MakeMkvConPath { get; set; } = string.Empty;
     [ObservableProperty] public partial string MpvPath { get; set; } = string.Empty;
