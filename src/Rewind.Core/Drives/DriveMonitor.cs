@@ -84,7 +84,7 @@ public sealed class DriveMonitor : IAsyncDisposable
         try
         {
             await _runner.RunAsync(
-                new ProcessSpec(udevadm, "monitor", "--udev", "--subsystem-match=block"),
+                new ProcessSpec(udevadm, "monitor", "--udev", "--subsystem-match=block") { KeepLastLines = 0 },
                 onStdOut: line =>
                 {
                     // e.g. "UDEV  [1234.5678] change   /devices/.../block/sr0 (block)"

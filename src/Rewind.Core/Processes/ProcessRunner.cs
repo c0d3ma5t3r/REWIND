@@ -28,16 +28,18 @@ public sealed partial class ProcessRunner : IProcessRunner
         var outDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var errDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        var outKeep = onStdOut is null ? null : spec.KeepLastLines;
+        var errKeep = onStdErr is null ? null : spec.KeepLastLines;
         process.OutputDataReceived += (_, e) =>
         {
             if (e.Data is null) { outDone.TrySetResult(); return; }
-            lock (stdout) stdout.Add(e.Data);
+            Keep(stdout, e.Data, outKeep);
             onStdOut?.Invoke(e.Data);
         };
         process.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) { errDone.TrySetResult(); return; }
-            lock (stderr) stderr.Add(e.Data);
+            Keep(stderr, e.Data, errKeep);
             onStdErr?.Invoke(e.Data);
         };
 
@@ -64,8 +66,24 @@ public sealed partial class ProcessRunner : IProcessRunner
             .ContinueWith(_ => { }, TaskScheduler.Default).ConfigureAwait(false);
 
         _log?.Invoke($"exit {process.ExitCode}: {spec.FileName}");
-        lock (stdout) lock (stderr)
-            return new ProcessResult(process.ExitCode, stdout.ToArray(), stderr.ToArray());
+        return new ProcessResult(process.ExitCode, Tail(stdout, outKeep), Tail(stderr, errKeep));
+    }
+
+    /// <summary>Adds a line, then drops the oldest ones past <paramref name="max"/> (in batches, so it stays cheap).</summary>
+    private static void Keep(List<string> lines, string line, int? max)
+    {
+        lock (lines)
+        {
+            if (max is <= 0) return;
+            lines.Add(line);
+            if (max is { } limit && lines.Count >= limit * 2) lines.RemoveRange(0, lines.Count - limit);
+        }
+    }
+
+    private static string[] Tail(List<string> lines, int? max)
+    {
+        lock (lines)
+            return max is { } m && lines.Count > m ? lines.Skip(lines.Count - Math.Max(0, m)).ToArray() : lines.ToArray();
     }
 
     public void StartDetached(ProcessSpec spec)
