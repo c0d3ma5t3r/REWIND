@@ -25,6 +25,9 @@ public sealed record AutoRipSettings(
 
     /// <summary>Episodes of the show that other discs already use and can't be renumbered, with the disc: "S01E03" → "SHOW_D1".</summary>
     public IReadOnlyDictionary<string, string> UsedEpisodes { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The episodes this disc was saved as before (see <see cref="RipHistory"/>): it gets them again.</summary>
+    public RememberedNumbers? Remembered { get; init; }
 }
 
 /// <summary>What was typed by hand on an episode's row, so that lining the disc up again keeps it.</summary>
@@ -183,7 +186,8 @@ public sealed record ReviewNotes
 }
 
 /// <summary>An auto-rip decision: the job to queue (held for review unless clear and allowed), or why the disc is skipped.</summary>
-public sealed record AutoRipPlan(RipJob? Job, ReviewNotes? Notes, string? SkipReason, int? NextSeason = null, int? NextEpisode = null)
+/// <param name="Remembered">The disc got the episodes it was saved as before.</param>
+public sealed record AutoRipPlan(RipJob? Job, ReviewNotes? Notes, string? SkipReason, int? NextSeason = null, int? NextEpisode = null, bool Remembered = false)
 {
     public static AutoRipPlan Skip(string why) => new(null, null, why);
 }
@@ -227,6 +231,7 @@ public static partial class AutoRipPlanner
             MovieTitleIds = movieIds,
         };
         int? nextSeason = null, nextEpisode = null;
+        var remembered = false;
 
         if (settings.Kind == LibraryKind.Movie)
         {
@@ -262,19 +267,36 @@ public static partial class AutoRipPlanner
                     Episodes = slots,
                     LengthMatches = tv.Matches.Select(m => m.LengthMatches).ToList(),
                 };
+                var matches = tv.Matches;
+                // Saved before under these names: the same disc again (a re-rip, a swap) gets them again, wherever it goes in.
+                remembered = settings.Remembered is { } r && r.Fits(disc, show.Series.Title);
+                if (remembered)
+                {
+                    var r2 = settings.Remembered!;
+                    notes = notes with { EpisodeTitleIds = r2.TitleIds, SplitInto = r2.SplitInto, Episodes = r2.Episodes };
+                    var lengths = notes.EpisodeLengths(disc.Titles);
+                    matches = r2.Episodes.Select((e, i) => new EpisodeMatch(e, i < lengths.Count ? lengths[i] : TimeSpan.Zero,
+                        e.Runtime is null || i >= lengths.Count ? null : EpisodeGuide.Fits(e.Runtime, lengths[i]))).ToList();
+                    slots = r2.Episodes.ToList();
+                    notes = notes with { LengthMatches = matches.Select(m => m.LengthMatches).ToList() };
+                }
                 if (guess.Layout == EpisodeLayout.OneTitle)
                     flags.Add($"{OneTitleFlag}({Len(main.Duration)}) split at chapters into {notes.SplitInto} episodes: check the count (or is it a movie?).");
-                if (settings.OrderDoubt is { } doubt) flags.Add(doubt);
+                if (settings.OrderDoubt is { } doubt && !remembered) flags.Add(doubt);
                 if (slots.FirstOrDefault(x => settings.UsedEpisodes.ContainsKey(x.Code)) is { } used)
                     flags.Add($"{DiscOrder.DoubtPrefix}{used.Code} is already an episode of {settings.UsedEpisodes[used.Code]}. One of the two discs is numbered wrong.");
-                if (FirstTitleDoubt(show.Season, show.NextEpisode, tv.Matches) is { } first) flags.Add(first);
-                flags.AddRange(NameFlags(label, show.Series.Title, show.Guide, tv.Matches, tv.TakenSpecials));
+                if (!remembered && FirstTitleDoubt(show.Season, show.NextEpisode, matches) is { } first) flags.Add(first);
+                flags.AddRange(NameFlags(label, show.Series.Title, show.Guide, matches, tv.TakenSpecials));
                 var otherSeries = LooksLikeAnotherSeries(label, show.Series.Title);
 
-                if (!otherSeries)
+                if (!otherSeries && !remembered)
                 {
                     nextSeason = tv.NextSeason;
                     nextEpisode = tv.NextEpisode;
+                }
+                else if (!otherSeries && slots.Where(x => !x.IsSpecial).MaxBy(x => (x.Season, x.Episode)) is { } last)
+                {
+                    (nextSeason, nextEpisode) = show.Guide?.NextAfter(last) ?? (last.Season, last.Episode + 1);
                 }
                 notes = notes with { ShowInDoubt = otherSeries };
                 // One long title under a label that isn't the show's: more likely a movie.
@@ -308,7 +330,7 @@ public static partial class AutoRipPlanner
         {
             job = new RipJob(device, disc.DisplayName, notes.Root, RipPlanner.Plan(notes.ToRequest(read))) { Automatic = true };
         }
-        return new AutoRipPlan(job, notes, null, nextSeason, nextEpisode);
+        return new AutoRipPlan(job, notes, null, nextSeason, nextEpisode, remembered);
     }
 
     // Doubts only a look at the disc settles, kept when its names are looked up again.
