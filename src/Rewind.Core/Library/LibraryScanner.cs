@@ -29,7 +29,7 @@ public sealed record LibraryItem(
     public string DisplayName => Kind switch
     {
         LibraryItemKind.Episode when Season is { } s && Episode is { } e =>
-            string.Create(CultureInfo.InvariantCulture, $"{Series} S{s:00}E{e:00}"),
+            string.Create(CultureInfo.InvariantCulture, $"{Series} S{s:00}E{e:00}") + EndCode,
         LibraryItemKind.Extra => $"{Group} · {ExtraFolder} · {Title}",
         _ => Year is { } y ? string.Create(CultureInfo.InvariantCulture, $"{Title} ({y})") : Title,
     };
@@ -37,6 +37,12 @@ public sealed record LibraryItem(
     /// <summary>
     /// The episode's own name, from "RoseS01E01" or "Doctor Who S01E01 Rose"; null when the file name has none.
     /// </summary>
+    /// <summary>The second episode when the file holds two.</summary>
+    public int? LastEpisode { get; init; }
+
+    /// <summary>"-E26" for a file that holds two episodes, otherwise empty.</summary>
+    public string EndCode => LastEpisode is { } last ? string.Create(CultureInfo.InvariantCulture, $"-E{last:00}") : "";
+
     public string? EpisodeName => Kind == LibraryItemKind.Episode ? LibraryScanner.EpisodeNameOf(Title, Series) : null;
 
     /// <summary>The movie or series folder the file belongs to ("Inception (2010)"), for grouping.</summary>
@@ -126,7 +132,7 @@ public static partial class LibraryScanner
                 return new LibraryItem(file, LibraryItemKind.Episode, name, topYear, topTitle,
                     int.Parse(episode.Groups["s"].Value, CultureInfo.InvariantCulture),
                     int.Parse(episode.Groups["e"].Value, CultureInfo.InvariantCulture), null, size, modified)
-                    { Group = group, IsShow = true };
+                    { Group = group, IsShow = true, LastEpisode = episode.Groups["last"] is { Success: true } last ? int.Parse(last.Value, CultureInfo.InvariantCulture) : null };
             }
             var extraFolder = rel.Length > 2 ? rel[^2] : null;
             return new LibraryItem(file, LibraryItemKind.Extra, name, topYear, topTitle, null, null,
@@ -167,7 +173,7 @@ public static partial class LibraryScanner
     }
 
     // "Firefly S01E02" in any case, and REWIND's own "RoseS01E01", where the code follows the title directly.
-    [GeneratedRegex(@"\b[Ss](?<s>\d{1,2})[Ee](?<e>\d{1,3})|S(?<s>\d{2})E(?<e>\d{2,3})")]
+    [GeneratedRegex(@"(?:\b[Ss](?<s>\d{1,2})[Ee](?<e>\d{1,3})|S(?<s>\d{2})E(?<e>\d{2,3}))(?:-[Ee](?<last>\d{1,3})(?!\d))?")]
     private static partial Regex EpisodeRegex();
 
     [GeneratedRegex(@"\s*\((\d{4})\)")]

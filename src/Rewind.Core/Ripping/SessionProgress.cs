@@ -26,7 +26,13 @@ public sealed record ProgressEpisode(string Code, string? Name)
 /// <param name="Covers">What the disc holds: "S01E01–S01E05", or the movie's name.</param>
 /// <param name="Episodes">Each episode on the disc, in order (empty for a movie or before the names are known).</param>
 public sealed record DiscProgress(string JobId, string Group, string Disc, string Covers,
-    DiscProgressState State, string? Detail, DateTimeOffset At, IReadOnlyList<ProgressEpisode>? Episodes = null);
+    DiscProgressState State, string? Detail, DateTimeOffset At, IReadOnlyList<ProgressEpisode>? Episodes = null)
+{
+    /// <summary>What the disc holds, from its episodes when they are known: entries kept from before may have the range wrong.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Holds => (Episodes ?? []).Select(e => DiscOrder.ParseCode(e.Code)).OfType<Metadata.EpisodeSlot>().ToList() is { Count: > 0 } slots
+        ? Metadata.EpisodeSlot.RangeOf(slots) : Covers;
+}
 
 /// <summary>
 /// Each disc of a long session (a box set, say) and where it is up to, grouped by show, so it's clear
@@ -77,7 +83,7 @@ public sealed partial class SessionProgress
         if (names.Count == 0) return null;
         var codes = names.Select(n => EpisodeCode().Match(n!)).Where(m => m.Success).Select(m => m.Value.ToUpperInvariant()).ToList();
         if (codes.Count == 0) return names.Count == 1 ? names[0] : $"{names[0]} and {names.Count - 1} more";
-        return codes.Count == 1 ? codes[0] : $"{codes[0]}–{codes[^1]}";
+        return Metadata.EpisodeSlot.RangeOf(codes.Select(DiscOrder.ParseCode).OfType<Metadata.EpisodeSlot>());
     }
 
     /// <summary>
@@ -171,6 +177,6 @@ public sealed partial class SessionProgress
     [GeneratedRegex(@"[ _.-]*(?:DISC|DISK|D)[ _.-]?0*(\d{1,2})$", RegexOptions.IgnoreCase)]
     private static partial Regex DiscNumber();
 
-    [GeneratedRegex(@"S\d{2,}E\d{2,}", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"S\d{2,}E\d{2,}(?:-E\d{2,})?", RegexOptions.IgnoreCase)]
     private static partial Regex EpisodeCode();
 }

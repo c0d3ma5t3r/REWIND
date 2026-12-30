@@ -95,7 +95,7 @@ one after another. Discs that are already saved are never renamed.
 
 When names and episodes don't line up, correct what is wrong (the series, or the number of the first wrong
 episode) and press **Re-check**. It looks the show up on TVmaze again, keeps the numbers you typed and the
-episodes confirmed by their subtitles, numbers and names the rows after them to follow on, and compares the
+episodes confirmed by their subtitles, numbers and names the other rows to follow on, and compares the
 subtitles again when the [episode check](#episode-check) is set up. A changed series gets its own year and
 IMDb id. It uses the files already read, so the disc isn't needed, and nothing is saved until you press **Save**.
 
@@ -151,8 +151,14 @@ Shows/Dr Who [imdbid-tt12345]/Season 01/TheEndoftheWorldS01E02.mkv
 
 - **Finding episodes:** most TV DVDs keep each episode in its own title. REWIND checks the titles of
   similar length, in disc order, and leaves out the "play all" title (one as long as the episodes
-  together), menus, short extras and duplicate titles. A feature-length episode is kept when "play all"
-  is exactly as long as the episodes with it. **Detect episodes** runs it again.
+  together), menus, extras and duplicate titles. Once the show was looked up, its usual length on TVmaze
+  tells episodes from extras. A feature-length episode is kept when "play all" is exactly as long as the
+  episodes with it. A title that is neither, such as a 28-minute one among 42-minute episodes, isn't read,
+  and the disc's card says so. **Detect episodes** runs it again.
+- **Two episodes in one title:** a two-parter shown in one go is saved as one file with both numbers,
+  `S04E25-E26`, which Jellyfin shows as one entry. REWIND does this by itself when the title is twice as
+  long and TVmaze names the episodes as parts, "(1)" and "(2)". Otherwise type both numbers in the
+  Episode box: `25-26`. The next disc goes on from the second one.
 - **One long title:** some discs hold all the episodes in one title. Set **Episodes in this title**
   and REWIND rips it once, then splits it at the chapter marks nearest each equal share of the
   running time, with `mkvmerge` (MKVToolNix, inside the AppImage). Cuts fall on chapter marks, so
@@ -221,7 +227,14 @@ that episode's subtitles on [OpenSubtitles](https://www.opensubtitles.com/). The
 | Confirmed by subtitles | The dialogue is that episode's. |
 | The subtitles are from S01E05 … | It is another episode. The disc waits under **Check names**; **Use matched episodes** corrects the numbers and titles. |
 | The subtitles don't match this episode | It is neither the suggested episode nor one REWIND could find near it. The disc waits. |
+| Only half of this title matches S01E05 | A long title that may hold two episodes. The disc waits if its length is in doubt; type both numbers if it does. |
+| Its subtitles were read too poorly to tell | More than half of the words were misread and nothing matched. It counts as not checked. |
 | A note that it couldn't be compared | No English subtitles on the disc, none known for the episode, no downloads left today, or no network. It counts as not checked, and the disc is saved or held as it would be without the check. |
+
+Discs don't always store their episodes in the order they aired. When every row clearly matches a different
+episode, REWIND fills in those numbers and titles by itself. The disc still waits for your OK, unless
+**Save clear matches automatically** is on. It never changes a number you typed, and leaves the names alone
+when any row has no match.
 
 When every episode on a disc is confirmed, its length warnings no longer hold it: with **Save clear matches
 automatically** on, it is saved. A disc ripped by hand is saved after the check unless something doesn't match.
@@ -242,7 +255,8 @@ number and its title are sent; the disc's subtitles stay on your computer.
 
 DVD and Blu-ray subtitles are pictures. REWIND decodes them itself and reads the text with
 [Tesseract](https://github.com/tesseract-ocr/tesseract), which the AppImage includes. The match counts shared
-three-word runs and ignores timing, so a few misread words don't matter.
+three-word runs and ignores timing, so misread words matter little. The log on the Rip screen lists the best
+scores of each episode and how much of its text was readable.
 
 ## Lossless, smaller, or both
 

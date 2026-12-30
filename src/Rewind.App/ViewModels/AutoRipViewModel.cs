@@ -414,7 +414,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         var tv = notes.Kind == LibraryKind.TvShow;
         _progress.Update(job,
             tv && notes.Episodes.Count > 0
-                ? notes.Episodes.Count == 1 ? notes.Episodes[0].Code : $"{notes.Episodes[0].Code}–{notes.Episodes[^1].Code}"
+                ? EpisodeSlot.RangeOf(notes.Episodes)
                 : notes.MovieTitle,
             tv ? notes.Episodes.Select((e, i) => new ProgressEpisode(e.Code, e.Title)
             {
@@ -570,7 +570,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             (Item is { IsTv: true } ? Item.Episodes.Select(r => r.ToSlot()) : (Progress.Episodes ?? []).Select(e => DiscOrder.ParseCode(e.Code)))
             .OfType<EpisodeSlot>().Where(e => !e.IsSpecial).ToList();
 
-        public NumberedDisc Numbered => new(Label, Regular.FirstOrDefault(), Regular.LastOrDefault(),
+        public NumberedDisc Numbered => new(Label, EpisodeSlot.Ends(Regular).First, EpisodeSlot.Ends(Regular).Last,
             Item?.InOrderDoubt ?? Notes?.Flags.Any(DiscOrder.IsDoubt) ?? false);
     }
 
@@ -599,7 +599,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         var count = 0;
         foreach (var disc in discs)
         {
-            var last = disc.Regular.LastOrDefault();
+            var last = EpisodeSlot.Ends(disc.Regular).Last;
             if (disc.Item is { IsTv: true } item && (all || !item.IsSettled))
             {
                 item.Renumber(season, episode, GuideFor(item.SeriesTitle), settled);
@@ -614,7 +614,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
                 job.ReviewData = notes.ToJson();
                 RipQueue.SaveReviewData(job);
                 ShowProgress(job, notes);
-                last = notes.Episodes.LastOrDefault(e => !e.IsSpecial);
+                last = EpisodeSlot.Ends(notes.Episodes).Last;
                 count++;
             }
             if (last is not null) (season, episode) = After(last);
@@ -622,7 +622,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
         return (season, episode, count);
     }
 
-    private (int Season, int Episode) After(EpisodeSlot last) => _guide?.NextAfter(last) ?? (last.Season, last.Episode + 1);
+    private (int Season, int Episode) After(EpisodeSlot last) => _guide?.NextAfter(last) ?? (last.Season, last.End + 1);
 
     /// <summary>
     /// The episodes of a box set's other discs whose names no longer change by themselves, so a disc numbered
@@ -637,7 +637,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             if (disc.IsHeldLater || disc.Item is { IsSettled: false }) continue;
             if (disc.Progress.State is DiscProgressState.Failed or DiscProgressState.Cancelled) continue;
             if (disc.Progress.State == DiscProgressState.Saved && !_history.FilesOf(disc.Progress.JobId).Any(File.Exists)) continue;
-            foreach (var e in disc.Regular) used[e.Code] = disc.Label;
+            foreach (var e in disc.Regular.SelectMany(e => e.Parts())) used[e.Code] = disc.Label;
         }
         return used;
     }
@@ -696,7 +696,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
                     ListedDiscs().Select(d => d.Numbered), s.BatchLastDisc, _guide);
                 // Without a disc number, the same disc after a failed read is told by its titles.
                 if (!_nextTyped && SessionProgress.DiscNumberOf(label) is null
-                    && ListedDiscs().LastOrDefault(d => d.Job is { } j && failedBefore.Contains(j))?.Regular.FirstOrDefault() is { } first)
+                    && ListedDiscs().LastOrDefault(d => d.Job is { } j && failedBefore.Contains(j)) is { } failed && EpisodeSlot.Ends(failed.Regular).First is { } first)
                     start = new DiscStart(first.Season, first.Episode, IsLate: true);
                 show = new BatchShow(new SeriesName(SeriesTitle.Trim(), ParseInt(SeriesYear), ImdbIdOrNull(SeriesImdbId)),
                     start.Season, start.Episode, _guide, s.EpisodeStyle,
@@ -730,7 +730,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             _services.RipQueue.Enqueue(job);
             ShowProgress(job, notes);
             var what = notes.Kind == LibraryKind.TvShow && notes.Episodes.Count > 0
-                ? $"{notes.SeriesTitle} {notes.Episodes[0].Code}–{notes.Episodes[^1].Code}"
+                ? $"{notes.SeriesTitle} {EpisodeSlot.RangeOf(notes.Episodes)}"
                 : notes.MovieTitle;
             AddLog($"{card.Device}: reading {disc.DisplayName} as {what} ({FreeSpace.Format(job.RequiredBytes)})"
                    + (job.HoldForReview ? notes is { IsClear: true, SaveAfterCheck: true } ? "; it is saved once its subtitles are checked." : notes.IsClear ? "; it will wait on the review list." : $"; held for a look: {notes.Flags[0]}" : "."));
@@ -763,7 +763,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     {
         if (item.LastRegularEpisode() is not { } last) return;
         ShowProgress(item.Job, item.Notes);
-        var (season, episode) = GuideFor(item.SeriesTitle)?.NextAfter(last) ?? (last.Season, last.Episode + 1);
+        var (season, episode) = GuideFor(item.SeriesTitle)?.NextAfter(last) ?? (last.Season, last.End + 1);
         // In the order of the discs, not of the list: with several drives a later disc can be read first.
         var listed = ListedDiscs();
         bool SameShow(ListedDisc d) => (d.Item is { IsTv: true } i ? i.SeriesTitle : d.Notes is { Kind: LibraryKind.TvShow } n ? n.SeriesTitle : null) is { } series

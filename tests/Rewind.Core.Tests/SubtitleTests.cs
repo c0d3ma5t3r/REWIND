@@ -201,6 +201,73 @@ public sealed class SubtitleTests : IDisposable
         Assert.Equal("used up", checks[2].Note);
     }
 
+    /// <summary>Reads each file as the given parts, each a seed, with a share of the words misread.</summary>
+    private sealed class PartsReader(double misread, params int[] seeds) : IDiscSubtitleReader
+    {
+        public Task<DiscDialogue> ReadAsync(string file, int parts, CancellationToken cancellationToken = default)
+        {
+            var random = new Random(3);
+            return Task.FromResult(new DiscDialogue(Enumerable.Range(0, parts).Select(p => (IReadOnlyList<string>)Dialogue(seeds[Math.Min(p, seeds.Length - 1)])
+                .Select(c => string.Join(' ', c.Split(' ').Select(w => random.NextDouble() < misread ? "q" + w + "x" : w))).ToList()).ToList()));
+        }
+    }
+
+    private static async Task<EpisodeCheck> CheckLong(PartsReader reader, EpisodeSlot slot) =>
+        (await new EpisodeChecker(reader, new FakeKnown()).CheckAsync(Show, Guide(), [new EpisodeFile("0", [slot]) { MayHoldTwo = true }], cancellationToken: Ct))[0];
+
+    private static EpisodeSlot Double(int episode) => E(8, episode) with { LastEpisode = episode + 1 };
+
+    [Fact]
+    public async Task A_title_with_two_episodes_is_confirmed_as_both_and_not_as_the_first()
+    {
+        Assert.Equal(EpisodeCheckState.Confirmed, (await CheckLong(new PartsReader(0, 802, 803), Double(2))).StateFor(Double(2)));
+
+        var named = await CheckLong(new PartsReader(0, 802, 803), E(8, 2));
+        Assert.Equal(EpisodeCheckState.Mismatch, named.StateFor(E(8, 2)));
+        Assert.Equal("S08E02-E03", named.Match!.Code);
+        Assert.Equal("Into the Dalek and Robot of Sherwood", EpisodeSlot.Join(E(8, 2, "Into the Dalek"), E(8, 3, "Robot of Sherwood")).Title);
+    }
+
+    [Fact]
+    public async Task A_long_title_with_one_episode_is_that_episode()
+    {
+        Assert.Equal(EpisodeCheckState.Confirmed, (await CheckLong(new PartsReader(0, 802), E(8, 2))).StateFor(E(8, 2)));
+    }
+
+    [Fact]
+    public async Task A_title_of_which_half_is_known_is_not_confirmed()
+    {
+        var check = await CheckLong(new PartsReader(0, 802, 9001), E(8, 2));
+        Assert.Equal(EpisodeCheckState.Unknown, check.StateFor(E(8, 2)));
+        Assert.Contains("Only half of this title matches S08E02", check.Note);
+    }
+
+    [Theory]
+    [InlineData(0.3)]
+    [InlineData(0.45)]
+    public async Task Badly_read_subtitles_still_find_their_episode(double misread)
+    {
+        var checks = await new EpisodeChecker(new PartsReader(misread, 802), new FakeKnown()).CheckAsync(Show, Guide(), [new EpisodeFile("0", [E(8, 2)])], cancellationToken: Ct);
+        Assert.Equal(EpisodeCheckState.Confirmed, checks[0].StateFor(E(8, 2)));
+    }
+
+    [Fact]
+    public async Task Subtitles_read_too_badly_are_unknown_not_wrong()
+    {
+        var checks = await new EpisodeChecker(new PartsReader(0.6, 802), new FakeKnown()).CheckAsync(Show, Guide(), [new EpisodeFile("0", [E(8, 2)])], cancellationToken: Ct);
+        Assert.Equal(EpisodeCheckState.Unknown, checks[0].StateFor(E(8, 2)));
+        Assert.NotNull(checks[0].Note);
+    }
+
+    [Fact]
+    public void Another_episode_is_never_a_match_for_being_badly_read()
+    {
+        Assert.False(DialogueMatcher.IsMatch(0.13, 0.01, 5, 0.85)); // read well: another episode with the same phrases
+        Assert.False(DialogueMatcher.IsMatch(0.12, 0.05, 5, 0.5));  // no clear lead
+        Assert.False(DialogueMatcher.IsMatch(0.12, 0, 1, 0.5));     // too few to compare with
+        Assert.True(DialogueMatcher.IsMatch(0.12, 0.02, 5, 0.5));
+    }
+
     // What is saved unasked.
 
     private static ReviewNotes Notes(string[] flags, params EpisodeCheck[] checks) => new()

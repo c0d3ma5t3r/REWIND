@@ -16,6 +16,36 @@ public static partial class DialogueMatcher
     /// <summary>The runner-up must also be this many times lower.</summary>
     public const double Lead = 2;
 
+    /// <summary>
+    /// Text recognition spoils a run when it misreads any of its three words, so badly read subtitles score far
+    /// lower for the right episode too: with half the words wrong, about 0.1. They are then judged by this, and
+    /// only against at least two other episodes that score <see cref="PoorLead"/> times lower. Different episodes
+    /// share up to about 0.05, and less when badly read.
+    /// </summary>
+    public const double PoorSameEpisode = 0.08;
+    public const double PoorLead = 4;
+
+    /// <summary>The share of words that known subtitles have too when the disc's were read well.</summary>
+    public const double WellReadShare = 0.85;
+
+    /// <summary>Below this share, not matching an episode says nothing.</summary>
+    public const double ReadableShare = 0.5;
+
+    /// <summary>Whether a score says it is the same episode, with the next best score, how many others were compared, and how well it was read.</summary>
+    public static bool IsMatch(double score, double next, int others, double quality)
+    {
+        if (score >= SameEpisode) return score >= next * Lead;
+        var expected = SameEpisode * Math.Pow(Math.Min(1, quality / WellReadShare), 3);
+        return others >= 2 && score >= Math.Max(PoorSameEpisode, expected) && score >= next * PoorLead;
+    }
+
+    /// <summary>The share of a disc's words, but for the shortest, that occur in known subtitles.</summary>
+    public static double ShareKnown(IEnumerable<string> words, HashSet<string> known)
+    {
+        var longer = words.Where(w => w.Length >= 3).ToList();
+        return longer.Count == 0 ? 0 : (double)longer.Count(known.Contains) / longer.Count;
+    }
+
     /// <summary>Fewer runs than this can't tell episodes apart.</summary>
     public const int FewestRuns = 80;
 
