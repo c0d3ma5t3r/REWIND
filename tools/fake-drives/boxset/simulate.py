@@ -44,6 +44,12 @@ SCENARIOS = {
     "unnumbered-retry": dict(scan={}, order=[1, 2, 3, 4, 2, 5], gap=2.5, fail=[2], label="DOCTOR_WHO"),
     # Labels without a disc number, loaded one after another; scans finish in the opposite order.
     "unnumbered": dict(scan={1: 9, 2: 5, 3: 1}, order=[1, 2, 3, 4, 5], gap=2.5, label="DOCTOR_WHO"),
+    # One drive, disc 3 before disc 2: it is put a disc further on than disc 1, then disc 2 goes in before it.
+    "skip-ahead": dict(scan={}, order=[1, 3, 2, 4]),
+    # The same, stopping before disc 2, to look at the guess for disc 3.
+    "skip-ahead-wait": dict(scan={}, order=[1, 3]),
+    # Disc 2's files are deleted and it goes in again after disc 4, without disc numbers: it gets its old episodes.
+    "rerip": dict(scan={}, order=[1, 2, 3, 4, 2, 5], rerip=[2], label="DOCTOR_WHO"),
 }
 
 
@@ -141,8 +147,17 @@ def main():
 
     waiting, failed = list(scenario["order"]), set()
 
+    seen = set()
+
     def insert(device):
         number = waiting.pop(0)
+        if number in seen and number in scenario.get("rerip", []):
+            # Ripped again because its files were deleted.
+            for file in (root / "Shows").rglob("*.mkv"):
+                if file.read_text() in [d.split("=")[0] for d in DISCS[number]]:
+                    file.unlink()
+                    print(f"  deleted {file.name}")
+        seen.add(number)
         fails = number in scenario.get("fail", []) and number not in failed
         failed.add(number)
         slot = root / "drives" / device

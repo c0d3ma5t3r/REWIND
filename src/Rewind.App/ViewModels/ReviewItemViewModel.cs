@@ -446,6 +446,8 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
             return;
         }
         _owner.ShowProgress(Job, notes);
+        // The names it is saved under, which the disc gets again if it is ripped again.
+        Job.ReviewData = notes.ToJson();
         var problems = _services.RipQueue.Approve(Job, notes.Root, plan);
         Problem = problems.Count > 0 ? string.Join(Environment.NewLine, problems) : null;
         if (problems.Count == 0) _checking?.Cancel();

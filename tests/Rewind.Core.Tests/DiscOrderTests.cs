@@ -79,7 +79,7 @@ public class DiscOrderTests
         // Disc 1 held S01E01–06; disc 3 goes in before disc 2: disc 2 most likely holds E07–E12.
         var start = DiscOrder.StartFor(Set + 3, (1, 7), false, [Disc(1, "S01E01", "S01E06")], Set + 1, Guide);
         Assert.Equal((1, 13), (start.Season, start.Episode));
-        Assert.Contains("a guess", start.Doubt);
+        Assert.Contains("a guess: disc 2 holds 6 episodes from S01E07", start.Doubt);
         Assert.True(DiscOrder.IsDoubt(start.Doubt!));
     }
 
@@ -88,7 +88,7 @@ public class DiscOrderTests
     {
         var start = DiscOrder.StartFor("CRIMINAL_MINDS_S2_D3", (2, 1), false, [], null, null, episodesOnDisc: 4);
         Assert.Equal((2, 9), (start.Season, start.Episode));
-        Assert.Contains("2 discs of 4 episodes", start.Doubt);
+        Assert.Contains("discs 1–2 hold 4 episodes each from S02E01", start.Doubt);
     }
 
     [Fact]

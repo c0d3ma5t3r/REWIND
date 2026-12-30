@@ -45,6 +45,9 @@ public sealed partial class AutoRipViewModel : ViewModelBase
     /// <summary>The disc each job reads, so a finished read goes into the history of ripped discs.</summary>
     private readonly ConcurrentDictionary<RipJob, DiscInfo> _discs = new();
 
+    /// <summary>The names of discs saved without review, by rip, to remember once they are saved.</summary>
+    private readonly ConcurrentDictionary<string, ReviewNotes> _planned = new(StringComparer.Ordinal);
+
     /// <summary>Discs are planned one at a time, so two drives finishing a scan together never share episode numbers.</summary>
     private readonly SemaphoreSlim _planning = new(1, 1);
 
@@ -692,8 +695,13 @@ public sealed partial class AutoRipViewModel : ViewModelBase
                     return;
                 }
                 await EnsureGuideAsync();
+                // Discs saved before (also in earlier sessions, or since cleared from the list), then the list's.
+                var saved = _history.SavedDiscs().Where(d => AutoRipPlanner.SameName(d.Numbers.Series, SeriesTitle))
+                    .Select(d => new NumberedDisc(d.Label, EpisodeSlot.Ends(d.Numbers.Episodes).First, EpisodeSlot.Ends(d.Numbers.Episodes).Last));
+                var guess = EpisodeDetector.Detect(disc.Titles);
+                var onDisc = guess.Layout == EpisodeLayout.OneTitle ? guess.SuggestedSplit : guess.Episodes.Count + guess.Doubles.Count;
                 start = DiscOrder.StartFor(label, (NextSeasonValue, NextEpisodeValue), _nextTyped,
-                    ListedDiscs().Select(d => d.Numbered), s.BatchLastDisc, _guide);
+                    saved.Concat(ListedDiscs().Select(d => d.Numbered)), s.BatchLastDisc, _guide, onDisc);
                 // Without a disc number, the same disc after a failed read is told by its titles.
                 if (!_nextTyped && SessionProgress.DiscNumberOf(label) is null
                     && ListedDiscs().LastOrDefault(d => d.Job is { } j && failedBefore.Contains(j)) is { } failed && EpisodeSlot.Ends(failed.Regular).First is { } first)
@@ -709,6 +717,7 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             {
                 OrderDoubt = start?.Doubt ?? LoadedTogether(card),
                 UsedEpisodes = UsedEpisodes(label),
+                Remembered = IsTv && !_nextTyped ? _history.NumbersFor(disc) : null,
             };
             var plan = AutoRipPlanner.Plan(card.Device, disc, settings, s.EpisodeStyle, SaveClearMatches, _services.ChecksEpisodes);
             if (plan.Job is not { } job || plan.Notes is not { } notes)
@@ -734,7 +743,16 @@ public sealed partial class AutoRipViewModel : ViewModelBase
                 : notes.MovieTitle;
             AddLog($"{card.Device}: reading {disc.DisplayName} as {what} ({FreeSpace.Format(job.RequiredBytes)})"
                    + (job.HoldForReview ? notes is { IsClear: true, SaveAfterCheck: true } ? "; it is saved once its subtitles are checked." : notes.IsClear ? "; it will wait on the review list." : $"; held for a look: {notes.Flags[0]}" : "."));
-            if (plan.NextEpisode is { } next && plan.NextSeason is { } season)
+            if (!job.HoldForReview) _planned[job.Id] = notes;
+            if (plan.Remembered)
+            {
+                AddLog($"{disc.DisplayName} was saved before as {EpisodeSlot.RangeOf(notes.Episodes)}: it gets the same episodes again.");
+                // Its old place: the next disc moves on only if this one ends past it.
+                if (plan.NextEpisode is { } after && plan.NextSeason is { } afterSeason
+                    && (afterSeason, after).CompareTo((NextSeasonValue, NextEpisodeValue)) > 0)
+                    MoveNext(afterSeason, after, label);
+            }
+            else if (plan.NextEpisode is { } next && plan.NextSeason is { } season)
             {
                 var last = label;
                 var numbered = SessionProgress.DiscNumberOf(label);
@@ -858,8 +876,10 @@ public sealed partial class AutoRipViewModel : ViewModelBase
             if (job.State == RipJobState.Done)
             {
                 Saved++;
+                _planned.TryRemove(job.Id, out var planned);
                 _history.Saved(job.Id, job.SavedFiles,
-                    job.Titles.Select(t => t.Output.LosslessRoot).OfType<string>().Prepend(job.Root).Distinct(StringComparer.Ordinal).ToList());
+                    job.Titles.Select(t => t.Output.LosslessRoot).OfType<string>().Prepend(job.Root).Distinct(StringComparer.Ordinal).ToList(),
+                    RememberedNumbers.Of(ReviewNotes.FromJson(job.ReviewData) ?? planned));
                 AddLog($"Saved {job.DiscName} as {RipQueue.DescribeOutput(job.Titles.Select(t => t.Output.Mode))}: {string.Join(", ", job.SavedFiles.Select(Path.GetFileName))}.");
             }
             else

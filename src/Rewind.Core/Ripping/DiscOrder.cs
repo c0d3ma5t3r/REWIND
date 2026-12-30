@@ -70,8 +70,9 @@ public static partial class DiscOrder
         foreach (var disc in known)
             if (InSetOf(label, disc.Label) is { } n) set[n] = disc;
 
-        // Two discs that agree say more than this disc does; one disc of the set says less (a season's last disc is often short).
-        var perDisc = EpisodesPerDisc(set.Values, guide) is { } c && (c.Agreeing >= 2 || episodesOnDisc <= 0) ? c.Count : episodesOnDisc;
+        // Two discs that agree say how many a disc holds. Otherwise the larger of one disc's count and this
+        // disc's: a disc with a special or a short last disc of a season counts fewer than the discs around it.
+        var perDisc = EpisodesPerDisc(set.Values, guide) is { } c ? c.Agreeing >= 2 ? c.Count : Math.Max(c.Count, episodesOnDisc) : episodesOnDisc;
         string? doubt = null;
         if (number > 1)
         {
@@ -125,7 +126,7 @@ public static partial class DiscOrder
 
     private static string Skipped(int number, int missing, int perDisc, (int Season, int Episode) from) =>
         string.Create(CultureInfo.InvariantCulture,
-            $"{DoubtPrefix}this is disc {number}, but disc {number - 1} hasn't been read. Its numbers are a guess: {(missing == 1 ? "one disc" : $"{missing} discs")} of {perDisc} episodes on from S{from.Season:00}E{from.Episode:00}.");
+            $"{DoubtPrefix}disc {number - 1} hasn't been read, so these numbers are a guess: {(missing == 1 ? $"disc {number - 1} holds" : $"discs {number - missing}–{number - 1} hold")} {perDisc} episodes{(missing == 1 ? "" : " each")} from S{from.Season:00}E{from.Episode:00}.");
 
     private static (int Season, int Episode) After(EpisodeSlot last, EpisodeGuide? guide) =>
         guide?.NextAfter(last) ?? (last.Season, last.End + 1);
