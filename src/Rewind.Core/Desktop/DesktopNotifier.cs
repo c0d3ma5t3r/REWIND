@@ -9,14 +9,17 @@ namespace Rewind.Core.Desktop;
 /// </summary>
 public static class DesktopNotifier
 {
-    /// <summary>Returns null when it was shown, otherwise why not. Never throws.</summary>
+    /// <summary>
+    /// Returns null when it was shown, otherwise why not. Never throws. Low urgency, so desktops that
+    /// hold back notifications over a fullscreen game or film do so.
+    /// </summary>
     public static async Task<string?> NotifyAsync(IProcessRunner runner, string title, string body, CancellationToken cancellationToken = default)
     {
         try
         {
             if (runner.Resolve("notify-send") is { } notifySend)
             {
-                var r = await runner.RunAsync(new ProcessSpec(notifySend, "--app-name=REWIND", "--icon=media-optical", title, body),
+                var r = await runner.RunAsync(new ProcessSpec(notifySend, "--app-name=REWIND", "--icon=media-optical", "--urgency=low", title, body),
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 if (r.Succeeded) return null;
             }
@@ -25,8 +28,8 @@ public static class DesktopNotifier
                 var r = await runner.RunAsync(new ProcessSpec(gdbus, "call", "--session",
                     "--dest=org.freedesktop.Notifications", "--object-path=/org/freedesktop/Notifications",
                     "--method=org.freedesktop.Notifications.Notify",
-                    // Typed empty actions and hints; a timeout of -1 would be read as an option, so 8 seconds.
-                    "REWIND", "0", "media-optical", title, body, "@as []", "@a{sv} {}", "8000"), cancellationToken: cancellationToken).ConfigureAwait(false);
+                    // Typed empty actions, a low-urgency hint; a timeout of -1 would be read as an option, so 8 seconds.
+                    "REWIND", "0", "media-optical", title, body, "@as []", "{'urgency': <byte 0>}", "8000"), cancellationToken: cancellationToken).ConfigureAwait(false);
                 if (r.Succeeded) return null;
                 return $"Could not show a desktop notification: {string.Join(' ', r.StdErr)}".TrimEnd();
             }

@@ -108,6 +108,37 @@ public sealed partial class ProcessRunner : IProcessRunner
         return null;
     }
 
+    /// <summary>
+    /// <c>systemd-run --user --scope</c> runs the command in the same process (so its output and its
+    /// process id stay the same), inside a new cgroup with these weights. The default weight is 100.
+    /// </summary>
+    internal static readonly string[] BackgroundScopeArgs =
+        ["--user", "--scope", "--quiet", "--collect", "-p", "CPUWeight=1", "-p", "IOWeight=1", "--"];
+
+    /// <summary>systemd-run's path, when a user systemd session will start scopes; else null (plain nice).</summary>
+    private static readonly Lazy<string?> BackgroundScope = new(FindBackgroundScope);
+
+    private static string? FindBackgroundScope()
+    {
+        if (Environment.GetEnvironmentVariable("REWIND_NO_SCOPE") is "1") return null;
+        var systemdRun = new[] { "/usr/bin/systemd-run", "/bin/systemd-run" }.FirstOrDefault(File.Exists);
+        if (systemdRun is null) return null;
+        try
+        {
+            var psi = new ProcessStartInfo(systemdRun) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+            foreach (var a in BackgroundScopeArgs) psi.ArgumentList.Add(a);
+            psi.ArgumentList.Add("true");
+            using var p = Process.Start(psi);
+            if (p is null) return null;
+            if (!p.WaitForExit(3000)) { try { p.Kill(); } catch (InvalidOperationException) { } return null; }
+            return p.ExitCode == 0 ? systemdRun : null;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     private static ProcessStartInfo BuildStartInfo(ProcessSpec spec, bool redirect)
     {
         var psi = new ProcessStartInfo
@@ -121,7 +152,16 @@ public sealed partial class ProcessRunner : IProcessRunner
 
         if (spec.LowPriority)
         {
-            psi.FileName = "nice";
+            // nice alone only ranks REWIND's own processes: desktops share the CPU per app (one cgroup
+            // each), so an x265 encode at nice 10 could still take half the CPU from a game. A scope
+            // with the lowest CPU and disk weight makes it give way to every other app.
+            if (BackgroundScope.Value is { } systemdRun)
+            {
+                psi.FileName = systemdRun;
+                foreach (var a in BackgroundScopeArgs) psi.ArgumentList.Add(a);
+                psi.ArgumentList.Add("nice");
+            }
+            else psi.FileName = "nice";
             psi.ArgumentList.Add("-n");
             psi.ArgumentList.Add("10");
             psi.ArgumentList.Add(spec.FileName);

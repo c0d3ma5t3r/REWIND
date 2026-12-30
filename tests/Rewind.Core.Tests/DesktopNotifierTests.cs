@@ -11,7 +11,7 @@ public class DesktopNotifierTests
         Assert.Null(await DesktopNotifier.NotifyAsync(ok, "D1 is read", "Insert the next disc."));
         var call = Assert.Single(ok.Calls);
         Assert.Equal("/usr/bin/notify-send", call.FileName);
-        Assert.Equal(["--app-name=REWIND", "--icon=media-optical", "D1 is read", "Insert the next disc."], call.Arguments);
+        Assert.Equal(["--app-name=REWIND", "--icon=media-optical", "--urgency=low", "D1 is read", "Insert the next disc."], call.Arguments);
 
         var noNotifySend = new FakeProcessRunner(spec => (spec.FileName.EndsWith("notify-send", StringComparison.Ordinal) ? 1 : 0, []));
         Assert.Null(await DesktopNotifier.NotifyAsync(noNotifySend, "D1 is read", "Insert the next disc."));

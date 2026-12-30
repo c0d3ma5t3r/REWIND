@@ -57,4 +57,23 @@ public class ProcessRunnerTests
 
         Assert.Equal(10, result.StdOut.Count);
     }
+
+    [Fact]
+    public async Task Runs_a_low_priority_tool_with_its_output()
+    {
+        // With a user systemd session this goes through systemd-run --scope; without one (as in CI), plain nice.
+        var result = await new ProcessRunner().RunAsync(new ProcessSpec("sh", "-c", "echo hi; exit 3") { LowPriority = true },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal(["hi"], result.StdOut);
+    }
+
+    [Fact]
+    public void The_background_scope_has_the_lowest_weights()
+    {
+        Assert.Contains("CPUWeight=1", ProcessRunner.BackgroundScopeArgs);
+        Assert.Contains("IOWeight=1", ProcessRunner.BackgroundScopeArgs);
+        Assert.Equal("--", ProcessRunner.BackgroundScopeArgs[^1]);
+    }
 }
