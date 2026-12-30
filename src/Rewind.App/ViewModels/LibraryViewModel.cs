@@ -17,7 +17,7 @@ public sealed partial class LibraryItemViewModel(LibraryItem item) : ObservableO
     /// <summary>The file within its movie or series: "S01E02", "Movie", or an extra's name.</summary>
     public string ShortName => Item switch
     {
-        { Kind: LibraryItemKind.Episode, Season: { } s, Episode: { } e } => string.Create(CultureInfo.InvariantCulture, $"S{s:00}E{e:00}"),
+        { Kind: LibraryItemKind.Episode, Season: { } s, Episode: { } e } => string.Create(CultureInfo.InvariantCulture, $"S{s:00}E{e:00}") + Item.EndCode,
         { Kind: LibraryItemKind.Movie } => "Movie",
         _ => Item.Title,
     };

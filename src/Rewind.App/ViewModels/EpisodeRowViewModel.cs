@@ -26,7 +26,7 @@ public sealed partial class EpisodeRowViewModel : ObservableObject
         _changed = changed;
         _from = match.Slot;
         Season = match.Slot.Season.ToString(CultureInfo.InvariantCulture);
-        Episode = match.Slot.Episode.ToString(CultureInfo.InvariantCulture);
+        Episode = match.Slot.Episode.ToString(CultureInfo.InvariantCulture) + (match.Slot.IsDouble ? "-" + match.Slot.End.ToString(CultureInfo.InvariantCulture) : "");
         Name = match.Slot.Title ?? string.Empty;
         Length = match.Length.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture);
         _lengthWarning = match.LengthMatches == false && match.Slot.Runtime is { } r
@@ -70,12 +70,20 @@ public sealed partial class EpisodeRowViewModel : ObservableObject
     public EpisodeSlot? ToSlot()
     {
         if (!int.TryParse(Season, NumberStyles.Integer, CultureInfo.InvariantCulture, out var s) || s < 0) return null;
-        if (!int.TryParse(Episode, NumberStyles.Integer, CultureInfo.InvariantCulture, out var e) || e < 1) return null;
+        // "25-26": one title that holds two episodes.
+        var numbers = Episode.Split('-', 2);
+        if (!int.TryParse(numbers[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var e) || e < 1) return null;
+        int? last = null;
+        if (numbers.Length == 2)
+        {
+            if (s == 0 || !int.TryParse(numbers[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var l) || l != e + 1) return null;
+            last = l;
+        }
         var title = string.IsNullOrWhiteSpace(Name) ? null : Name.Trim();
         // Where it aired stays with the special the guide gave; a special typed in by hand airs nowhere in particular.
-        return s == _from.Season && e == _from.Episode
+        return s == _from.Season && e == _from.Episode && last == _from.LastEpisode
             ? _from with { Title = title }
-            : new EpisodeSlot(s, e, title);
+            : new EpisodeSlot(s, e, title) { LastEpisode = last };
     }
 
     partial void OnSeasonChanged(string value)

@@ -130,8 +130,8 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
     /// <summary>Called when the queue reports a change, such as a failed save.</summary>
     public void Refresh() => Status = Job.Error is { } error ? "Could not save: " + error : null;
 
-    /// <summary>The last regular (not special) episode, where the next disc carries on.</summary>
-    public EpisodeSlot? LastRegularEpisode() => Episodes.Select(r => r.ToSlot()).LastOrDefault(s => s is { IsSpecial: false });
+    /// <summary>The last regular (not special) episode by number, where the next disc carries on. The disc may store them in another order.</summary>
+    public EpisodeSlot? LastRegularEpisode() => EpisodeSlot.Ends(Episodes.Select(r => r.ToSlot()).OfType<EpisodeSlot>()).Last;
 
     /// <summary>Whether the names are more than a guess: changed by hand, or all confirmed by the subtitles.</summary>
     public bool IsSettled => _edited || Episodes.Any(e => e.Typed != TypedByHand.None) || (Episodes.Count > 0 && Episodes.All(e => e.IsConfirmed));
@@ -253,10 +253,26 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
             var slots = Episodes.Select(r => r.ToSlot()).ToList();
             if (slots.All(s => s is not null)) BuildRows(slots.Select(s => s!).ToList(), _notes.LengthMatches, Episodes.Select(r => r.Typed).ToList());
             CheckNote = NoteFor(checks);
+            if (Current() is { } now && AutoRipPlanner.NamedBySubtitles(now) is { } named)
+            {
+                var before = Episodes.Select(r => r.ToSlot()!.Code).ToList();
+                var end = LastRegularEpisode();
+                Rename(named);
+                // Names given by hand were to be saved as they are, so other ones need a look unless clear matches save themselves.
+                _notes = _notes with { SaveAfterCheck = _notes.SaveAfterCheck && _services.Settings.AutoSaveClearMatches };
+                CheckNote = (before.Order(StringComparer.Ordinal).SequenceEqual(Episodes.Select(r => r.ToSlot()!.Code).Order(StringComparer.Ordinal))
+                                ? "The names were filled in from the subtitles: this disc stores its episodes in another order."
+                                : "The names were filled in from the subtitles: this disc holds other episodes than it was numbered with.")
+                            + (LastRegularEpisode() is { } last && end is not null && last.Code != end.Code
+                                ? $" It now ends with {last.Code}, not {end.Code}: press Renumber next discs if discs after it are listed." : "");
+                _owner.AddLog($"{DiscName}: renamed by subtitles: {string.Join(", ", before.Zip(Episodes, (b, e) => $"{b} → {e.ToSlot()?.Code}"))}.");
+                if (Job.IsHeld && Current() is { } renamed) _owner.ShowProgress(Job, renamed);
+            }
             UpdatePreview();
             if (checks.Count > 0)
                 _owner.AddLog($"{DiscName}: {Episodes.Count(e => e.IsConfirmed)} of {Episodes.Count} episodes confirmed by subtitles"
                               + (Episodes.Count(e => e.IsMismatch) is > 0 and var wrong ? $", {wrong} named wrong: check the names." : ".")
+                              + " " + string.Join("; ", checks.Select((c, i) => c.Detail is { } d && i < Episodes.Count ? $"{Episodes[i].ToSlot()?.Code}: {d}, {c.Quality:P0} readable" : null).OfType<string>())
                               + (CheckNote is { } note ? " " + note.Replace(Environment.NewLine, " ", StringComparison.Ordinal) : ""));
         }
         catch (OperationCanceledException)
@@ -291,6 +307,13 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
             var files = split ? [new EpisodeFile(paths[0], slots)] : paths.Select((p, i) => new EpisodeFile(p, [slots[i]])).ToList();
 
             var (series, guide) = await _owner.GuideAsync(Series(), ct);
+            if (!split)
+            {
+                // As long as two of the others, or as two of the show's: 1:25 is no 60-minute slot.
+                var lengths = EpisodeLengths();
+                var shortest = lengths.Count > 0 ? lengths.Min() : TimeSpan.Zero;
+                files = files.Select((f, i) => f with { MayHoldTwo = i < lengths.Count && (lengths[i] >= shortest * 1.6 || lengths[i] >= guide?.UsualRuntime * 1.3) }).ToList();
+            }
             var progress = new Progress<string>(step => { if (IsChecking) CheckNote = step + "…"; });
             return await Task.Run(() => _services.EpisodeChecker.CheckAsync(series, guide, files, progress, ct), ct);
         }
@@ -314,11 +337,16 @@ public sealed partial class ReviewItemViewModel : ViewModelBase
     [RelayCommand]
     private void UseMatches()
     {
-        var lengths = EpisodeLengths();
         var slots = Episodes.Select(r => r.IsMismatch && r.Check?.Match is { } m ? m : r.ToSlot()).ToList();
         if (slots.Any(s => s is null)) return;
         _edited = true;
-        var matches = SpecialNumbers.Renumber(slots.Select((s, i) => new EpisodeMatch(s!, i < lengths.Count ? lengths[i] : TimeSpan.Zero, null)).ToList(), TakenSpecials());
+        Rename(slots.OfType<EpisodeSlot>().ToList());
+    }
+
+    private void Rename(IReadOnlyList<EpisodeSlot> slots)
+    {
+        var lengths = EpisodeLengths();
+        var matches = SpecialNumbers.Renumber(slots.Select((s, i) => new EpisodeMatch(s, i < lengths.Count ? lengths[i] : TimeSpan.Zero, null)).ToList(), TakenSpecials());
         BuildRows(matches.Select(m => m.Slot).ToList(), []);
         UpdatePreview();
     }

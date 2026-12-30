@@ -149,7 +149,7 @@ public static class RipPlanner
 
         if (request.Episodes is { Count: > 0 } slots)
         {
-            string SlotPath(Metadata.EpisodeSlot e) => JellyfinNamer.EpisodePath(request.Root, series, e.Season, e.Episode,
+            string SlotPath(Metadata.EpisodeSlot e) => JellyfinNamer.EpisodePath(request.Root, series, e.Season, e.Episode, e.LastEpisode,
                 episodeTitle: e.Title, style: request.EpisodeStyle);
             Dictionary<string, string> Names(IEnumerable<Metadata.EpisodeSlot> es) =>
                 es.Where(e => !string.IsNullOrWhiteSpace(e.Title)).GroupBy(SlotPath).ToDictionary(g => g.Key, g => g.First().Title!);

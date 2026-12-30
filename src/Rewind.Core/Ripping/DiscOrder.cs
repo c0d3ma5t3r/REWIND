@@ -83,7 +83,7 @@ public static partial class DiscOrder
 
         if (set.LastOrDefault(d => d.Key < number && d.Value.Last is not null).Value?.Last is { } before)
         {
-            var after = guide?.NextAfter(before) ?? (before.Season, before.Episode + 1);
+            var after = guide?.NextAfter(before) ?? (before.Season, before.End + 1);
             return new DiscStart(after.Season, after.Episode, true, doubt);
         }
         // Nothing before it: where it started the first time, or where the discs after it were started instead.
@@ -97,10 +97,11 @@ public static partial class DiscOrder
         string.Equals(SessionProgress.SetOf(label), SessionProgress.SetOf(other), StringComparison.OrdinalIgnoreCase)
             ? SessionProgress.DiscNumberOf(other) : null;
 
-    /// <summary>"S01E07" as an episode; null for anything else.</summary>
+    /// <summary>"S01E07" as an episode, "S01E07-E08" as a title that holds two; null for anything else.</summary>
     public static EpisodeSlot? ParseCode(string code) =>
         CodePattern().Match(code) is { Success: true, Groups: var g }
             ? new EpisodeSlot(int.Parse(g[1].Value, CultureInfo.InvariantCulture), int.Parse(g[2].Value, CultureInfo.InvariantCulture))
+                { LastEpisode = g[3].Success ? int.Parse(g[3].Value, CultureInfo.InvariantCulture) : null }
             : null;
 
     /// <summary>The box set without its season: SHOW_S1_D4 and SHOW_S2_D1 follow each other.</summary>
@@ -110,6 +111,6 @@ public static partial class DiscOrder
     [GeneratedRegex(@"[ _.-]+(?:S|SEASON|SERIES)[ _.-]?\d{1,2}(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SeasonPart();
 
-    [GeneratedRegex(@"^S(\d{1,4})E(\d{1,4})$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^S(\d{1,4})E(\d{1,4})(?:-E(\d{1,4}))?$", RegexOptions.IgnoreCase)]
     private static partial Regex CodePattern();
 }
