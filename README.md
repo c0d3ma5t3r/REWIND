@@ -93,6 +93,15 @@ another drive, and one that goes in late, or again after a failed read, gets its
 after it numbered on from it. Discs without a number in the label go by when they were inserted, so insert those
 one after another. Discs that are already saved are never renamed.
 
+**Out of order, and ripped again.** A disc that goes in before the disc in front of it (disc 3 before disc 2)
+starts that many discs further on, at as many episodes a disc as the box set's other discs hold. That is a
+guess, so the disc waits under **Check names**: the [episode check](#episode-check) confirms or corrects it, and
+when disc 2 goes in, disc 3 is numbered on from it. REWIND also remembers the episodes each TV disc was saved
+as (in `~/.local/state/rewind/ripped-discs.json`). The same disc put in again, after its files were deleted, in
+a later session, or without a disc number in its label, gets those episodes again, and the next disc still
+follows the last one. Discs saved before count too, so the box set's order is known after **Clear finished**
+or a restart. A start you typed always wins.
+
 When names and episodes don't line up, correct what is wrong (the series, or the number of the first wrong
 episode) and press **Re-check**. It looks the show up on TVmaze again, keeps the numbers you typed and the
 episodes confirmed by their subtitles, numbers and names the other rows to follow on, and compares the

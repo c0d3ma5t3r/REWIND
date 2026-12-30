@@ -74,6 +74,48 @@ public class DiscOrderTests
     }
 
     [Fact]
+    public void A_disc_put_in_before_the_one_before_it_starts_a_disc_further_on()
+    {
+        // Disc 1 held S01E01–06; disc 3 goes in before disc 2: disc 2 most likely holds E07–E12.
+        var start = DiscOrder.StartFor(Set + 3, (1, 7), false, [Disc(1, "S01E01", "S01E06")], Set + 1, Guide);
+        Assert.Equal((1, 13), (start.Season, start.Episode));
+        Assert.Contains("a guess: disc 2 holds 6 episodes from S01E07", start.Doubt);
+        Assert.True(DiscOrder.IsDoubt(start.Doubt!));
+    }
+
+    [Fact]
+    public void With_no_disc_of_the_set_read_its_own_episode_count_says_how_far_on()
+    {
+        var start = DiscOrder.StartFor("CRIMINAL_MINDS_S2_D3", (2, 1), false, [], null, null, episodesOnDisc: 4);
+        Assert.Equal((2, 9), (start.Season, start.Episode));
+        Assert.Contains("discs 1–2 hold 4 episodes each from S02E01", start.Doubt);
+    }
+
+    [Fact]
+    public void A_late_disc_between_two_read_ones_skips_the_disc_still_missing()
+    {
+        var start = Start(3, (2, 9), known: [Disc(1, "S01E01", "S01E06"), Disc(5, "S02E04", "S02E08")]);
+        Assert.Equal(new DiscStart(1, 13, true, start.Doubt), start);
+        Assert.NotNull(start.Doubt);
+    }
+
+    [Fact]
+    public void A_late_disc_before_the_first_one_read_counts_back_from_it()
+    {
+        var start = DiscOrder.StartFor(Set + 2, (1, 13), false, [Disc(3, "S01E13", "S02E03")], null, Guide, episodesOnDisc: 6);
+        Assert.Equal((1, 7), (start.Season, start.Episode));
+        Assert.True(start.IsLate);
+    }
+
+    [Fact]
+    public void Moving_on_crosses_seasons_and_skips_specials()
+    {
+        Assert.Equal((2, 1), DiscOrder.Move((1, 12), 2, Guide));
+        Assert.Equal((1, 12), DiscOrder.Move((2, 1), -2, Guide));
+        Assert.Equal((1, 10), DiscOrder.Move((1, 4), 6, null));
+    }
+
+    [Fact]
     public void A_typed_start_wins_over_earlier_rips() =>
         Assert.Equal(new DiscStart(1, 1), Start(1, (1, 1), typed: true, known: [Disc(1, "S02E01", "S02E06"), Disc(2, "S02E07", "S02E12")]));
 
