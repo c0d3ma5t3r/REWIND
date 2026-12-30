@@ -8,12 +8,80 @@ namespace Rewind.Core.Metadata;
 /// One episode as Jellyfin files it. A special is in season 0; <see cref="AirsBeforeSeason"/> and
 /// <see cref="AirsBeforeEpisode"/> say where it aired, so Jellyfin can play it in place.
 /// </summary>
-public sealed record EpisodeSlot(int Season, int Episode, string? Title = null, TimeSpan? Runtime = null,
+public sealed partial record EpisodeSlot(int Season, int Episode, string? Title = null, TimeSpan? Runtime = null,
     int? AirsBeforeSeason = null, int? AirsBeforeEpisode = null, int? AirsAfterSeason = null)
 {
     public bool IsSpecial => Season == 0;
 
-    public string Code => string.Create(CultureInfo.InvariantCulture, $"S{Season:00}E{Episode:00}");
+    /// <summary>The second episode when one title holds two, as a two-parter shown in one go; null for one episode.</summary>
+    public int? LastEpisode { get; init; }
+
+    /// <summary>The last episode in the title, which is <see cref="Episode"/> unless it holds two.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int End => LastEpisode is { } last && last > Episode ? last : Episode;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsDouble => End > Episode;
+
+    /// <summary>"S04E25", or "S04E25-E26" for a title that holds two.</summary>
+    public string Code => string.Create(CultureInfo.InvariantCulture, $"S{Season:00}E{Episode:00}") + (IsDouble ? string.Create(CultureInfo.InvariantCulture, $"-E{End:00}") : "");
+
+    /// <summary>Each episode in the title by itself.</summary>
+    public IReadOnlyList<EpisodeSlot> Parts() => IsDouble
+        ? Enumerable.Range(Episode, End - Episode + 1).Select(n => new EpisodeSlot(Season, n)).ToList()
+        : [this];
+
+    /// <summary>The first and last regular episode by number; a disc may store them in another order.</summary>
+    public static (EpisodeSlot? First, EpisodeSlot? Last) Ends(IEnumerable<EpisodeSlot> slots)
+    {
+        var regular = slots.Where(s => !s.IsSpecial).ToList();
+        return (regular.MinBy(s => (s.Season, s.Episode)), regular.MaxBy(s => (s.Season, s.End)));
+    }
+
+    /// <summary>
+    /// What a disc holds, from the lowest to the highest number whatever order it stores them in:
+    /// "S02E01–S02E04", or one code for one episode. Specials only show when there is nothing else. Empty for none.
+    /// </summary>
+    public static string RangeOf(IEnumerable<EpisodeSlot> slots)
+    {
+        var all = slots.ToList();
+        if (all.Count == 0) return string.Empty;
+        var shown = all.Any(s => !s.IsSpecial) ? all.Where(s => !s.IsSpecial).ToList() : all;
+        var (first, last) = (shown.MinBy(s => (s.Season, s.Episode))!, shown.MaxBy(s => (s.Season, s.End))!);
+        return first.Code == last.Code ? first.Code : $"{first.Code}–{last.Code}";
+    }
+
+    /// <summary>Two episodes that follow each other as one, under the name they share: "To Hell... and Back" for its (1) and (2).</summary>
+    public static EpisodeSlot Join(EpisodeSlot first, EpisodeSlot last) => first with
+    {
+        LastEpisode = last.Episode,
+        Title = PartOf(first.Title) is { } a && PartOf(last.Title) is { } b && SameText(a.Name, b.Name) ? a.Name
+            : string.IsNullOrWhiteSpace(first.Title) || string.IsNullOrWhiteSpace(last.Title) ? null : $"{first.Title} and {last.Title}",
+        Runtime = first.Runtime + last.Runtime,
+    };
+
+    /// <summary>Whether the names say that these are the parts of one story, one after the other.</summary>
+    public static bool ArePair(EpisodeSlot first, EpisodeSlot second) =>
+        !first.IsSpecial && first.Season == second.Season && second.Episode == first.Episode + 1
+        && PartOf(first.Title) is { } a && PartOf(second.Title) is { } b && b.Number == a.Number + 1 && SameText(a.Name, b.Name);
+
+    private static bool SameText(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>"The Fisher King (1)" and "The Fisher King, Part One" → "The Fisher King", 1.</summary>
+    private static (string Name, int Number)? PartOf(string? title)
+    {
+        if (title is null || PartPattern().Match(title.Trim()) is not { Success: true, Groups: var g }) return null;
+        return g["n"].Value.ToUpperInvariant() switch
+        {
+            "1" or "ONE" or "I" => (g["name"].Value, 1),
+            "2" or "TWO" or "II" => (g["name"].Value, 2),
+            "3" or "THREE" or "III" => (g["name"].Value, 3),
+            _ => null,
+        };
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?<name>.+?)[\s,:;\u2013-]*(?:\((?:part|pt\.?)?\s*(?<n>[123]|one|two|three|i{1,3})\)|\b(?:part|pt\.?)\s+(?<n>[123]|one|two|three|i{1,3}))$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex PartPattern();
 
     /// <summary>
     /// A Jellyfin episode NFO for a special: its title, number and where it aired. With "Display
@@ -101,12 +169,13 @@ public sealed class EpisodeGuide
             {
                 var last = result.LastOrDefault()?.Slot ?? Slots[^1];
                 var s = last.IsSpecial ? Slots.Where(x => !x.IsSpecial).Select(x => x.Season).DefaultIfEmpty(1).Last() : last.Season;
-                var nextNumber = result.Where(r => r.Slot.Season == s).Select(r => r.Slot.Episode).DefaultIfEmpty(
+                var nextNumber = result.Where(r => r.Slot.Season == s).Select(r => r.Slot.End).DefaultIfEmpty(
                     Slots.Where(x => x.Season == s).Select(x => x.Episode).DefaultIfEmpty(0).Max()).Max() + 1;
                 result.Add(new EpisodeMatch(new EpisodeSlot(s, nextNumber), length, LengthMatches: null));
                 continue;
             }
-            var slot = Slots[i++];
+            var slot = HoldsPair(i, length) ? EpisodeSlot.Join(Slots[i], Slots[i + 1]) : Slots[i];
+            i += slot.End - slot.Episode + 1;
             result.Add(new EpisodeMatch(slot, length, slot.Runtime is null ? null : Fits(slot.Runtime, length)));
         }
         return result;
@@ -123,9 +192,14 @@ public sealed class EpisodeGuide
         var result = new List<EpisodeMatch>();
         int? next = null; // where the next row carries on in the guide
         EpisodeSlot? unlisted = null; // or the episode before it, when the guide doesn't have that one
+        // A disc that stores its episodes out of order: the other rows are those left between the fixed ones, then after them.
+        var known = rows.Where(r => r.IsFixed && !r.Slot.IsSpecial).SelectMany(r => r.Slot.Parts()).Select(Find).Where(x => x >= 0).ToList();
+        var shuffled = known.Zip(known.Skip(1)).Any(p => p.Second < p.First);
+        var free = shuffled ? new Queue<int>(Enumerable.Range(known.Min(), Slots.Count - known.Min()).Where(x => !Slots[x].IsSpecial && !known.Contains(x))) : new Queue<int>();
         foreach (var row in rows)
         {
             int i;
+            if (!row.IsFixed && free.TryDequeue(out var left)) (next, unlisted) = (left, null);
             if (row.IsFixed || (next is null && unlisted is null))
             {
                 i = Find(row.Slot);
@@ -146,14 +220,18 @@ public sealed class EpisodeGuide
                 if (i >= Slots.Count)
                 {
                     var last = unlisted ?? result.Select(r => r.Slot).LastOrDefault(s => !s.IsSpecial) ?? Slots.LastOrDefault(s => !s.IsSpecial);
-                    unlisted = new EpisodeSlot(last?.Season ?? 1, (last?.Episode ?? 0) + 1);
+                    unlisted = new EpisodeSlot(last?.Season ?? 1, (last?.End ?? 0) + 1);
                     result.Add(new EpisodeMatch(Titled(unlisted, row), row.Length, null));
                     continue;
                 }
             }
             var slot = Slots[i];
+            var ending = row.IsFixed ? (row.Slot.IsDouble ? IndexOf(row.Slot.Season, row.Slot.End) : -1) : HoldsPair(i, row.Length) ? i + 1 : -1;
+            if (ending > i) slot = EpisodeSlot.Join(slot, Slots[ending]);
+            // Two numbers typed by hand stay, also when the guide doesn't have the second.
+            else if (row.IsFixed && row.Slot.IsDouble) slot = slot with { LastEpisode = row.Slot.LastEpisode };
             result.Add(new EpisodeMatch(Titled(slot, row), row.Length, slot.Runtime is null ? null : Fits(slot.Runtime, row.Length)));
-            (next, unlisted) = (i + 1, null);
+            (next, unlisted) = (Math.Max(i, ending) + 1, null);
         }
 
         // A special keeps the number it was given by hand; the others count up from those in use.
@@ -202,14 +280,26 @@ public sealed class EpisodeGuide
     /// </summary>
     public (int Season, int Episode)? NextAfter(EpisodeSlot last)
     {
-        var i = IndexOf(last.Season, last.Episode);
+        var i = IndexOf(last.Season, last.End);
         if (i < 0) return null;
         var next = Slots.Skip(i + 1).FirstOrDefault(x => !x.IsSpecial);
         return next is null ? null : (next.Season, next.Episode);
     }
 
     /// <summary>Whether the guide lists this episode (a regular one, or a special it numbered).</summary>
-    public bool Lists(EpisodeSlot slot) => IndexOf(slot.Season, slot.Episode) >= 0;
+    public bool Lists(EpisodeSlot slot) => IndexOf(slot.Season, slot.Episode) >= 0 && IndexOf(slot.Season, slot.End) >= 0;
+
+    /// <summary>The length most regular episodes are listed with, to tell episodes from extras; null when none has one.</summary>
+    public TimeSpan? UsualRuntime => Slots.Where(s => !s.IsSpecial && s.Runtime is not null).GroupBy(s => s.Runtime)
+        .OrderByDescending(g => g.Count()).FirstOrDefault()?.Key;
+
+    /// <summary>
+    /// Whether a title holds the episode at <paramref name="index"/> and the one after it: they are the two parts
+    /// of one story, and it is too long for one. Runtimes are the broadcast slot, so 1:25 is two of 60 minutes.
+    /// </summary>
+    private bool HoldsPair(int index, TimeSpan length) =>
+        index + 1 < Slots.Count && EpisodeSlot.ArePair(Slots[index], Slots[index + 1])
+        && Slots[index].Runtime is { } runtime && length >= runtime * 1.3 && length <= runtime * 2.4;
 
     /// <summary>How many regular episodes the guide lists for a season.</summary>
     public int SeasonLength(int season) => Slots.Count(x => x.Season == season);

@@ -89,7 +89,7 @@ public sealed partial class DiscRowViewModel(string key, Action<DiscRowViewModel
     {
         Name = SessionProgress.DiscNumberOf(disc.Disc) is { } n ? $"Disc {n}" : disc.Disc;
         FullName = disc.Disc;
-        Subline = disc.Covers;
+        Subline = disc.Holds;
         When = disc.At.LocalDateTime.ToString("MMM d, HH:mm", System.Globalization.CultureInfo.CurrentCulture);
         Job = job;
         Review = review;

@@ -53,7 +53,7 @@ public static class BatchPlanner
     public static BatchTvPlan? PlanTv(string device, DiscInfo disc, string showsRoot, BatchShow show,
         Transcode.RipOutput output = Transcode.RipOutput.Lossless, string? losslessRoot = null)
     {
-        var guess = EpisodeDetector.Detect(disc.Titles);
+        var guess = EpisodeDetector.Detect(disc.Titles, show.Guide?.UsualRuntime);
         if (guess.Layout == EpisodeLayout.None || guess.Episodes.Count == 0) return null;
 
         var split = guess.Layout == EpisodeLayout.OneTitle && guess.SuggestedSplit >= 2 ? guess.SuggestedSplit : (int?)null;
@@ -86,10 +86,10 @@ public static class BatchPlanner
         });
 
         // The next disc starts after this disc's last regular episode (a special doesn't move the count).
-        var last = matches.Select(m => m.Slot).LastOrDefault(s => !s.IsSpecial);
+        var last = Metadata.EpisodeSlot.Ends(matches.Select(m => m.Slot)).Last;
         // With TVmaze's list, the next disc rolls over into the next season (S02E13 → S03E01).
         var (nextSeason, nextEpisode) = last is null ? (show.Season, show.NextEpisode)
-            : show.Guide?.NextAfter(last) ?? (last.Season, last.Episode + 1);
+            : show.Guide?.NextAfter(last) ?? (last.Season, last.End + 1);
         var job = new RipJob(device, disc.DisplayName, showsRoot, plan) { Automatic = true };
         return new BatchTvPlan(job, nextSeason, nextEpisode, matches) { TakenSpecials = takenSpecials };
     }
@@ -108,15 +108,7 @@ public sealed record BatchTvPlan(RipJob Job, int NextSeason, int NextEpisode, IR
     public IReadOnlyList<Metadata.TakenSpecial> TakenSpecials { get; init; } = [];
 
     /// <summary>"S01E01–S01E04", or one code for one episode.</summary>
-    public string Range
-    {
-        get
-        {
-            var first = Matches[0].Slot.Code;
-            var last = Matches[^1].Slot.Code;
-            return first == last ? first : $"{first}–{last}";
-        }
-    }
+    public string Range => Metadata.EpisodeSlot.RangeOf(Matches.Select(m => m.Slot));
 
     /// <summary>Episodes whose length doesn't match TVmaze's runtime, to check later.</summary>
     public IEnumerable<Metadata.EpisodeMatch> Mismatches => Matches.Where(m => m.LengthMatches == false);

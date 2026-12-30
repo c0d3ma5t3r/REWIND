@@ -206,14 +206,15 @@ public static partial class AutoRipPlanner
     {
         if (disc.MainFeature is not { } main) return AutoRipPlan.Skip("no titles found");
         var label = disc.Name ?? disc.VolumeLabel ?? string.Empty;
-        var guess = EpisodeDetector.Detect(disc.Titles);
+        var guess = EpisodeDetector.Detect(disc.Titles, settings.Kind == LibraryKind.TvShow ? settings.Show?.Guide?.UsualRuntime : null);
         var minLength = settings.MinLength > TimeSpan.Zero ? settings.MinLength : TimeSpan.FromMinutes(10);
         var movieIds = settings.MovieTitles == BatchTitles.MainFeature
             ? [main.Id]
             : disc.Titles.Where(t => t.Id == main.Id || t.Duration >= minLength).Select(t => t.Id).ToList();
         var movieName = JellyfinNamer.TitleFromLabel(label);
         var flags = new List<string>();
-        var leftOut = guess.PlayAll.Select(t => $"Title {t.Id} ({Len(t.Duration)}): plays all the episodes in one").ToList();
+        var leftOut = guess.PlayAll.Select(t => $"Title {t.Id} ({Len(t.Duration)}): plays all the episodes in one")
+            .Concat(guess.Unsure.Select(t => $"Title {t.Id} ({Len(t.Duration)}): not the length of an episode")).ToList();
 
         var notes = new ReviewNotes
         {
@@ -283,7 +284,11 @@ public static partial class AutoRipPlanner
                 if (guess.Layout == EpisodeLayout.OneTitle)
                     flags.Add($"{OneTitleFlag}({Len(main.Duration)}) split at chapters into {notes.SplitInto} episodes: check the count (or is it a movie?).");
                 if (settings.OrderDoubt is { } doubt && !remembered) flags.Add(doubt);
-                if (slots.FirstOrDefault(x => settings.UsedEpisodes.ContainsKey(x.Code)) is { } used)
+                foreach (var t in guess.Unsure)
+                    flags.Add($"{UnsureFlag}{t.Id} ({Len(t.Duration)}): it wasn't read, as it isn't the length of the other episodes. If it is one, rip it on its own.");
+                if (guess.MaybePlayAll is { } maybe)
+                    flags.Add($"{UnsureFlag}{maybe.Id} ({Len(maybe.Duration)}): it is as long as the other two together, so it may play both in one instead of being a two-parter.");
+                if (slots.SelectMany(x => x.Parts()).FirstOrDefault(x => settings.UsedEpisodes.ContainsKey(x.Code)) is { } used)
                     flags.Add($"{DiscOrder.DoubtPrefix}{used.Code} is already an episode of {settings.UsedEpisodes[used.Code]}. One of the two discs is numbered wrong.");
                 if (!remembered && FirstTitleDoubt(show.Season, show.NextEpisode, matches) is { } first) flags.Add(first);
                 flags.AddRange(NameFlags(label, show.Series.Title, show.Guide, matches, tv.TakenSpecials));
@@ -294,7 +299,7 @@ public static partial class AutoRipPlanner
                     nextSeason = tv.NextSeason;
                     nextEpisode = tv.NextEpisode;
                 }
-                else if (!otherSeries && slots.Where(x => !x.IsSpecial).MaxBy(x => (x.Season, x.Episode)) is { } last)
+                else if (!otherSeries && EpisodeSlot.Ends(slots).Last is { } last)
                 {
                     (nextSeason, nextEpisode) = show.Guide?.NextAfter(last) ?? (last.Season, last.Episode + 1);
                 }
@@ -335,7 +340,11 @@ public static partial class AutoRipPlanner
 
     // Doubts only a look at the disc settles, kept when its names are looked up again.
     private const string OneTitleFlag = "One long title ";
+    private const string UnsureFlag = "Not sure about title ";
     private const string FirstTitleFlag = "The first title ";
+
+    private static bool IsAboutTitles(string flag) =>
+        flag.StartsWith(OneTitleFlag, StringComparison.Ordinal) || flag.StartsWith(UnsureFlag, StringComparison.Ordinal);
 
     /// <summary>The disc starts with a special, going by length alone: a feature-length season opener looks the same.</summary>
     private static string? FirstTitleDoubt(int season, int episode, IReadOnlyList<EpisodeMatch> matches) =>
@@ -354,7 +363,7 @@ public static partial class AutoRipPlanner
         var matches = guide?.Assign(season, episode, lengths, taken) ?? EpisodeGuide.Sequential(season, episode, lengths);
         // Specials count up from the library's Season 00 and other discs on their way, not TVmaze's list.
         matches = SpecialNumbers.Renumber(matches, taken);
-        var flags = notes.Flags.Where(f => f.StartsWith(OneTitleFlag, StringComparison.Ordinal) || (!orderSettled && DiscOrder.IsDoubt(f))).ToList();
+        var flags = notes.Flags.Where(f => IsAboutTitles(f) || (!orderSettled && DiscOrder.IsDoubt(f))).ToList();
         if (FirstTitleDoubt(season, episode, matches) is { } first) flags.Add(first);
         flags.AddRange(NameFlags(notes.DiscLabel, notes.SeriesTitle, guide, matches, taken));
         return notes with
@@ -377,7 +386,10 @@ public static partial class AutoRipPlanner
             flags.Add(guide.SeasonLength(unknown.Season) is > 0 and var count
                 ? $"{unknown.Code} isn't on TVmaze: season {unknown.Season} has {count} episodes. Is this disc from the next season?"
                 : $"{unknown.Code} isn't on TVmaze. Check the season and episode numbers.");
-        foreach (var m in matches.Where(m => m.LengthMatches == false))
+        var twice = matches.Where(m => !m.Slot.IsDouble && !m.Slot.IsSpecial && IsTwoLong(m, matches)).ToList();
+        foreach (var m in twice)
+            flags.Add($"{m.Slot.Code} is {Len(m.Length)}, as long as two episodes. If it holds two, type both numbers: {m.Slot.Episode}-{m.Slot.Episode + 1}.");
+        foreach (var m in matches.Where(m => m.LengthMatches == false).Except(twice))
             flags.Add($"{m.Slot.Code} is {Len(m.Length)}, but TVmaze lists {m.Slot.Runtime?.TotalMinutes:0} min.");
         // Specials on this disc are accounted for too.
         var used = taken.Concat(slots.Where(x => x.IsSpecial).Select(x => new TakenSpecial(x.Episode, x.Title))).ToList();
@@ -391,6 +403,13 @@ public static partial class AutoRipPlanner
         if (LooksLikeAnotherSeries(label, series))
             flags.Add($"The disc label \"{label}\" doesn't look like {series}. Is it another series?");
         return flags;
+    }
+
+    /// <summary>Whether a title is as long as two of the disc's other episodes.</summary>
+    private static bool IsTwoLong(EpisodeMatch match, IReadOnlyList<EpisodeMatch> all)
+    {
+        var others = all.Where(o => o != match && !o.Slot.IsDouble).Select(o => o.Length).Order().ToList();
+        return others.Count > 0 && others[(others.Count - 1) / 2] is var usual && match.Length >= usual * 1.85 && match.Length <= usual * 2.15;
     }
 
     private static bool LooksLikeAnotherSeries(string label, string series) => !IsGeneric(label) && !LabelMatchesSeries(label, series);
@@ -415,7 +434,7 @@ public static partial class AutoRipPlanner
         var matches = guide.Realign(rows, taken);
 
         var firstStays = rows.Count > 0 && !rows[0].IsFixed && matches[0].Slot.Code == rows[0].Slot.Code;
-        var flags = notes.Flags.Where(f => f.StartsWith(OneTitleFlag, StringComparison.Ordinal)
+        var flags = notes.Flags.Where(f => IsAboutTitles(f)
                                            || (firstStays && f.StartsWith(FirstTitleFlag, StringComparison.Ordinal))).ToList();
         flags.AddRange(NameFlags(notes.DiscLabel, notes.SeriesTitle, guide, matches, taken));
         return notes with
@@ -427,6 +446,27 @@ public static partial class AutoRipPlanner
             ShowInDoubt = LooksLikeAnotherSeries(notes.DiscLabel, notes.SeriesTitle),
             LookedUpSeries = notes.SeriesTitle,
         };
+    }
+
+    /// <summary>
+    /// The episodes a held disc's subtitles name, when they are certain enough to fill in unasked: every row
+    /// matches an episode, no two the same, and none of the rows it changes was numbered by hand. Null when
+    /// that isn't so, or the names are right already. A disc may store its episodes in any order.
+    /// </summary>
+    public static IReadOnlyList<EpisodeSlot>? NamedBySubtitles(ReviewNotes notes)
+    {
+        if (notes.Episodes.Count == 0 || notes.SubtitleChecks.Count != notes.Episodes.Count) return null;
+        var result = new List<EpisodeSlot>();
+        for (var i = 0; i < notes.Episodes.Count; i++)
+        {
+            if (notes.SubtitleChecks[i].Match is not { } match) return null;
+            // A right name stays as it is: a special keeps its number in the library, and a title typed by hand its wording.
+            if (Subtitles.EpisodeCheck.Same(match, notes.Episodes[i])) match = notes.Episodes[i];
+            else if (i < notes.Typed.Count && notes.Typed[i].HasFlag(TypedByHand.Number)) return null;
+            if (result.Any(r => r.Parts().Any(a => match.Parts().Any(b => Subtitles.EpisodeCheck.Same(a, b))))) return null;
+            result.Add(match);
+        }
+        return result.SequenceEqual(notes.Episodes) ? null : result;
     }
 
     public static bool SameName(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);

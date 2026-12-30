@@ -220,7 +220,7 @@ public sealed partial class RipViewModel : ViewModelBase
     private void DetectEpisodes()
     {
         var rows = Session.AllTitles.ToList();
-        var guess = EpisodeDetector.Detect(rows.Select(r => r.Title).ToList());
+        var guess = EpisodeDetector.Detect(rows.Select(r => r.Title).ToList(), _guide?.UsualRuntime);
         if (guess.Layout == EpisodeLayout.None)
         {
             EpisodeNote = "No episodes found: check the titles to rip. One title with chapter marks can be split into episodes.";
@@ -242,7 +242,8 @@ public sealed partial class RipViewModel : ViewModelBase
         {
             SplitInto = string.Empty;
             var playAll = guess.PlayAll.Count > 0 ? $" Skipped title {string.Join(", ", guess.PlayAll.Select(t => t.Id.ToString("00", CultureInfo.InvariantCulture)))}, which plays them all." : "";
-            EpisodeNote = $"Found {guess.Episodes.Count} episodes, one per title, in disc order.{playAll}";
+            var unsure = guess.Unsure.Count > 0 ? $" Title {string.Join(", ", guess.Unsure.Select(t => t.Id.ToString("00", CultureInfo.InvariantCulture)))} isn't the length of the others: check it if it's an episode." : "";
+            EpisodeNote = $"Found {guess.Episodes.Count} episodes, one per title, in disc order.{playAll}{unsure}";
         }
         else
         {

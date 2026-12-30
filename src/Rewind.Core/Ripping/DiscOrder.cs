@@ -128,7 +128,7 @@ public static partial class DiscOrder
             $"{DoubtPrefix}this is disc {number}, but disc {number - 1} hasn't been read. Its numbers are a guess: {(missing == 1 ? "one disc" : $"{missing} discs")} of {perDisc} episodes on from S{from.Season:00}E{from.Episode:00}.");
 
     private static (int Season, int Episode) After(EpisodeSlot last, EpisodeGuide? guide) =>
-        guide?.NextAfter(last) ?? (last.Season, last.Episode + 1);
+        guide?.NextAfter(last) ?? (last.Season, last.End + 1);
 
     /// <summary>The regular episode <paramref name="by"/> episodes on (or back) in airing order.</summary>
     public static (int Season, int Episode) Move((int Season, int Episode) from, int by, EpisodeGuide? guide)
@@ -151,9 +151,9 @@ public static partial class DiscOrder
             if (d is not { First: { } a, Last: { } b }) return null;
             if (d.Count is > 0 and var n) return n;
             var i = regular?.FindIndex(s => s.Season == a.Season && s.Episode == a.Episode) ?? -1;
-            var j = regular?.FindIndex(s => s.Season == b.Season && s.Episode == b.Episode) ?? -1;
+            var j = regular?.FindIndex(s => s.Season == b.Season && s.Episode == b.End) ?? -1;
             if (i >= 0 && j >= i) return j - i + 1;
-            return a.Season == b.Season && b.Episode >= a.Episode ? b.Episode - a.Episode + 1 : null;
+            return a.Season == b.Season && b.End >= a.Episode ? b.End - a.Episode + 1 : null;
         }
         var counts = discs.Where(d => !d.InDoubt).Select(Count).OfType<int>().ToList();
         if (counts.Count == 0) return null;
@@ -166,10 +166,11 @@ public static partial class DiscOrder
         string.Equals(SessionProgress.SetOf(label), SessionProgress.SetOf(other), StringComparison.OrdinalIgnoreCase)
             ? SessionProgress.DiscNumberOf(other) : null;
 
-    /// <summary>"S01E07" as an episode; null for anything else.</summary>
+    /// <summary>"S01E07" as an episode, "S01E07-E08" as a title that holds two; null for anything else.</summary>
     public static EpisodeSlot? ParseCode(string code) =>
         CodePattern().Match(code) is { Success: true, Groups: var g }
             ? new EpisodeSlot(int.Parse(g[1].Value, CultureInfo.InvariantCulture), int.Parse(g[2].Value, CultureInfo.InvariantCulture))
+                { LastEpisode = g[3].Success ? int.Parse(g[3].Value, CultureInfo.InvariantCulture) : null }
             : null;
 
     /// <summary>The box set without its season: SHOW_S1_D4 and SHOW_S2_D1 follow each other.</summary>
@@ -179,6 +180,6 @@ public static partial class DiscOrder
     [GeneratedRegex(@"[ _.-]+(?:S|SEASON|SERIES)[ _.-]?\d{1,2}(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SeasonPart();
 
-    [GeneratedRegex(@"^S(\d{1,4})E(\d{1,4})$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^S(\d{1,4})E(\d{1,4})(?:-E(\d{1,4}))?$", RegexOptions.IgnoreCase)]
     private static partial Regex CodePattern();
 }
