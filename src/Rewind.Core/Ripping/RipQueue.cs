@@ -1066,6 +1066,9 @@ public sealed partial class RipQueue : IAsyncDisposable
         }
     }
 
+    /// <summary>How much a library copy writes before it waits for that part to reach the disk.</summary>
+    internal const long SyncEvery = 256L << 20;
+
     /// <summary>Copies one finished title from the scratch folder to the library, then renames it into place.</summary>
     private async Task WriteAsync(RipJob job, string source, string target, string tempName, long weight, string libraryPartial, CancellationToken ct)
     {
@@ -1085,10 +1088,20 @@ public sealed partial class RipQueue : IAsyncDisposable
                     var buffer = new byte[4 << 20];
                     int read;
                     var lastReport = DateTimeOffset.MinValue;
+                    long unsynced = 0;
                     while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                     {
                         await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                         copied += read;
+                        unsynced += read;
+                        // Push the file out every so often. Otherwise Linux gathers gigabytes of unwritten
+                        // data in memory while a slow NAS or USB disk catches up, and then makes every
+                        // program that writes anything wait, which looks like the whole PC freezing.
+                        if (unsynced >= SyncEvery)
+                        {
+                            unsynced = 0;
+                            await Task.Run(() => output.Flush(flushToDisk: true), ct).ConfigureAwait(false);
+                        }
                         if (DateTimeOffset.UtcNow - lastReport > TimeSpan.FromMilliseconds(250))
                         {
                             lastReport = DateTimeOffset.UtcNow;

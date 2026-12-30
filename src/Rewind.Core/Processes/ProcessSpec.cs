@@ -11,6 +11,14 @@ public sealed record ProcessSpec(string FileName, IReadOnlyList<string> Argument
     /// <summary>Runs the tool through <c>nice</c> so it yields to the UI and to rips.</summary>
     public bool LowPriority { get; init; }
 
+    /// <summary>
+    /// When set, a stream that has a line handler keeps only its last this-many lines in the
+    /// <see cref="ProcessResult"/>. For tools that print millions of lines (ffprobe's frame list prints
+    /// 1,200 lines a second of TrueHD sound), so their output is read once and not held in memory.
+    /// Null keeps every line.
+    /// </summary>
+    public int? KeepLastLines { get; init; }
+
     public ProcessSpec(string fileName, params string[] arguments)
         : this(fileName, (IReadOnlyList<string>)arguments)
     {

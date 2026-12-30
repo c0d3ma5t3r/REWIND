@@ -672,15 +672,15 @@ public class RipQueueTests : IDisposable
         await using var queue = new RipQueue(ripper, Fast());
         var bad = Job("/dev/sr0", "Bad");
         var next = Job("/dev/sr0", "Next");
-        var finished = new List<RipJob>();
-        queue.DiscFinished += j => { lock (finished) finished.Add(j); };
-        var all = WhenAll(queue, bad);
+        // The job turns Failed a moment before the drive is freed and DiscFinished is raised, so wait for that.
+        var finished = new TaskCompletionSource<RipJob>(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.DiscFinished += j => finished.TrySetResult(j);
 
         queue.Enqueue(bad);
-        await all;
+        var reported = await finished.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.Equal(RipJobState.Failed, bad.State);
-        Assert.Contains(bad, finished);
+        Assert.Same(bad, reported);
         Assert.False(queue.IsDriveBusy("/dev/sr0"));
         ripper.FailOn = null;
         var nextDone = WhenAll(queue, next);

@@ -34,6 +34,8 @@ public sealed class VideoChecker(IProcessRunner runner, Func<string>? ffprobe = 
             new ProcessSpec(exe, "-v", "error", "-show_entries", "frame=media_type,stream_index,pts_time", "-of", "compact", path)
             {
                 LowPriority = true,
+                // A Blu-ray film prints millions of frame lines; holding them all took gigabytes.
+                KeepLastLines = 50,
             },
             onStdOut: line =>
             {
